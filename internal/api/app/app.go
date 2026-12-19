@@ -112,6 +112,7 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 	}
 	o.System += "\n" + o.Append
 	client := llm.Client{
+		Headers:      o.Headers,
 		Retry:        &llm.RetryControl{},
 		DisableRetry: o.NoRetry,
 		API:          o.API, Thinking: o.Thinking,
@@ -145,12 +146,14 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 	}
 	c := chat.New(&client, set, log, log.History())
 	c.SetExpander(lib.Expand)
+	control := newController(&client)
+	control.registry = o.Registry
 	c.SetCompaction(o.ContextWindow, o.ContextWindow > 0)
 	if o.Mode == "rpc" {
-		return rpc.Serve(ctx, in, out, c, rpc.State{Bash: local.Bash, AbortRetry: client.Retry.Abort, Steering: o.Steering, FollowUp: o.FollowUp, Models: newController(&client), Commands: slices.Sorted(maps.Keys(lib)), Log: log, Thinking: o.Thinking, ID: log.ID, Path: log.Path, Provider: o.Provider, Model: o.Model})
+		return rpc.Serve(ctx, in, out, c, rpc.State{Bash: local.Bash, AbortRetry: client.Retry.Abort, Steering: o.Steering, FollowUp: o.FollowUp, Models: control, Commands: slices.Sorted(maps.Keys(lib)), Log: log, Thinking: o.Thinking, ID: log.ID, Path: log.Path, Provider: o.Provider, Model: o.Model})
 	}
 	if o.TUI == "fullscreen" && o.Mode == "text" && !o.Print && tui.Interactive(in, out) {
-		return tui.Run(ctx, o, in, out, c, log, newController(&client))
+		return tui.Run(ctx, o, in, out, c, log, control)
 	}
 	return cli.Run(ctx, o, in, out, stderr, c, log.Path)
 }

@@ -3,7 +3,7 @@ package app
 import (
 	"errors"
 	"maps"
-	"os"
+
 	"slices"
 	"strings"
 
@@ -14,8 +14,9 @@ import (
 )
 
 type controller struct {
-	client  *llm.Client
-	initial llm.Client
+	registry env.Registry
+	client   *llm.Client
+	initial  llm.Client
 }
 
 func newController(c *llm.Client) *controller { return &controller{client: c, initial: *c} }
@@ -25,12 +26,30 @@ func (c *controller) Available() []rpc.Model {
 	models := []rpc.Model{describe(first.Provider, first.Model, first.API)}
 	rows, _ := catalog.Search("chat", "")
 	providers := env.Providers()
+	for provider := range c.registry.Custom {
+		if _, ok := providers[provider]; !ok {
+			providers[provider] = env.Provider{}
+		}
+	}
 	for _, name := range slices.Sorted(maps.Keys(providers)) {
-		p := providers[name]
-		if name != first.Provider && (p.Key == "" || os.Getenv(p.Key) == "") {
+		if name != first.Provider && !c.registry.Authenticated(name) {
 			continue
 		}
 		api := env.DefaultAPI(name)
+		custom := c.registry.Custom[name]
+		if custom.API != "" {
+			api = custom.API
+		}
+		for _, m := range custom.Models {
+			if m.Type != "" && m.Type != "chat" || name == first.Provider && m.ID == first.Model {
+				continue
+			}
+			m.Provider = name
+			if m.API == "" {
+				m.API = api
+			}
+			models = append(models, m)
+		}
 		if name == first.Provider {
 			api = first.API
 		}
@@ -58,12 +77,14 @@ func (c *controller) Select(provider, id string) (rpc.Model, error) {
 	}
 	next := c.initial
 	if provider != next.Provider {
-		preset, ok := env.Providers()[provider]
-		if !ok || preset.Key == "" || os.Getenv(preset.Key) == "" {
+		if !c.registry.Authenticated(provider) {
 			return rpc.Model{}, errors.New("provider not configured")
 		}
-		next.API = env.DefaultAPI(provider)
-		next.BaseURL, next.Key = preset.URL, os.Getenv(preset.Key)
+		endpoint, err := c.registry.Resolve(provider, id, "")
+		if err != nil {
+			return rpc.Model{}, err
+		}
+		next.API, next.BaseURL, next.Key, next.Headers = endpoint.API, endpoint.URL, endpoint.Key, endpoint.Headers
 	}
 	next.Provider, next.Model = provider, id
 	next.Thinking = c.client.Thinking

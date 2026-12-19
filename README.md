@@ -78,6 +78,25 @@ User settings live in `~/.pi/agent/settings.json`. Set `PI_CODING_AGENT_DIR` or 
 
 Unless `--no-context-files` is set, the agent directory and ancestors from the filesystem root to the working directory contribute instructions even for untrusted projects. Each directory selects the first available AGENTS.override.md, AGENTS.md or CLAUDE.md (including uppercase MD variants). Use `--no-mcp` to disable MCP completely.
 
+### Custom providers
+
+Use `models.json` in the agent directory for additional chat endpoints. For example, the following configuration enables `pi --provider team --model coder`.
+
+```json
+{
+  "providers": {
+    "team": {
+      "baseUrl": "https://example.com/v1",
+      "api": "openai-completions",
+      "apiKey": "$TEAM_API_KEY",
+      "models": [{"id": "coder"}]
+    }
+  }
+}
+```
+
+An explicit API key takes precedence over an `api_key` entry in the agent directory's `auth.json`, then the provider's `apiKey` and finally its standard environment variable on its built-in URL. The client supports literal keys, environment interpolation and provider headers. Command-based secrets and OAuth entries are not executed. An explicit `--base-url` bypasses stored keys and provider headers.
+
 ## MCP tools
 
 Pass `--mcp-config path/to/mcp.json` to connect to trusted stdio or HTTP servers. The file format is `{"mcpServers":{"demo":{"command":"my-server","args":[]}}}`. Servers inherit the environment and run with your permissions. All discovered tools are exposed directly as `mcp__demo__NAME`. Built-in tool selection does not restrict MCP. Use `--no-mcp` or `--no-tools` to prevent server startup. An explicit configuration replaces discovered MCP files. Cancelling a stdio request terminates that server for the rest of the session.

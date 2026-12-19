@@ -18,6 +18,7 @@ import (
 )
 
 type Client struct {
+	Headers                               map[string]string
 	Retry                                 *RetryControl
 	DisableRetry                          bool
 	API, Thinking                         string
@@ -69,6 +70,9 @@ func (c Client) Complete(ctx context.Context, history []agent.Message, tools []a
 			req.Header.Set("anthropic-version", "2023-06-01")
 		} else if c.Key != "" {
 			req.Header.Set("Authorization", "Bearer "+c.Key)
+		}
+		for k, v := range c.Headers {
+			req.Header.Set(k, v)
 		}
 		resp, err := c.HTTP.Do(req)
 		if err != nil {

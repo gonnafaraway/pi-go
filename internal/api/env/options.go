@@ -15,6 +15,8 @@ import (
 )
 
 type Options struct {
+	Registry                                                                                  Registry
+	Headers                                                                                   map[string]string
 	Query                                                                                     string
 	AgentDir, Steering, FollowUp                                                              string
 	Approve, Deny, NoPrompts, NoSkills, NoRetry                                               bool
@@ -152,32 +154,40 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 	if o.NoTools {
 		o.Tools = ""
 	}
+	registry, err := loadRegistry(o.AgentDir)
+	if err != nil {
+		return o, err
+	}
+	o.Registry = registry
 	if o.Provider == "" {
-		if p, m, ok := strings.Cut(o.Model, "/"); ok && Providers()[p].URL != "" {
+		if p, m, ok := strings.Cut(o.Model, "/"); ok && registry.Has(p) {
 			o.Provider = p
 			o.Model = m
 		}
 	}
 	if o.Provider == "" {
 		o.Provider = "openai"
-		if os.Getenv("OPENAI_API_KEY") == "" && os.Getenv("ANTHROPIC_API_KEY") != "" && o.BaseURL == "" {
+		if !registry.Authenticated("openai") && registry.Authenticated("anthropic") && o.BaseURL == "" {
 			o.Provider = "anthropic"
 		}
 	}
-	p, ok := Providers()[o.Provider]
-	if !ok && o.BaseURL == "" {
-		return o, fmt.Errorf("unknown provider %q", o.Provider)
-	}
-	if o.Model == "" {
-		o.Model = p.Model
-	}
+	p := Providers()[o.Provider]
 	if o.BaseURL == "" {
-		o.BaseURL = p.URL
-		if o.Key == "" {
-			o.Key = os.Getenv(p.Key)
+		endpoint, err := registry.Resolve(o.Provider, o.Model, o.Key)
+		if err != nil {
+			return o, err
 		}
-	} else if o.Key == "" {
-		o.Key = os.Getenv("PI_API_KEY")
+		o.Model, o.BaseURL, o.Key, o.Headers = endpoint.Model, endpoint.URL, endpoint.Key, endpoint.Headers
+		if o.API == "" {
+			o.API = endpoint.API
+		}
+	} else {
+		if o.Model == "" {
+			o.Model = p.Model
+		}
+		if o.Key == "" {
+			o.Key = os.Getenv("PI_API_KEY")
+		}
 	}
 	if o.API == "" {
 		o.API = DefaultAPI(o.Provider)
