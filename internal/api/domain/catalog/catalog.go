@@ -16,9 +16,13 @@ import (
 var bundled []byte
 
 type Compatibility struct {
-	ImageInput           string `json:"imageInput,omitempty"`
-	SendImageOptInHeader *bool  `json:"sendImageOptInHeader,omitempty"`
-	Adaptive             bool   `json:"forceAdaptiveThinking,omitempty"`
+	ThinkingFormat          string `json:"thinkingFormat,omitempty"`
+	ReasoningEffort         *bool  `json:"supportsReasoningEffort,omitempty"`
+	StreamUsage             *bool  `json:"supportsUsageInStreaming,omitempty"`
+	RequireReasoningContent bool   `json:"requiresReasoningContentOnAssistantMessages,omitempty"`
+	ImageInput              string `json:"imageInput,omitempty"`
+	SendImageOptInHeader    *bool  `json:"sendImageOptInHeader,omitempty"`
+	Adaptive                bool   `json:"forceAdaptiveThinking,omitempty"`
 }
 
 type Tier struct {
@@ -92,6 +96,13 @@ var load = sync.OnceValues(func() (index, error) {
 	return result, nil
 })
 
+func cloneBool(value *bool) *bool {
+	if value == nil {
+		return nil
+	}
+	return new(*value)
+}
+
 func (m Model) clone() Model {
 	m.Input = slices.Clone(m.Input)
 	m.Output = slices.Clone(m.Output)
@@ -103,10 +114,9 @@ func (m Model) clone() Model {
 	}
 	if m.Compat != nil {
 		c := *m.Compat
-		if c.SendImageOptInHeader != nil {
-			v := *c.SendImageOptInHeader
-			c.SendImageOptInHeader = &v
-		}
+		c.SendImageOptInHeader = cloneBool(c.SendImageOptInHeader)
+		c.ReasoningEffort = cloneBool(c.ReasoningEffort)
+		c.StreamUsage = cloneBool(c.StreamUsage)
 		m.Compat = &c
 	}
 	m.ThinkingLevelMap = maps.Clone(m.ThinkingLevelMap)

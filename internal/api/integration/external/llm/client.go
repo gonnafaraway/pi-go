@@ -65,7 +65,7 @@ func (c Client) complete(
 			return agent.Message{}, err
 		}
 	}
-	path, data, err := c.payload(history, tools, meta.InputLimits.MaxRequestBytes)
+	path, data, err := c.payload(history, tools, meta)
 	if err != nil {
 		return agent.Message{}, err
 	}
@@ -112,7 +112,7 @@ func (c Client) usesAzure() bool {
 	return c.API == azure.Responses || c.Provider == "azure" && c.API == "openai-completions"
 }
 
-func (c Client) payload(history []agent.Message, tools []agent.Tool, limit int) (string, []byte, error) {
+func (c Client) payload(history []agent.Message, tools []agent.Tool, meta catalog.Model) (string, []byte, error) {
 	var path string
 	var body object
 	switch c.API {
@@ -125,7 +125,7 @@ func (c Client) payload(history []agent.Message, tools []agent.Tool, limit int) 
 	case "anthropic-messages":
 		path, body = c.anthropic(history, tools)
 	case "openai-completions":
-		path, body = c.openAI(history, tools)
+		path, body = c.completions(history, tools, meta)
 	default:
 		return "", nil, fmt.Errorf("unknown API %q", c.API)
 	}
@@ -145,7 +145,7 @@ func (c Client) payload(history []agent.Message, tools []agent.Tool, limit int) 
 	if err != nil {
 		return "", nil, err
 	}
-	if limit > 0 && len(data) > limit {
+	if limit := meta.InputLimits.MaxRequestBytes; limit > 0 && len(data) > limit {
 		return "", nil, fmt.Errorf("request size %d exceeds %s limit of %d bytes", len(data), c.Model, limit)
 	}
 	return base + path, data, nil
@@ -162,7 +162,7 @@ func (c Client) decode(r io.Reader, delta func(string), m *agent.Message, meta c
 	case "openai-responses", azure.Responses:
 		return responsesStream(r, delta, m, c.updates)
 	default:
-		return completionStream(r, delta, m, c.updates)
+		return c.readCompletion(r, delta, m, meta)
 	}
 }
 
