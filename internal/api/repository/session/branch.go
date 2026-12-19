@@ -17,6 +17,10 @@ import (
 
 // Entry retains its original JSON so cloning preserves extension-specific fields.
 type Entry struct {
+	TargetID      string          `json:"targetId,omitempty"`
+	Label         string          `json:"label,omitempty"`
+	Replacement   json.RawMessage `json:"replacement,omitempty"`
+	Content       json.RawMessage `json:"content,omitempty"`
 	Type          string          `json:"type"`
 	ID            string          `json:"id"`
 	Parent        *string         `json:"parentId"`
@@ -138,7 +142,7 @@ func (l *Log) SaveCode(data json.RawMessage) error {
 }
 
 func (l *Log) History() []agent.Message {
-	path := l.branch(l.parent)
+	path := project(l.branch(l.parent))
 	var history []agent.Message
 	for i := len(path) - 1; i >= 0; i-- {
 		e := path[i]

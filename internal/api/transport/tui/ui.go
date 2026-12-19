@@ -34,6 +34,7 @@ type finished struct {
 }
 
 type screen struct {
+	picker                  *treePicker
 	keys                    bindings
 	searching, showThinking bool
 	query                   string
@@ -299,6 +300,10 @@ func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return s, nil
 	case tea.KeyPressMsg:
+		if s.picker != nil {
+			s.treeKey(v)
+			return s, nil
+		}
 		if s.searching {
 			s.searchKey(v)
 			return s, nil
@@ -426,6 +431,9 @@ func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (s *screen) View() tea.View {
+	if s.picker != nil {
+		return s.treeView()
+	}
 	_, _, count := s.queue.State()
 	title := fmt.Sprintf(" π  %s / %s   ·   %d tokens   %s", s.options.Provider, s.options.Model, s.tokens, s.log.Name)
 	status := s.status

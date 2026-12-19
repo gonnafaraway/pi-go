@@ -2,7 +2,6 @@ package tui
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"strings"
 
@@ -54,7 +53,7 @@ func (s *screen) command(text string) (tea.Cmd, bool) {
 			s.changeTheme(arg)
 		}
 	case "/help":
-		s.note("/trust   /hotkeys   /reload   /theme [name]   /model [provider/model]   /thinking [level]   /session   /name <title>\n/new   /resume <file>   /clone   /fork <entry>   /tree   /export [file.html]\n/retry   /compact [instructions]   /history   /quit\nEnter during a turn steers. Alt+Enter queues a follow-up. Esc cancels. PgUp/PgDown scroll.")
+		s.note("/trust   /hotkeys   /reload   /theme [name]   /model [provider/model]   /thinking [level]   /session   /name <title>\n/new   /resume <file>   /clone   /fork [entry]   /tree [entry]   /label <entry> [text]   /export [file.html]\n/retry   /compact [instructions]   /history   /quit\nEnter during a turn steers. Alt+Enter queues a follow-up. Esc cancels. PgUp/PgDown scroll.")
 	case "/history":
 		s.restore()
 		s.view.GotoTop()
@@ -62,7 +61,17 @@ func (s *screen) command(text string) (tea.Cmd, bool) {
 		s.note(s.log.ID + "  " + s.log.Path)
 	case "/name":
 		err = s.log.Rename(arg)
+	case "/label":
+		id, label, _ := strings.Cut(arg, " ")
+		err = s.log.LabelEntry(id, strings.TrimSpace(label))
+		if err == nil {
+			s.status = "Label updated"
+		}
 	case "/tree", "/fork", "/clone", "/resume", "/new":
+		if arg == "" && (cmd == "/tree" || cmd == "/fork") {
+			s.openTree(cmd)
+			break
+		}
 		err = s.navigate(cmd, arg)
 	case "/export":
 		s.status, err = s.log.Export(arg)
@@ -137,20 +146,12 @@ func (s *screen) navigate(cmd, arg string) error {
 	case "/resume":
 		log, err = session.Load(arg)
 	case "/tree":
-		var lines []string
-		entries, _ := s.log.Entries("")
-		for _, e := range entries {
-			if e.Message == nil || e.Message.Role != "user" {
-				continue
-			}
-			parent := "root"
-			if e.Parent != nil {
-				parent = *e.Parent
-			}
-			lines = append(lines, fmt.Sprintf("%s ← %s  %.90s", e.ID, parent, session.Text(*e.Message)))
+		draft, moveErr := s.log.Navigate(arg)
+		if moveErr != nil {
+			return moveErr
 		}
-		s.note(strings.Join(lines, "\n"))
-		return nil
+		s.editor.SetValue(draft)
+		log = s.log
 	case "/fork", "/clone":
 		var draft string
 		log, draft, err = s.log.Fork(arg, cmd == "/clone")

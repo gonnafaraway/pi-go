@@ -70,6 +70,8 @@ The bundled [Pi catalog](https://pi.dev/api/models/revisions/sha256-06f4aa900bf5
 
 Agent turns continue until the model finishes or the caller cancels. Set `--max-turns N` to cap the number of turns per prompt. Use `/retry` to continue from a pending user message or completed tool result without repeating that tool.
 
+In full-screen mode use `/tree` to filter and select entries. Selecting a user message restores its text for editing and branches from its parent on the next submission. Selecting an assistant response continues from that response. `/fork` creates a separate session from a user message. Use `/label <entry-id> [text]` to set or clear a label.
+
 Use `/compact` in the interactive prompt to summarize older turns. Automatic compaction is enabled by default before model requests, including between groups of tools. It follows the catalog context size, falling back to 128000 tokens. Use `--context-window 0` to disable it or set `compaction.enabled`, `compaction.reserveTokens` and `compaction.keepRecentTokens` in settings. Set `compaction.modelOverrides` by exact `provider/modelId` for independent reserve and recent-token limits. Each field inherits from the matching user override and then ordinary settings. Defaults are 16384 reserved and 20000 recent tokens. Use `modelThinkingLevels` for startup reasoning levels. Explicit command-line levels take priority. The threshold uses a byte-based token estimate. Compaction calls the configured model and can incur charges. It appends a summary and a reference to the retained turns. All previous entries remain in the session file.
 
 ## Responses and attachments

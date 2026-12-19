@@ -1,0 +1,123 @@
+package tui
+
+import (
+	"fmt"
+	"strings"
+	"unicode/utf8"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/gonnafaraway/pi-go/internal/api/repository/session"
+)
+
+type treeRow struct{ id, text string }
+type treePicker struct {
+	command, query string
+	rows, visible  []treeRow
+	cursor         int
+}
+
+func (s *screen) openTree(command string) {
+	p := &treePicker{command: command}
+	labels := s.log.Labels()
+	leaf := s.log.Leaf()
+	var visit func([]*session.Node, int)
+	visit = func(nodes []*session.Node, depth int) {
+		for _, node := range nodes {
+			e := node.Entry
+			head, description := e.Type, e.Summary
+			if e.Message != nil {
+				head = e.Message.Role
+				description = session.Text(*e.Message)
+			}
+			if e.Type != "label" && (command != "/fork" || head == "user") {
+				mark := " "
+				if leaf != nil && *leaf == e.ID {
+					mark = "●"
+					p.cursor = len(p.rows)
+				}
+				label := labels[e.ID]
+				if label != "" {
+					label = "[" + label + "] "
+				}
+				text := fmt.Sprintf("%s %s%s%s  %s  %s", mark, strings.Repeat("  ", min(depth, 8)), label, head, strings.Join(strings.Fields(safe(description)), " "), e.ID)
+				p.rows = append(p.rows, treeRow{e.ID, strings.NewReplacer("\n", " ", "\t", " ").Replace(safe(text))})
+			}
+			level := depth
+			if len(node.Children) > 1 {
+				level++
+			}
+			visit(node.Children, level)
+		}
+	}
+	visit(s.log.Tree(), 0)
+	if len(p.rows) == 0 {
+		s.status = "No matching session entries"
+		return
+	}
+	p.visible = p.rows
+	if command == "/fork" {
+		p.cursor = len(p.rows) - 1
+	}
+	s.picker = p
+}
+func (s *screen) treeKey(key tea.KeyPressMsg) {
+	p := s.picker
+	switch key.String() {
+	case "esc", "ctrl+c":
+		s.picker = nil
+		return
+	case "enter":
+		if len(p.visible) == 0 {
+			return
+		}
+		id := p.visible[p.cursor].id
+		s.picker = nil
+		if err := s.navigate(p.command, id); err != nil {
+			s.status = safe(err.Error())
+		}
+		return
+	case "up", "down", "pgup", "pgdown", "home", "end":
+		step := map[string]int{"up": -1, "down": 1, "pgup": -s.view.Height(), "pgdown": s.view.Height(), "home": -len(p.visible), "end": len(p.visible)}
+		p.cursor = max(0, min(len(p.visible)-1, p.cursor+step[key.String()]))
+		return
+	case "backspace":
+		_, size := utf8.DecodeLastRuneInString(p.query)
+		p.query = p.query[:len(p.query)-size]
+	default:
+		if key.Text == "" {
+			return
+		}
+		p.query += safe(key.Text)
+	}
+	p.cursor = 0
+	p.visible = nil
+	for _, row := range p.rows {
+		if strings.Contains(strings.ToLower(row.text), strings.ToLower(p.query)) {
+			p.visible = append(p.visible, row)
+		}
+	}
+}
+func (s *screen) treeView() tea.View {
+	p := s.picker
+	height := s.view.Height() + 4
+	first := max(0, min(len(p.visible)-height, p.cursor-height/2))
+	title := fmt.Sprintf("%s  ·  %d matches  ·  %s", p.command, len(p.visible), p.query)
+	lines := []string{s.colors.style("accent").Bold(true).MaxWidth(s.width).MaxHeight(1).Render(title)}
+	for i := range height {
+		row := ""
+		if first+i < len(p.visible) {
+			row = p.visible[first+i].text
+			if first+i == p.cursor {
+				row = s.colors.style("accent").Bold(true).Render("› " + row)
+			} else {
+				row = "  " + row
+			}
+		}
+		lines = append(lines, s.colors.style("text").MaxWidth(s.width).MaxHeight(1).Render(row))
+	}
+	lines = append(lines, s.colors.style("muted").MaxWidth(s.width).MaxHeight(1).Render("↑↓ select   Type to filter   Enter open   Esc back"))
+	v := tea.NewView(strings.Join(lines, "\n"))
+	v.AltScreen = true
+	return v
+}
