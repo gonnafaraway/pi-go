@@ -11,6 +11,9 @@ import (
 )
 
 type (
+	Queue   = chat.Queue
+	Pending = chat.Pending
+	Update  = agent.Update
 	Block   = agent.Block
 	Message = agent.Message
 	Tool    = agent.Tool

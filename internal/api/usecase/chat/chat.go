@@ -42,29 +42,47 @@ func (c *Chat) record(m agent.Message, emit func(agent.Event)) error {
 		return fmt.Errorf("save message: %w", err)
 	}
 	c.history = append(c.history, m)
+	if m.Role != "assistant" {
+		emit(agent.Event{Type: "message_start", Message: &m})
+	}
 	emit(agent.Event{Type: "message_end", Message: &m})
 	return nil
 }
 
 func (c *Chat) Prompt(ctx context.Context, prompt string, emit func(agent.Event)) error {
-	if c.expand != nil {
-		prompt = c.expand(prompt)
-	}
+	return c.PromptQueued(ctx, prompt, emit, new(Queue).Next)
+}
+
+// PromptQueued polls for steering between turns and follow-ups at idle boundaries.
+func (c *Chat) PromptQueued(ctx context.Context, prompt string, emit func(agent.Event), next func(bool) []string) error {
 	if prompt == "" {
 		return errors.New("empty prompt")
 	}
 	start := len(c.history)
 	emit(agent.Event{Type: "agent_start"})
 	defer func() { emit(agent.Event{Type: "agent_end", Messages: c.history[start:]}) }()
-	if err := c.record(agent.Message{Role: "user", Content: agent.Text(prompt)}, emit); err != nil {
-		return err
-	}
-	for range 64 {
+	pending := append([]string{prompt}, next(false)...)
+	for turn := range 64 {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
 		emit(agent.Event{Type: "turn_start"})
-		m, err := c.model.Complete(ctx, c.history, c.tools.Definitions(), func(s string) { emit(agent.Event{Type: "message_update", Delta: s}) })
+		for _, text := range pending {
+			if c.expand != nil {
+				text = c.expand(text)
+			}
+			if text == "" {
+				return errors.New("empty prompt")
+			}
+			if err := c.record(agent.Message{Role: "user", Content: agent.Text(text)}, emit); err != nil {
+				return err
+			}
+		}
+		partial := agent.Message{Role: "assistant", Content: []agent.Block{}, Timestamp: time.Now().UnixMilli()}
+		emit(agent.Event{Type: "message_start", Message: &partial})
+		m, err := c.model.Complete(ctx, c.history, c.tools.Definitions(), func(s string) {
+			emit(agent.Event{Type: "message_update", Delta: s, AssistantMessageEvent: &agent.Update{Type: "text_delta", Delta: s}})
+		})
 		if err != nil {
 			return fmt.Errorf("complete turn: %w", err)
 		}
@@ -97,7 +115,14 @@ func (c *Chat) Prompt(ctx context.Context, prompt string, emit func(agent.Event)
 			}
 		}
 		emit(agent.Event{Type: "turn_end", Message: &m})
-		if m.StopReason == "stop" {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if turn == 63 && m.StopReason != "stop" {
+			break
+		}
+		pending = next(m.StopReason == "stop")
+		if len(pending) == 0 && m.StopReason == "stop" {
 			return nil
 		}
 	}

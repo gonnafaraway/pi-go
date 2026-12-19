@@ -1,4 +1,4 @@
-// Package rpc serves newline-delimited Pi commands. Only one turn runs at once.
+// Package rpc serves newline-delimited Pi commands.
 package rpc
 
 import (
@@ -6,7 +6,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"strings"
 	"sync"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
@@ -14,94 +16,180 @@ import (
 )
 
 type State struct{ ID, Path, Provider, Model string }
-type request struct{ ID, Type, Message string }
+type request struct {
+	ID, Type, Message, Mode, StreamingBehavior                   string
+	Name, SessionPath, ParentSession, EntryID, Since, OutputPath string
+	Images                                                       []json.RawMessage
+}
 type object = map[string]any
 
+// State transitions and output share a lock. A completed agent_end is a barrier:
+// callers may immediately submit another prompt without racing the old worker.
+type server struct {
+	mu        sync.Mutex
+	enc       *json.Encoder
+	err       error
+	chat      *chat.Chat
+	state     State
+	history   []agent.Message
+	queue     chat.Queue
+	cancel    context.CancelFunc
+	done      chan struct{}
+	finishing bool
+}
+
 func Serve(ctx context.Context, in io.Reader, out io.Writer, c *chat.Chat, state State) error {
-	var mu sync.Mutex
-	enc := json.NewEncoder(out)
-	var writeErr error
-	send := func(v any) {
-		mu.Lock()
-		defer mu.Unlock()
-		if writeErr == nil {
-			writeErr = enc.Encode(v)
-		}
-	}
-	var active context.CancelFunc
-	var done chan struct{}
+	s := &server{enc: json.NewEncoder(out), chat: c, state: state, history: append([]agent.Message{}, c.History()...)}
 	scan := bufio.NewScanner(in)
 	scan.Buffer(nil, 16<<20)
 	for scan.Scan() {
-		select {
-		case <-done:
-			active = nil
-		default:
-		}
 		var req request
 		err := json.Unmarshal(scan.Bytes(), &req)
+		s.mu.Lock()
+		if s.finishing {
+			done := s.done
+			s.mu.Unlock()
+			<-done
+			s.mu.Lock()
+		}
 		resp := object{"type": "response", "command": req.Type, "success": true}
 		if req.ID != "" {
 			resp["id"] = req.ID
 		}
 		if err == nil {
-			switch req.Type {
-			case "get_state":
-				resp["data"] = object{"isStreaming": active != nil, "sessionId": state.ID, "sessionFile": state.Path, "model": object{"id": state.Model, "provider": state.Provider}}
-			case "get_messages", "get_last_assistant_text":
-				if active != nil {
-					err = errors.New("agent busy")
-					break
-				}
-				history := c.History()
-				if req.Type == "get_messages" {
-					resp["data"] = object{"messages": history}
-					break
-				}
-				var text string
-				for i := len(history) - 1; i >= 0; i-- {
-					if history[i].Role == "assistant" {
-						for _, b := range history[i].Content {
-							text += b.Text
-						}
-						break
-					}
-				}
-				resp["data"] = object{"text": text}
-			case "abort":
-				if active != nil {
-					active()
-				}
-			case "prompt":
-				if active != nil || req.Message == "" {
-					err = errors.New("agent busy or empty prompt")
-					break
-				}
-				run, cancel := context.WithCancel(ctx)
-				active = cancel
-				done = make(chan struct{})
-				send(resp)
-				go func(finished chan struct{}, prompt string) {
-					defer close(finished)
-					defer cancel()
-					err := c.Prompt(run, prompt, func(e agent.Event) { send(e) })
-					if err != nil {
-						send(object{"type": "error", "error": err.Error()})
-					}
-				}(done, req.Message)
-				continue
-			default:
-				err = errors.New("unsupported command")
+			var data any
+			data, err = s.handle(ctx, req)
+			if data != nil {
+				resp["data"] = data
 			}
 		}
 		if err != nil {
 			resp["success"] = false
 			resp["error"] = err.Error()
 		}
-		send(resp)
+		s.send(resp)
+		failed := s.err != nil
+		s.mu.Unlock()
+		if failed || ctx.Err() != nil {
+			break
+		}
 	}
-	if active != nil {
+	s.mu.Lock()
+	done := s.done
+	s.mu.Unlock()
+	if done != nil {
 		<-done
 	}
-	return errors.Join(scan.Err(), writeErr)
+	return errors.Join(scan.Err(), s.err, ctx.Err())
+}
+
+func (s *server) send(v any) {
+	if s.err == nil {
+		s.err = s.enc.Encode(v)
+	}
+	if s.err != nil && s.cancel != nil {
+		s.cancel()
+	}
+}
+
+func (s *server) handle(ctx context.Context, r request) (any, error) {
+	switch r.Type {
+	case "get_state":
+		steer, follow, n := s.queue.State()
+		return object{
+			"model":       object{"id": s.state.Model, "provider": s.state.Provider},
+			"isStreaming": s.cancel != nil, "sessionId": s.state.ID, "sessionFile": s.state.Path,
+			"isCompacting": false, "autoCompactionEnabled": false, "thinkingLevel": "off",
+			"steeringMode": steer, "followUpMode": follow, "pendingMessageCount": n, "messageCount": len(s.history),
+		}, nil
+	case "get_messages":
+		return object{"messages": s.history}, nil
+	case "get_last_assistant_text":
+		for i := len(s.history) - 1; i >= 0; i-- {
+			if s.history[i].Role != "assistant" {
+				continue
+			}
+			var parts []string
+			for _, b := range s.history[i].Content {
+				if b.Type == "text" {
+					parts = append(parts, b.Text)
+				}
+			}
+			if len(parts) > 0 {
+				return object{"text": strings.Join(parts, "\n")}, nil
+			}
+			break
+		}
+		return object{"text": nil}, nil
+	case "clear_queue":
+		return s.queue.Clear(), nil
+	case "set_steering_mode", "set_follow_up_mode":
+		return nil, s.queue.SetMode(r.Type == "set_follow_up_mode", r.Mode)
+	case "abort":
+		if s.cancel != nil {
+			s.cancel()
+			s.finishing = true
+		}
+		return nil, nil
+	case "prompt", "steer", "follow_up":
+		if len(r.Images) > 0 {
+			return nil, errors.New("image input is not supported")
+		}
+		if strings.TrimSpace(r.Message) == "" {
+			return nil, errors.New("empty prompt")
+		}
+		if r.Type == "prompt" && s.cancel == nil {
+			run, cancel := context.WithCancel(ctx)
+			s.cancel = cancel
+			s.done = make(chan struct{})
+			go s.run(run, r.Message)
+			return object{"disposition": "started"}, nil
+		}
+		if r.Type == "prompt" && r.StreamingBehavior != "steer" && r.StreamingBehavior != "followUp" {
+			return nil, errors.New("agent busy: specify streamingBehavior steer or followUp")
+		}
+		follow := r.Type == "follow_up" || r.Type == "prompt" && r.StreamingBehavior == "followUp"
+		if err := s.queue.Add(r.Message, follow); err != nil {
+			return nil, err
+		}
+		return object{"disposition": "queued"}, nil
+	default:
+		return nil, fmt.Errorf("unsupported command %q", r.Type)
+	}
+}
+
+func (s *server) run(ctx context.Context, text string) {
+	var end agent.Event
+	emit := func(e agent.Event) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		switch e.Type {
+		case "message_end":
+			s.history = append(s.history, *e.Message)
+		case "agent_end":
+			end = e
+			return
+		}
+		s.send(e)
+	}
+	next := func(idle bool) []string {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		batch := s.queue.Next(idle)
+		if idle && len(batch) == 0 {
+			s.finishing = true
+		}
+		return batch
+	}
+	err := s.chat.PromptQueued(ctx, text, emit, next)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err != nil && !errors.Is(err, context.Canceled) {
+		s.send(object{"type": "error", "error": err.Error()})
+	}
+	s.cancel()
+	s.cancel = nil
+	s.finishing = false
+	s.send(end)
+	close(s.done)
 }

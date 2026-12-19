@@ -29,16 +29,23 @@ type Tool struct {
 	Parameters  map[string]any `json:"parameters"`
 }
 
+type Update struct {
+	Type         string `json:"type"`
+	Delta        string `json:"delta"`
+	ContentIndex int    `json:"contentIndex"`
+}
+
 type Event struct {
-	Type       string          `json:"type"`
-	Message    *Message        `json:"message,omitempty"`
-	Messages   []Message       `json:"messages,omitempty"`
-	Delta      string          `json:"delta,omitempty"`
-	ToolCallID string          `json:"toolCallId,omitempty"`
-	ToolName   string          `json:"toolName,omitempty"`
-	Args       json.RawMessage `json:"args,omitempty"`
-	Result     *Message        `json:"result,omitempty"`
-	IsError    bool            `json:"isError,omitempty"`
+	AssistantMessageEvent *Update         `json:"assistantMessageEvent,omitempty"`
+	Type                  string          `json:"type"`
+	Message               *Message        `json:"message,omitempty"`
+	Messages              []Message       `json:"messages,omitempty"`
+	Delta                 string          `json:"delta,omitempty"`
+	ToolCallID            string          `json:"toolCallId,omitempty"`
+	ToolName              string          `json:"toolName,omitempty"`
+	Args                  json.RawMessage `json:"args,omitempty"`
+	Result                *Message        `json:"result,omitempty"`
+	IsError               bool            `json:"isError,omitempty"`
 }
 
 func Text(value string) []Block { return []Block{{Type: "text", Text: value}} }
