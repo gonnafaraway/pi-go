@@ -1,0 +1,90 @@
+package llm
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"io"
+	"net/http"
+
+	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
+	"github.com/gonnafaraway/pi-go/internal/api/integration/external/azure"
+)
+
+func (c *Client) resolveCredentials(ctx context.Context) error {
+	if c.Token != nil {
+		key, err := c.Token(ctx)
+		if err != nil {
+			return fmt.Errorf("resolve %s credentials: %w", c.Provider, err)
+		}
+		c.Key = key
+	}
+	if (c.API == piMessagesAPI || c.usesAzure()) && c.Key == "" {
+		return fmt.Errorf("no API key for provider %s", c.Provider)
+	}
+	return nil
+}
+
+func (c Client) setHeaders(req *http.Request, history []agent.Message) {
+	req.Header.Set("Content-Type", "application/json")
+	switch {
+	case c.API == azure.Responses:
+		req.Header.Set("api-key", c.Key)
+	case c.API == piMessagesAPI:
+		req.Header.Set("Accept", "text/event-stream")
+		req.Header.Set("Authorization", "Bearer "+c.Key)
+	case c.Provider == "github-copilot":
+		copilotHeaders(req, history, c.Key)
+	case c.API == "google-generative-ai":
+		req.Header.Set("x-goog-api-key", c.Key)
+	case c.API == "anthropic-messages":
+		req.Header.Set("x-api-key", c.Key)
+	case c.Key != "":
+		req.Header.Set("Authorization", "Bearer "+c.Key)
+	}
+	if c.API == "anthropic-messages" {
+		req.Header.Set("anthropic-version", "2023-06-01")
+	}
+	for k, v := range c.Headers {
+		req.Header.Set(k, v)
+	}
+}
+
+// Provider-specific key headers are not protected by net/http's redirect policy.
+func (c Client) do(req *http.Request) (*http.Response, error) {
+	client := *c.HTTP
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return client.Do(req)
+}
+
+// Only retry before handing the first byte to the stream decoder.
+func (c Client) send(
+	ctx context.Context,
+	history []agent.Message,
+	endpoint string,
+	data []byte,
+) (io.ReadCloser, error) {
+	for attempt := 1; ; attempt++ {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(data))
+		if err != nil {
+			return nil, err
+		}
+		c.setHeaders(req, history)
+		resp, err := c.do(req)
+		if err == nil {
+			if resp.StatusCode == http.StatusOK {
+				return resp.Body, nil
+			}
+			msg, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
+			_ = resp.Body.Close()
+			err = c.responseError(resp, msg)
+		}
+		delay, ok := c.providerDelay(err, attempt)
+		if !ok || ctx.Err() != nil {
+			return nil, err
+		}
+		if err := c.Retry.wait(ctx, delay); err != nil {
+			return nil, err
+		}
+	}
+}

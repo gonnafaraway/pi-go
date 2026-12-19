@@ -81,6 +81,8 @@ type Provider struct{ URL, Key, Model string }
 
 func DefaultAPI(provider string) string {
 	switch provider {
+	case "azure":
+		return "azure-openai-responses"
 	case "radius":
 		return "pi-messages"
 	case "google":
@@ -96,6 +98,7 @@ func DefaultAPI(provider string) string {
 
 func Providers() map[string]Provider {
 	return map[string]Provider{
+		"azure":          {"", "AZURE_OPENAI_API_KEY", "gpt-6.2-sol"},
 		"radius":         {"https://radius.pi.dev/v1", "RADIUS_API_KEY", "deepseek-v4.1-flash"},
 		"cerebras":       {"https://api.cerebras.ai/v1", "CEREBRAS_API_KEY", "gpt-oss-120b"},
 		"ant-ling":       {"https://api.ant-ling.com/v1", "ANT_LING_API_KEY", "Ling-3.1-flash"},
@@ -192,7 +195,7 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 		&o.API,
 		"api",
 		os.Getenv("PI_API"),
-		"openai-completions, openai-responses, google-generative-ai, pi-messages or anthropic-messages",
+		"openai-completions, openai-responses, azure-openai-responses, google-generative-ai, pi-messages or anthropic-messages",
 	)
 	f.StringVar(&o.Thinking, "thinking", "off", "reasoning effort (model-dependent)")
 	f.StringVar(&o.Provider, "provider", os.Getenv("PI_PROVIDER"), "provider name")
@@ -320,12 +323,24 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 	}
 	if o.API == "" {
 		o.API = DefaultAPI(o.Provider)
+		if o.Provider == "azure" {
+			if m, ok := catalog.Lookup(o.Provider, o.Model); ok {
+				o.API = m.API
+			}
+		}
 		if o.BaseURL != p.URL && o.Provider == "openai" {
 			o.API = "openai-completions"
 		}
 	}
 	if !slices.Contains(
-		[]string{"openai-completions", "openai-responses", "google-generative-ai", "pi-messages", "anthropic-messages"},
+		[]string{
+			"openai-completions",
+			"openai-responses",
+			"azure-openai-responses",
+			"google-generative-ai",
+			"pi-messages",
+			"anthropic-messages",
+		},
 		o.API,
 	) {
 		return o, fmt.Errorf("unknown API %q", o.API)

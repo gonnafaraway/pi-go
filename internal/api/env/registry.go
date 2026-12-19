@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
+	"github.com/gonnafaraway/pi-go/internal/api/integration/external/azure"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/external/oauth"
 )
 
@@ -58,6 +59,13 @@ func (r Registry) Authenticated(provider string) bool {
 	p := Providers()[provider]
 	c := r.Custom[provider]
 	key := r.keys[provider]
+	if provider == "azure" {
+		if _, err := azure.BaseURL(c.BaseURL); err != nil {
+			return false
+		}
+		return c.APIKey != "" || key.Type == "api_key" && key.Key != "" ||
+			c.BaseURL == "" && os.Getenv(p.Key) != ""
+	}
 	return key.Type == "oauth" && key.Access != "" && supportsAccount(provider) && c.BaseURL == "" ||
 		p.Key != "" && os.Getenv(p.Key) != "" ||
 		key.Type == "api_key" && key.Key != "" ||
@@ -94,6 +102,13 @@ func expandValue(value string) (string, error) {
 func (r Registry) Resolve(provider, id, explicit string) (Endpoint, error) {
 	preset := Providers()[provider]
 	custom := r.Custom[provider]
+	if provider == "azure" && custom.BaseURL == "" {
+		base, err := azure.BaseURL("")
+		if err != nil {
+			return Endpoint{}, err
+		}
+		preset.URL = base
+	}
 	e := Endpoint{URL: preset.URL, Model: id, API: DefaultAPI(provider), Headers: map[string]string{}}
 	if custom.BaseURL != "" {
 		e.URL = custom.BaseURL
@@ -108,7 +123,7 @@ func (r Registry) Resolve(provider, id, explicit string) (Endpoint, error) {
 	if e.Model == "" {
 		e.Model = preset.Model
 	}
-	if provider == "github-copilot" && custom.API == "" {
+	if (provider == "github-copilot" || provider == "azure") && custom.API == "" {
 		if meta, ok := catalog.Lookup(provider, e.Model); ok {
 			e.API = meta.API
 		}

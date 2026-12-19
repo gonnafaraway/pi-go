@@ -105,9 +105,7 @@ func (c Client) postJSON(
 			req.Header.Set(k, v)
 		}
 	}
-	client := *c.HTTP
-	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	resp, err := client.Do(req)
+	resp, err := c.do(req)
 	if err != nil {
 		return err
 	}

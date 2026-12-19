@@ -105,6 +105,9 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 	if o.Model == "" {
 		return errors.New("specify --model")
 	}
+	if o.Provider == "azure" && o.Key == "" && o.Token == nil {
+		return errors.New("set AZURE_OPENAI_API_KEY for the Azure resource or pass --api-key")
+	}
 	if preset := env.Providers()[o.Provider]; o.BaseURL == preset.URL && preset.Key != "" && o.Key == "" &&
 		o.Token == nil {
 		return fmt.Errorf("set %s or use --api-key", preset.Key)

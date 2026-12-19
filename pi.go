@@ -5,6 +5,7 @@ package pi
 import (
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
+	"github.com/gonnafaraway/pi-go/internal/api/integration/external/azure"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/external/llm"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/local/tools"
 	"github.com/gonnafaraway/pi-go/internal/api/repository/session"
@@ -12,6 +13,7 @@ import (
 )
 
 type (
+	AzureOptions       = azure.Options
 	PiMessagesOptions  = llm.PiMessagesOptions
 	ContextUsage       = chat.ContextUsage
 	ClassifierOptions  = llm.ClassifierOptions
