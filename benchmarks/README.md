@@ -138,6 +138,17 @@ Run `go test -run '^$' -bench '^BenchmarkSessionList$' -benchmem -count=5 -bench
 
 The main gain here was 66% fewer bytes allocated. The indexer discards decoded v3 entries after extracting searchable text, and joins the messages once. Legacy logs still need their preceding entries for migration.
 
+## Sparse file search
+
+Run `go test -run '^$' -bench '^BenchmarkGrepSparse$' -count=5 -benchmem -benchtime=500ms ./internal/api/integration/local/tools` on `ad0d969`. For the baseline, copy only `internal/api/integration/local/tools/search_benchmark_test.go` into a worktree at `8d0c35d` and run the same command there. The benchmark opens a warm 5,000,007-byte file with 100,000 ordinary lines followed by one match. It checks the exact file name, line number and output. Directory traversal, Git, model calls and fixture creation are outside the timed interval.
+
+| Windows amd64 | Samples (ms) | Median (ms) | Median B/op | Median allocs/op |
+|---|---|---:|---:|---:|
+| `8d0c35d` | 7.767593, 8.334658, 7.571778, 7.792251, 7.634218 | 7.768 | 6,476,495 | 100,030 |
+| `ad0d969` | 2.338400, 2.563733, 2.398064, 2.335390, 2.309341 | 2.338 | 806 | 10 |
+
+This scan ran **3.32× faster** using a reusable 64 KiB buffer and matching the scanned bytes directly. With zero context lines, unrelated lines need no string copies. The bytes per operation measure new allocations amortized over many iterations. The retained buffer still occupies memory. Dense matches, regular expressions and requests for context lines have different costs.
+
 ## Streaming and session projection
 
 Run `make bench` or `go test -run '^$' -bench 'Benchmark(StreamSnapshots|SessionHistory)$' -benchmem -count=3 -benchtime=400ms ./internal/api/integration/external/llm ./internal/api/repository/session`. A second local run compared `d3c2205` plus these benchmarks against the buffer and projection changes in `f5d785f`.
