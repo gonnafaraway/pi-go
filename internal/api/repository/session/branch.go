@@ -90,6 +90,26 @@ func (l *Log) branch(id *string) []Entry {
 	return path
 }
 
+func (l *Log) LoadedTools() []string {
+	for _, e := range slices.Backward(l.branch(l.parent)) {
+		if e.Type == "custom" && e.CustomType == "tool-search" {
+			var names []string
+			if json.Unmarshal(e.Data, &names) == nil {
+				return names
+			}
+		}
+	}
+	return nil
+}
+
+func (l *Log) SaveTools(names []string) error {
+	data, err := json.Marshal(names)
+	if err != nil {
+		return err
+	}
+	return l.appendEntry(Entry{Type: "custom", CustomType: "tool-search", Data: data})
+}
+
 func (l *Log) LoadCode() json.RawMessage {
 	values := make(map[string]json.RawMessage)
 	for _, e := range l.branch(l.parent) {

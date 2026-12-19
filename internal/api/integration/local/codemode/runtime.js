@@ -41,10 +41,10 @@
   }});
   const ALL_TOOLS = (defs ?? []).map(({name,description})=>({name,description}));
   const describeTool = async name => defs?.find(d=>d.name===name);
-  const searchTools = async (query,{limit=8,namespace=""}={}) => ALL_TOOLS.filter(d=>
-    d.name.startsWith(namespace) && (d.name+" "+d.description).toLowerCase().includes(query.toLowerCase())).slice(0,limit);
-  Object.assign(globalThis, {tools,ALL_TOOLS,text,image,describeTool,searchTools,
-    api:async (...names)=>text(names.length ? await Promise.all(names.map(describeTool)) : ALL_TOOLS),
+  const searchTools = async (query,{limit=8,namespace=""}={}) => JSON.parse(rankTools(String(query),String(namespace),String(limit))).map(({name,description})=>({name,description}));
+  const describeNamespace = async namespace => searchTools("",{namespace,limit:ALL_TOOLS.length});
+  Object.assign(globalThis, {tools,ALL_TOOLS,text,image,describeTool,searchTools,describeNamespace,
+    api:async (...names)=>text(names.length ? await Promise.all(names.map(async name=>(await describeTool(name))??await describeNamespace(name))) : ALL_TOOLS),
     console:{log,info:log,warn:log,error:log,debug:log},exit:()=>{throw stop},
     store:(k,v)=>{
       if(typeof k !== "string") throw Error("expected a string key");

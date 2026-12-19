@@ -24,6 +24,7 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/api/integration/local/tools"
 	"github.com/gonnafaraway/pi-go/internal/api/repository/session"
 	"github.com/gonnafaraway/pi-go/internal/api/service/resources"
+	"github.com/gonnafaraway/pi-go/internal/api/service/toolsearch"
 	"github.com/gonnafaraway/pi-go/internal/api/transport/cli"
 	"github.com/gonnafaraway/pi-go/internal/api/transport/rpc"
 	"github.com/gonnafaraway/pi-go/internal/api/transport/tui"
@@ -37,6 +38,22 @@ func splitCodemode(list string) (string, bool) {
 	}
 	enabled := slices.Contains(names, "codemode")
 	return strings.Join(slices.DeleteFunc(names, func(name string) bool { return name == "codemode" }), ","), enabled
+}
+
+func splitMCP(list string) (string, bool, []string) {
+	var names, patterns []string
+	var search bool
+	for _, name := range strings.Split(list, ",") {
+		switch {
+		case name == "tool_search":
+			search = true
+		case strings.HasPrefix(name, "mcp__"):
+			patterns = append(patterns, name)
+		default:
+			names = append(names, name)
+		}
+	}
+	return strings.Join(names, ","), search, patterns
 }
 
 func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer) error {
@@ -108,6 +125,8 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 	if err := loadPackages(ctx, &o, stderr); err != nil {
 		return err
 	}
+	names, search, include := splitMCP(names)
+	exclude, noSearch, omit := splitMCP(exclude)
 	local, err := tools.New(names, exclude)
 	if err != nil {
 		return err
@@ -120,6 +139,10 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 		return err
 	}
 	defer set.Close()
+	indirect, auto, find := set.Select(include, omit)
+	if len(indirect) > 0 {
+		o.System += set.DiscoveryPrompt()
+	}
 	cwd, err := os.Getwd()
 	if err != nil {
 		return err
@@ -178,8 +201,11 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 		}
 		active = ext
 	}
-	if enabled && !disabled && !o.NoTools {
+	if (enabled || auto) && !disabled && !o.NoTools {
 		active = codemode.New(active)
+	}
+	if len(indirect) > 0 || search {
+		active = toolsearch.New(active, indirect, (search || find) && !noSearch && !o.NoTools)
 	}
 	c := chat.New(&client, active, log, log.History())
 	if o.Mode == "rpc" {

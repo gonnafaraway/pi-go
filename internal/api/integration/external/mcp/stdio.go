@@ -21,29 +21,36 @@ import (
 )
 
 type config struct {
-	Protocol     string
-	Timeout      int
-	URL          string
-	Headers      map[string]string
-	Command, CWD string
-	Args         []string
-	Env          map[string]string
-	Enabled      *bool
+	Exposure, Description string
+	ToolExposure          rules `json:"toolExposure,omitempty"`
+	Protocol              string
+	Timeout               int
+	URL                   string
+	Headers               map[string]string
+	Command, CWD          string
+	Args                  []string
+	Env                   map[string]string
+	Enabled               *bool
 }
 type server struct {
-	stateless bool
-	timeout   time.Duration
-	remote    *remote
-	cmd       *exec.Cmd
-	in        io.WriteCloser
-	out       *bufio.Scanner
-	seq       int
+	description string
+	exposure    string
+	rules       rules
+	stateless   bool
+	timeout     time.Duration
+	remote      *remote
+	cmd         *exec.Cmd
+	in          io.WriteCloser
+	out         *bufio.Scanner
+	seq         int
 }
 type binding struct {
 	server *server
 	name   string
 }
 type Set struct {
+	exposure  map[string]string
+	auto      *bool
 	resources map[string]*server
 	local     chat.Tools
 	defs      []agent.Tool
@@ -63,14 +70,26 @@ func Connect(ctx context.Context, local chat.Tools, file string) (*Set, error) {
 		if err != nil {
 			return nil, err
 		}
-		var cfg struct{ MCPServers map[string]config }
+		var cfg struct {
+			MCPServers         map[string]config
+			AutoEnableCodemode *bool
+		}
 		if err = json.Unmarshal(b, &cfg); err != nil {
 			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+		if cfg.AutoEnableCodemode != nil {
+			set.auto = cfg.AutoEnableCodemode
 		}
 		for name, spec := range cfg.MCPServers {
 			if old, ok := servers[name]; ok && spec.Command == "" && spec.URL == "" {
 				if spec.Enabled != nil {
 					old.Enabled = spec.Enabled
+				}
+				if spec.Exposure != "" {
+					old.Exposure = spec.Exposure
+				}
+				if spec.ToolExposure != nil {
+					old.ToolExposure = spec.ToolExposure
 				}
 				spec = old
 			}
@@ -116,7 +135,10 @@ func (s *Set) add(ctx context.Context, name string, c config) error {
 	if c.Timeout == 0 {
 		c.Timeout = 60
 	}
-	p := &server{stateless: c.Protocol == statelessVersion, timeout: time.Duration(c.Timeout) * time.Second}
+	if !validExposure(c.Exposure) {
+		return fmt.Errorf("unknown exposure %q", c.Exposure)
+	}
+	p := &server{description: c.Description, rules: c.ToolExposure, exposure: c.Exposure, stateless: c.Protocol == statelessVersion, timeout: time.Duration(c.Timeout) * time.Second}
 	if c.URL != "" {
 		if c.Command != "" {
 			return errors.New("choose either command or url")
@@ -187,6 +209,17 @@ func (s *Set) initialize(ctx context.Context, name string, p *server) error {
 			if _, ok := s.bindings[key]; ok {
 				return fmt.Errorf("duplicate tool %q", key)
 			}
+			mode := p.rules.mode(t.Name, p.exposure)
+			if mode == "direct" && !declarable(t.InputSchema) {
+				mode = "codemode"
+			}
+			if mode == "hidden" {
+				continue
+			}
+			if s.exposure == nil {
+				s.exposure = map[string]string{}
+			}
+			s.exposure[key] = mode
 			s.bindings[key] = binding{p, t.Name}
 			s.defs = append(s.defs, agent.Tool{Name: key, Description: t.Description, Parameters: t.InputSchema})
 		}

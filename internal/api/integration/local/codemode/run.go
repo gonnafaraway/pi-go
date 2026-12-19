@@ -15,7 +15,9 @@ import (
 	"github.com/fastschema/qjs"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
+	"github.com/gonnafaraway/pi-go/internal/api/service/toolsearch"
 	"github.com/gonnafaraway/pi-go/internal/api/usecase/chat"
+	"strconv"
 )
 
 //go:embed runtime.js
@@ -143,6 +145,25 @@ func (s *Set) run(parent context.Context, code string) (output []agent.Block, er
 		return nil, err
 	}
 	defer rt.Close()
+	rt.Context().SetFunc("rankTools", func(t *qjs.This) (*qjs.Value, error) {
+		a := t.Args()
+		if len(a) != 3 {
+			return nil, errors.New("expected query, namespace and limit")
+		}
+		limit, err := strconv.Atoi(a[2].String())
+		if err != nil {
+			return nil, err
+		}
+		hits := toolsearch.Rank(s.base.Definitions(), a[0].String(), a[1].String(), limit)
+		for i := range hits {
+			hits[i].Parameters = nil
+		}
+		data, err := json.Marshal(hits)
+		if err != nil {
+			return nil, err
+		}
+		return t.Context().NewString(string(data)), nil
+	})
 	rt.Context().SetFunc("invoke", func(t *qjs.This) (*qjs.Value, error) {
 		a := t.Args()
 		if len(a) != 2 || !json.Valid([]byte(a[1].String())) {
