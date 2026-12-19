@@ -3,7 +3,6 @@ package session
 
 import (
 	"bufio"
-	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 )
@@ -21,14 +22,6 @@ type Log struct {
 	ID, Path, Name string
 	entries        []Entry
 	parent         *string
-}
-
-func uuid() string {
-	var b [16]byte
-	rand.Read(b[:])
-	b[6] = b[6]&15 | 64
-	b[8] = b[8]&63 | 128
-	return fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:])
 }
 
 func latest(dir string) (string, error) {
@@ -58,10 +51,19 @@ func latest(dir string) (string, error) {
 }
 
 func Open(dir, file string, resume, disabled bool) (*Log, []agent.Message, error) {
-	return open(dir, file, resume, disabled, "")
+	return open(dir, file, resume, disabled, "", "")
 }
-func open(dir, file string, resume, disabled bool, parent string) (*Log, []agent.Message, error) {
-	l := &Log{ID: uuid()}
+func open(dir, file string, resume, disabled bool, parent, id string) (*Log, []agent.Message, error) {
+	if id == "" {
+		generated, err := uuid.NewV7()
+		if err != nil {
+			return nil, nil, err
+		}
+		id = generated.String()
+	} else if !validID.MatchString(id) {
+		return nil, nil, errors.New("invalid session ID")
+	}
+	l := &Log{ID: id}
 	if disabled {
 		return l, nil, nil
 	}

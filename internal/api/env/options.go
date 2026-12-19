@@ -46,7 +46,7 @@ type Options struct {
 	ContextWindow                                                                             int
 	API, Thinking                                                                             string
 	Images                                                                                    []agent.Block
-	Export, Output, Name, Fork                                                                string
+	Export, Output, Name, Fork, SessionID                                                     string
 	MCP                                                                                       string
 	NoMCP                                                                                     bool
 	Prompts, Skills                                                                           string
@@ -129,6 +129,8 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 	f.BoolVar(&o.NoMCP, "no-mcp", false, "disable MCP servers")
 	f.StringVar(&o.Export, "export", "", "export a session to HTML and exit")
 	f.StringVar(&o.Fork, "fork", "", "copy an existing session into a new branch")
+	f.StringVar(&o.SessionID, "session-id", "", "open or create a session by exact ID")
+	f.StringVar(&o.Name, "n", "", "alias for --name")
 	f.StringVar(&o.Name, "name", "", "name this session")
 	f.IntVar(&o.MaxTurns, "max-turns", 0, "optional agent turn limit (0 for unlimited)")
 	f.IntVar(&o.ContextWindow, "context-window", 0, "context window override (defaults to catalog, explicit 0 disables)")
@@ -147,7 +149,7 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 	f.StringVar(&o.Tools, "tools", "read,bash,edit,write", "comma-separated tool names")
 	f.StringVar(&o.Tools, "t", "read,bash,edit,write", "alias for --tools")
 	f.StringVar(&o.Exclude, "exclude-tools", "", "disable selected tools")
-	f.StringVar(&o.Session, "session", "", "session JSONL file")
+	f.StringVar(&o.Session, "session", "", "session JSONL path or full or partial ID")
 	f.StringVar(&o.Dir, "session-dir", os.Getenv("PI_SESSION_DIR"), "session directory")
 	f.BoolVar(&o.NoSession, "no-session", false, "disable persistence")
 	f.BoolVar(&o.NoContext, "no-context-files", false, "skip AGENTS.md")
@@ -175,6 +177,15 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 	if o.List || o.Version {
 		o.Query = strings.Join(f.Args(), " ")
 		return o, nil
+	}
+	var explicitID bool
+	f.Visit(func(v *flag.Flag) {
+		if v.Name == "session-id" {
+			explicitID = true
+		}
+	})
+	if explicitID && (o.SessionID == "" || o.Session != "" || o.Resume || o.Continue) {
+		return o, errors.New("--session-id needs a nonempty ID and conflicts with --session, --resume and --continue")
 	}
 	if o.MaxTurns < 0 {
 		return o, errors.New("max-turns cannot be negative")

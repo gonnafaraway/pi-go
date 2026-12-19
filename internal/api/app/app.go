@@ -146,12 +146,16 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 		if o.Session != "" || o.NoSession || o.Continue {
 			return errors.New("--fork conflicts with other session selectors")
 		}
-		source, loadErr := session.Load(o.Fork)
-		if loadErr != nil {
-			return loadErr
-		}
-		log, _, err = source.Fork("", true)
+		log, err = session.ForkFrom(ctx, o.Dir, o.Fork, o.SessionID)
+	} else if o.SessionID != "" {
+		log, err = session.OpenID(ctx, o.Dir, o.SessionID, o.NoSession)
 	} else {
+		if o.Session != "" && !o.NoSession {
+			o.Session, err = session.Resolve(ctx, o.Dir, o.Session)
+			if err != nil {
+				return err
+			}
+		}
 		log, _, err = session.Open(o.Dir, o.Session, o.Continue, o.NoSession || o.Resume)
 	}
 	if err != nil {

@@ -228,7 +228,7 @@ func (l *Log) Rename(name string) error {
 }
 
 func (l *Log) New(parent string) (*Log, error) {
-	next, _, err := open(filepath.Dir(l.Path), "", false, l.Path == "", parent)
+	next, _, err := open(filepath.Dir(l.Path), "", false, l.Path == "", parent, "")
 	return next, err
 }
 
@@ -243,6 +243,9 @@ func Load(file string) (*Log, error) {
 // Fork copies the selected path into a separate session. A user-message fork
 // returns the selected prompt for editing and excludes it from the new log.
 func (l *Log) Fork(id string, clone bool) (*Log, string, error) {
+	return l.fork(id, clone, filepath.Dir(l.Path), "")
+}
+func (l *Log) fork(id string, clone bool, dir, target string) (*Log, string, error) {
 	leaf := l.parent
 	var text string
 	if clone {
@@ -258,7 +261,7 @@ func (l *Log) Fork(id string, clone bool) (*Log, string, error) {
 		leaf = e.Parent
 		text = Text(*e.Message)
 	}
-	next, err := l.New(l.Path)
+	next, _, err := open(dir, "", false, l.Path == "", l.Path, target)
 	if err != nil {
 		return nil, "", err
 	}
