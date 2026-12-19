@@ -57,6 +57,8 @@ func loadKeys(dir string) (bindings, error) {
 		"app.thinking.toggle":        {"ctrl+t"},
 		"app.message.copy":           {"ctrl+x"},
 		"app.tools.expand":           {"ctrl+o"},
+		"app.message.dequeue":        {"alt+up"},
+		"app.session.fork":           {},
 		"app.message.followUp":       {"alt+enter"},
 		"app.session.resume":         {},
 		"app.session.new":            {},
@@ -85,6 +87,7 @@ func loadKeys(dir string) (bindings, error) {
 		"tui.altScreen.searchPrevious": {"shift+enter", "ctrl+shift+g"},
 	}
 	if runtime.GOOS == "windows" || os.Getenv("WSL_DISTRO_NAME") != "" {
+		b["app.message.dequeue"] = append(b["app.message.dequeue"], "alt+q")
 		b["app.message.followUp"] = append(b["app.message.followUp"], "ctrl+q")
 		b["app.model.cycleBackward"] = append(b["app.model.cycleBackward"], "alt+p")
 		b["tui.altScreen.search"] = append(b["tui.altScreen.search"], "ctrl+f")

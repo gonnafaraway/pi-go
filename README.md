@@ -90,7 +90,8 @@ Run `pi` in a terminal to start the full-screen editor. Use `--tui-mode regular`
 | Key | Action |
 |---|---|
 | Enter | Submit, or steer an active turn |
-| Alt+Enter | Send a follow-up after the current task |
+| Alt+Enter or Ctrl+Q on Windows and WSL | Send a follow-up after the current task |
+| Alt+Up or Alt+Q on Windows and WSL | Restore queued messages before the current draft for editing |
 | Shift+Enter or Ctrl+J | New line |
 | Esc | Cancel generation or clear the editor |
 | Up / Down | Recall single-line history |
@@ -167,6 +168,8 @@ fmt.Println(*result.Answers["passed"].Probability)
 Call `client.GenerateImages(ctx, []pi.Block{{Type: "text", Text: prompt}}, pi.ImagesOptions{AspectRatio: "1:1", Size: "1K"})` with a `pi.Client` configured with `HTTP`, `Provider`, `Model` and `Key` or `Token`. Use `pi.LookupModel("image", provider, id)` to inspect the endpoint and capabilities. For a custom model, provide `BaseURL` and `API`. Supported APIs are `openrouter-images`, `openrouter-chat-images` and `pi-image`. Output contains text and inline base64 image blocks. On failure check both the Go error and the returned result for reported usage. The client makes one request per call.
 
 ## Context management
+
+You can keep typing during manual compaction. The first submitted message starts a turn when the summary is ready. Remaining messages keep their steering or follow-up behavior. Cancelling a turn or a failed compaction restores unsent text to the editor. The `app.message.dequeue` shortcut restores queued text without interrupting the model.
 
 Agent turns continue until the model finishes or the caller cancels. Set `--max-turns N` to cap the number of turns per prompt. Use `/retry` to continue from a pending user message or completed tool result without repeating that tool.
 

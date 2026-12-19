@@ -1,0 +1,122 @@
+package tui
+
+import (
+	"context"
+	"errors"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
+)
+
+func (s *screen) submit(text string, follow bool) tea.Cmd {
+	s.dismiss()
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return nil
+	}
+	if s.cancel != nil {
+		if isAccountCommand(text) {
+			s.editor.Reset()
+			s.status = "Wait for the current turn before changing accounts"
+			return nil
+		}
+		if s.compacting && s.afterCompaction == "" {
+			// The first submission starts the new turn even if it is a follow-up.
+			s.afterCompaction = text
+			s.firstFollow = follow
+		} else if err := s.queue.Add(text, follow); err != nil {
+			s.status = err.Error()
+			return nil
+		}
+		s.editor.Reset()
+		s.history = append(s.history, text)
+		s.index = len(s.history)
+		return nil
+	}
+	s.editor.Reset()
+	if isAccountCommand(text) {
+		name, _, _ := strings.Cut(text, " ")
+		if name != "/login" && name != "/logout" {
+			s.status = "Use /login or /logout and choose a provider"
+			return nil
+		}
+	}
+	if cmd, handled := s.command(text); handled {
+		return cmd
+	}
+	s.history = append(s.history, text)
+	s.index = len(s.history)
+	return s.startPrompt(text)
+}
+
+// Queued text is always model input. Never reinterpret it as a slash command.
+func (s *screen) startPrompt(text string) tea.Cmd {
+	ctx, cancel := context.WithCancel(s.ctx)
+	s.cancel = cancel
+	s.status = "Working…"
+	s.view.GotoBottom()
+	images := s.options.Images
+	s.options.Images = nil
+	return func() tea.Msg {
+		err := s.chat.PromptWithImages(ctx, text, images, func(e agent.Event) { s.send(e) }, s.queue.Next)
+		return finished{err: err}
+	}
+}
+
+func (s *screen) restoreQueued() int {
+	pending := s.queue.Clear()
+	if first := s.afterCompaction; first != "" {
+		if s.firstFollow {
+			pending.FollowUp = append([]string{first}, pending.FollowUp...)
+		} else {
+			pending.Steering = append([]string{first}, pending.Steering...)
+		}
+		s.afterCompaction = ""
+	}
+	texts := append(pending.Steering, pending.FollowUp...)
+	count := len(texts)
+	if count == 0 {
+		return 0
+	}
+	if draft := s.editor.Value(); strings.TrimSpace(draft) != "" {
+		texts = append(texts, draft)
+	}
+	s.dismiss()
+	s.editor.SetValue(strings.Join(texts, "\n\n"))
+	s.editor.CursorEnd()
+	return count
+}
+
+func (s *screen) finishTurn(v finished) tea.Cmd {
+	if s.stream.Len() > 0 {
+		s.transcript.WriteString(s.stream.String() + "\n")
+		s.stream.Reset()
+		s.refresh(true)
+	}
+	s.cancel()
+	s.cancel = nil
+	s.compacting = false
+	s.status = ""
+	if v.err != nil {
+		s.restoreQueued()
+		s.status = safe(v.err.Error())
+		if errors.Is(v.err, context.Canceled) {
+			s.status = "Cancelled"
+		}
+		return nil
+	}
+	if v.summary != "" {
+		s.restore()
+		s.status = "Context compacted"
+	}
+	if first := s.afterCompaction; first != "" {
+		s.afterCompaction = ""
+		return s.startPrompt(first)
+	}
+	if batch := s.queue.Next(true); len(batch) > 0 {
+		return s.startPrompt(strings.Join(batch, "\n"))
+	}
+	return nil
+}

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -38,6 +37,8 @@ type finished struct {
 type screen struct {
 	lastEscape              time.Time
 	pendingImport           string
+	afterCompaction         string
+	firstFollow             bool
 	completion              *completion
 	files                   *pienv.FileSearch
 	commandNames            func() []string
@@ -264,56 +265,6 @@ func (s *screen) event(e agent.Event) {
 	s.refresh(bottom)
 }
 
-func (s *screen) submit(text string, follow bool) tea.Cmd {
-	s.dismiss()
-	text = strings.TrimSpace(text)
-	if text == "" {
-		return nil
-	}
-	if s.cancel != nil {
-		if isAccountCommand(text) {
-			s.editor.Reset()
-			s.status = "Wait for the current turn before changing accounts"
-			return nil
-		}
-		if s.compacting {
-			s.status = "Wait for compaction or press Esc"
-			return nil
-		}
-		if err := s.queue.Add(text, follow); err != nil {
-			s.status = err.Error()
-			return nil
-		}
-		s.editor.Reset()
-		s.history = append(s.history, text)
-		s.index = len(s.history)
-		return nil
-	}
-	s.editor.Reset()
-	if isAccountCommand(text) {
-		name, _, _ := strings.Cut(text, " ")
-		if name != "/login" && name != "/logout" {
-			s.status = "Use /login or /logout and choose a provider"
-			return nil
-		}
-	}
-	if cmd, handled := s.command(text); handled {
-		return cmd
-	}
-	s.history = append(s.history, text)
-	s.index = len(s.history)
-	ctx, cancel := context.WithCancel(s.ctx)
-	s.cancel = cancel
-	s.status = "Working…"
-	s.view.GotoBottom()
-	images := s.options.Images
-	s.options.Images = nil
-	return func() tea.Msg {
-		err := s.chat.PromptWithImages(ctx, text, images, func(e agent.Event) { s.send(e) }, s.queue.Next)
-		return finished{err: err}
-	}
-}
-
 func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch v := msg.(type) {
 	case accountResult:
@@ -372,210 +323,10 @@ func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		s.event(v)
 		return s, nil
 	case finished:
-		if s.stream.Len() > 0 {
-			s.transcript.WriteString(s.stream.String() + "\n")
-			s.stream.Reset()
-			s.refresh(true)
-		}
-		s.cancel()
-		s.cancel = nil
-		s.compacting = false
-		s.status = ""
-		if v.err != nil {
-			s.status = safe(v.err.Error())
-			if errors.Is(v.err, context.Canceled) {
-				s.status = "Cancelled"
-			}
-		} else if v.summary != "" {
-			s.restore()
-			s.status = "Context compacted"
-		}
-		if v.err == nil {
-			if batch := s.queue.Next(true); len(batch) > 0 {
-				return s, s.submit(strings.Join(batch, "\n"), false)
-			}
-		}
-		return s, nil
+		return s, s.finishTurn(v)
 	case tea.KeyPressMsg:
-		if s.pendingImport != "" {
-			path := s.pendingImport
-			s.pendingImport = ""
-			s.status = "Import cancelled"
-			if strings.EqualFold(v.String(), "y") {
-				if err := s.navigate("/import", path); err != nil {
-					s.status = safe(err.Error())
-				}
-			}
-			return s, nil
-		}
-		if s.picker != nil {
-			cmd := s.treeKey(v)
-			if s.options.Resume && s.picker == nil {
-				if s.log.Path == "" {
-					return s, tea.Quit
-				}
-				s.options.Resume = false
-				if s.options.Prompt != "" {
-					return s, s.submit(s.options.Prompt, false)
-				}
-			}
+		if cmd, handled := s.handleKey(v); handled {
 			return s, cmd
-		}
-		if s.searching {
-			s.searchKey(v)
-			return s, nil
-		}
-		action := s.keys.action(v.String(), false)
-		if action != "app.interrupt" || s.editor.Value() != "" || s.cancel != nil {
-			s.lastEscape = time.Time{}
-		}
-		if action == "tui.input.tab" {
-			return s, s.acceptCompletion()
-		}
-		if c := s.completion; c != nil {
-			switch action {
-			case "app.interrupt":
-				s.dismiss()
-				return s, nil
-			case "tui.editor.cursorUp", "tui.editor.cursorDown":
-				if n := len(c.items); n > 0 {
-					direction := 1
-					if action == "tui.editor.cursorUp" {
-						direction = -1
-					}
-					c.selected = (c.selected + n + direction) % n
-				}
-				return s, nil
-			}
-			s.dismiss()
-		}
-		switch action {
-		case "tui.altScreen.search":
-			s.searching = true
-			s.query = ""
-			s.highlight()
-			return s, nil
-		case "app.session.resume", "app.session.new", "app.session.tree", "app.model.select":
-			if s.cancel == nil {
-				cmd := map[string]string{"app.session.resume": "/resume", "app.session.new": "/new", "app.session.tree": "/tree", "app.model.select": "/model"}[action]
-				run, _ := s.command(cmd)
-				return s, run
-			}
-			return s, nil
-		case "app.thinking.cycle":
-			if s.cancel == nil && s.model != nil {
-				levels := s.model.Levels()
-				if len(levels) > 0 {
-					_, _ = s.command("/thinking " + levels[(slices.Index(levels, s.options.Thinking)+1)%len(levels)])
-				}
-			}
-			return s, nil
-		case "app.thinking.toggle":
-			if s.cancel == nil {
-				s.showThinking = !s.showThinking
-				s.restore()
-			}
-			return s, nil
-		case "app.clear", "app.interrupt":
-			if s.cancel != nil {
-				s.cancel()
-				s.queue.Clear()
-				s.status = "Cancelling…"
-				return s, nil
-			}
-			if action == "app.interrupt" && s.editor.Value() == "" {
-				s.emptyEscape(time.Now())
-				return s, nil
-			}
-			if action == "app.clear" && s.editor.Value() == "" {
-				return s, tea.Quit
-			}
-			s.editor.Reset()
-			return s, nil
-		case "app.exit":
-			if s.editor.Value() == "" && s.cancel == nil {
-				return s, tea.Quit
-			}
-		case "tui.input.submit", "app.message.followUp":
-			if s.runningShell {
-				s.status = "Wait for the command or press Esc"
-				return s, nil
-			}
-			if line := strings.TrimSpace(s.editor.Value()); strings.HasPrefix(line, "!") {
-				return s, s.startShell(line)
-			}
-			return s, s.submit(s.editor.Value(), action == "app.message.followUp")
-		case "tui.input.newLine":
-			s.editor.InsertString("\n")
-			return s, nil
-		case "tui.altScreen.top":
-			s.view.GotoTop()
-			return s, nil
-		case "tui.altScreen.bottom":
-			s.view.GotoBottom()
-			return s, nil
-		case "tui.altScreen.lineUp":
-			s.view.ScrollUp(1)
-			return s, nil
-		case "tui.altScreen.lineDown":
-			s.view.ScrollDown(1)
-			return s, nil
-		case "tui.altScreen.halfPageUp":
-			s.view.ScrollUp(max(1, s.view.Height()/2))
-			return s, nil
-		case "tui.altScreen.halfPageDown":
-			s.view.ScrollDown(max(1, s.view.Height()/2))
-			return s, nil
-		case "tui.altScreen.pageUp":
-			s.view.ScrollUp(s.view.Height())
-			return s, nil
-		case "tui.altScreen.pageDown":
-			s.view.ScrollDown(s.view.Height())
-			return s, nil
-		case "app.model.cycleForward", "app.model.cycleBackward":
-			if s.cancel == nil && s.model != nil {
-				direction := 1
-				if action == "app.model.cycleBackward" {
-					direction = -1
-				}
-				next, _ := rpc.CycleTarget(s.model, s.options.Provider, s.options.Model, direction)
-				if next.ID != "" {
-					_, _ = s.command("/model " + next.Provider + "/" + next.ID)
-					if s.options.Provider == next.Provider && s.options.Model == next.ID && next.Thinking != "" {
-						_, _ = s.command("/thinking " + next.Thinking)
-					}
-				}
-			}
-			return s, nil
-		case "app.message.copy":
-			if s.editor.HasSelection() {
-				return s, s.editor.CopySelection()
-			}
-			return s, s.copyReply()
-		case "app.tools.expand":
-			if s.cancel == nil {
-				s.expanded = !s.expanded
-				s.restore()
-			}
-			return s, nil
-		case "tui.editor.cursorUp", "tui.editor.cursorDown", "tui.editor.historyNext", "tui.editor.historyPrevious":
-			if (strings.HasPrefix(action, "tui.editor.history") || s.editor.LineCount() <= 1) && len(s.history) > 0 {
-				if s.index == len(s.history) {
-					s.draft = s.editor.Value()
-				}
-				if action == "tui.editor.cursorUp" || action == "tui.editor.historyPrevious" {
-					s.index = max(0, s.index-1)
-				} else {
-					s.index = min(len(s.history), s.index+1)
-				}
-				value := s.draft
-				if s.index < len(s.history) {
-					value = s.history[s.index]
-				}
-				s.editor.SetValue(value)
-				s.editor.CursorEnd()
-				return s, nil
-			}
 		}
 	case tea.MouseWheelMsg:
 		var cmd tea.Cmd
@@ -596,6 +347,9 @@ func (s *screen) View() tea.View {
 		return s.treeView()
 	}
 	_, _, count := s.queue.State()
+	if s.afterCompaction != "" {
+		count++
+	}
 	title := fmt.Sprintf(" π  %s / %s   ·   %d tokens   %s", s.options.Provider, s.options.Model, s.tokens, s.log.Name)
 	status := s.status
 	if status == "" {
@@ -608,7 +362,11 @@ func (s *screen) View() tea.View {
 		) + " newline   /hotkeys   /help"
 	}
 	if s.cancel != nil {
-		status += fmt.Sprintf("   ·   %d queued   ·   Esc cancel", count)
+		status += fmt.Sprintf("   ·   %d queued", count)
+		if count > 0 && len(s.keys["app.message.dequeue"]) > 0 {
+			status += "   ·   " + s.keys["app.message.dequeue"][0] + " edit"
+		}
+		status += "   ·   Esc cancel"
 	}
 	if s.searching {
 		status = fmt.Sprintf("Search %s   ·   %d matches", s.query, s.matches)
