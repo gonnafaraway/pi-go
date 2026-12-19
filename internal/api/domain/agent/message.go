@@ -39,6 +39,9 @@ type Block struct {
 }
 
 type Message struct {
+	ResponseID            string `json:"responseId,omitempty"`
+	ResponseModel         string `json:"responseModel,omitempty"`
+	ProviderThinkingLevel string `json:"providerThinkingLevel,omitempty"`
 	*ShellResult
 	Command            string  `json:"command,omitempty"`
 	ExcludeFromContext bool    `json:"excludeFromContext,omitempty"`

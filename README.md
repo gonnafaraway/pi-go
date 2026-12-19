@@ -119,6 +119,8 @@ Use `/compact` in the interactive prompt to summarize older turns. Automatic com
 
 ## Responses and attachments
 
+Use `--provider radius` with `RADIUS_API_KEY` for the native `pi-messages` endpoint. For another compatible service, set `--api pi-messages`, `--base-url`, `--model` and an explicit gateway key via `PI_API_KEY`. The Go client exposes `PiOptions` for temperature, max tokens, cache retention, session ID, tool choice and debug routing. The adapter requires an explicit terminal event and complete content blocks.
+
 Use `--api openai-responses` for the Responses endpoint. The standard OpenAI preset uses Responses. Custom OpenAI URLs default to Chat Completions. Override this with `--api`. `--thinking medium` requests reasoning effort on models that support it. For supported Claude models the catalog selects adaptive thinking or a token budget. Signed and redacted blocks are stored with the session and replayed only to the same Anthropic model and provider. Use `@image.png` to attach an image with a prompt. JPEG, GIF and WebP are supported subject to the selected model. Images are sent to the configured endpoint and retained in the session unless `--no-session` is set.
 
 ```sh

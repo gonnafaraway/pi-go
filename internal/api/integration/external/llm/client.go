@@ -17,6 +17,7 @@ import (
 )
 
 type Client struct {
+	PiOptions                             PiMessagesOptions
 	Policy                                *RetryPolicy
 	updates                               *updates
 	Token                                 func(context.Context) (string, error)
@@ -52,6 +53,9 @@ func (c Client) complete(
 		return agent.Message{}, errors.New("missing HTTP client")
 	}
 	api := c.API
+	if api == "" && c.Provider == "radius" {
+		api = piMessagesAPI
+	}
 	if api == "" && c.Provider == "anthropic" {
 		api = "anthropic-messages"
 	}
@@ -69,6 +73,8 @@ func (c Client) complete(
 	var path string
 	var body object
 	switch api {
+	case piMessagesAPI:
+		path, body = c.piMessages(history, tools)
 	case "google-generative-ai":
 		path, body = c.google(history, tools)
 	case "openai-responses":
@@ -93,6 +99,9 @@ func (c Client) complete(
 			return agent.Message{}, fmt.Errorf("resolve %s credentials: %w", c.Provider, err)
 		}
 	}
+	if api == piMessagesAPI && c.Key == "" {
+		return agent.Message{}, fmt.Errorf("no API key for provider %s", c.Provider)
+	}
 	for attempt := 0; ; attempt++ {
 		req, err := http.NewRequestWithContext(
 			ctx,
@@ -104,7 +113,10 @@ func (c Client) complete(
 			return agent.Message{}, err
 		}
 		req.Header.Set("Content-Type", "application/json")
-		if c.Provider == "github-copilot" {
+		if api == piMessagesAPI {
+			req.Header.Set("Accept", "text/event-stream")
+			req.Header.Set("Authorization", "Bearer "+c.Key)
+		} else if c.Provider == "github-copilot" {
 			copilotHeaders(req, history, c.Key)
 			if api == "anthropic-messages" {
 				req.Header.Set("anthropic-version", "2023-06-01")
@@ -138,6 +150,8 @@ func (c Client) complete(
 		defer func() { _ = resp.Body.Close() }()
 		m := agent.Message{Model: c.Model, Provider: c.Provider}
 		switch api {
+		case piMessagesAPI:
+			m.Content, err = c.readPiMessages(resp.Body, delta, &m, meta)
 		case "google-generative-ai":
 			m.API = api
 			m.Content, err = googleStream(resp.Body, delta, &m, c.updates)
@@ -151,7 +165,7 @@ func (c Client) complete(
 			m.API = "openai-completions"
 			m.Content, err = completionStream(resp.Body, delta, &m, c.updates)
 		}
-		if known && m.Usage != nil {
+		if known && m.Usage != nil && m.Usage.Cost == nil {
 			cost := meta.Estimate(*m.Usage)
 			m.Usage.Cost = &cost
 		}

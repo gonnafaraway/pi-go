@@ -12,6 +12,7 @@ import (
 )
 
 type (
+	PiMessagesOptions  = llm.PiMessagesOptions
 	ContextUsage       = chat.ContextUsage
 	ClassifierOptions  = llm.ClassifierOptions
 	ClassifierContext  = llm.ClassifierContext
