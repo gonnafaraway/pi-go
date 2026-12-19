@@ -133,6 +133,14 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 		HTTP:     &http.Client{Timeout: time.Duration(o.Retry.Provider.TimeoutMS) * time.Millisecond, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 		Provider: o.Provider, Model: o.Model, BaseURL: o.BaseURL, Key: o.Key, System: o.System,
 	}
+	if o.Resume {
+		if o.NoSession || o.Continue || o.Session != "" || o.Fork != "" || o.Name != "" {
+			return errors.New("--resume conflicts with other session selectors or --name")
+		}
+		if o.Print || o.Mode != "text" || o.TUI != "fullscreen" || !tui.Interactive(in, out) {
+			return errors.New("--resume needs an interactive fullscreen terminal")
+		}
+	}
 	var log *session.Log
 	if o.Fork != "" {
 		if o.Session != "" || o.NoSession || o.Continue {
@@ -144,7 +152,7 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 		}
 		log, _, err = source.Fork("", true)
 	} else {
-		log, _, err = session.Open(o.Dir, o.Session, o.Continue, o.NoSession)
+		log, _, err = session.Open(o.Dir, o.Session, o.Continue, o.NoSession || o.Resume)
 	}
 	if err != nil {
 		return err

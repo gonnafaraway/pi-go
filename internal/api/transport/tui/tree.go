@@ -13,6 +13,9 @@ import (
 type treeRow struct{ id, text string }
 type treePicker struct {
 	command, query string
+	sessions       map[string]session.Info
+	loading        bool
+	cancel         func()
 	rows, visible  []treeRow
 	cursor         int
 }
@@ -65,6 +68,9 @@ func (s *screen) treeKey(key tea.KeyPressMsg) {
 	p := s.picker
 	switch key.String() {
 	case "esc", "ctrl+c":
+		if p.cancel != nil {
+			p.cancel()
+		}
 		s.picker = nil
 		return
 	case "enter":
@@ -73,8 +79,15 @@ func (s *screen) treeKey(key tea.KeyPressMsg) {
 		}
 		id := p.visible[p.cursor].id
 		s.picker = nil
+		if p.command == "/model" || p.command == "/thinking" {
+			s.command(p.command + " " + id)
+			return
+		}
 		if err := s.navigate(p.command, id); err != nil {
 			s.status = safe(err.Error())
+			if s.options.Resume {
+				s.startupErr = err
+			}
 		}
 		return
 	case "up", "down", "pgup", "pgdown", "home", "end":
@@ -90,8 +103,15 @@ func (s *screen) treeKey(key tea.KeyPressMsg) {
 		}
 		p.query += safe(key.Text)
 	}
+	p.filter()
+}
+func (p *treePicker) filter() {
 	p.cursor = 0
 	p.visible = nil
+	if p.sessions != nil {
+		p.filterSessions()
+		return
+	}
 	for _, row := range p.rows {
 		if strings.Contains(strings.ToLower(row.text), strings.ToLower(p.query)) {
 			p.visible = append(p.visible, row)
@@ -103,6 +123,9 @@ func (s *screen) treeView() tea.View {
 	height := s.view.Height() + 4
 	first := max(0, min(len(p.visible)-height, p.cursor-height/2))
 	title := fmt.Sprintf("%s  ·  %d matches  ·  %s", p.command, len(p.visible), p.query)
+	if p.loading {
+		title = "Loading sessions…"
+	}
 	lines := []string{s.colors.style("accent").Bold(true).MaxWidth(s.width).MaxHeight(1).Render(title)}
 	for i := range height {
 		row := ""

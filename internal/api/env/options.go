@@ -51,7 +51,7 @@ type Options struct {
 	NoMCP                                                                                     bool
 	Prompts, Skills                                                                           string
 	Provider, Model, Key, BaseURL, System, Append, Mode, Tools, Exclude, Session, Dir, Prompt string
-	Print, NoTools, Continue, NoSession, Version, List, NoContext                             bool
+	Print, NoTools, Continue, Resume, NoSession, Version, List, NoContext                     bool
 }
 type Provider struct{ URL, Key, Model string }
 
@@ -155,6 +155,8 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 	f.BoolVar(&o.NoTools, "nt", false, "alias for --no-tools")
 	f.BoolVar(&o.Print, "print", false, "exit after one response")
 	f.BoolVar(&o.Print, "p", false, "alias for --print")
+	f.BoolVar(&o.Resume, "resume", false, "choose a saved session")
+	f.BoolVar(&o.Resume, "r", false, "alias for --resume")
 	f.BoolVar(&o.Continue, "continue", false, "continue latest session")
 	f.BoolVar(&o.Continue, "c", false, "alias for --continue")
 	f.BoolVar(&o.Version, "version", false, "show version")

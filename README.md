@@ -60,7 +60,7 @@ Run `pi` in a terminal to start the full-screen editor. Use `--tui-mode regular`
 | Ctrl+O | Toggle tool output while idle |
 | Ctrl+D | Exit when idle with an empty editor |
 
-Use `/help` for commands. `/model` lists configured presets, `/model provider/id` selects a model. `/new`, `/resume FILE`, `/clone`, `/tree` and `/fork ENTRY_ID` manage sessions. `/export FILE.html` writes a self-contained HTML transcript.
+Use `/help` for commands. `/model` (Ctrl+L) and `/thinking` open searchable selectors, `/model provider/id` selects a model. `/new`, `/resume [FILE]`, `/clone`, `/tree` and `/fork ENTRY_ID` manage sessions. `/export FILE.html` writes a self-contained HTML transcript.
 
 ## Model catalog
 
@@ -69,6 +69,8 @@ The bundled [Pi catalog](https://pi.dev/api/models/revisions/sha256-06f4aa900bf5
 ## Context management
 
 Agent turns continue until the model finishes or the caller cancels. Set `--max-turns N` to cap the number of turns per prompt. Use `/retry` to continue from a pending user message or completed tool result without repeating that tool.
+
+Start with `pi -r` or `pi --resume` to pick a conversation before sending a prompt. In the full-screen chat `/resume` searches the current session directory by name, ID, and user or assistant text. Combine words, use `"quoted phrases"` or `re:pattern` (Go regular expressions). Esc cancels the selection.
 
 In full-screen mode use `/tree` to filter and select entries. Selecting a user message restores its text for editing and branches from its parent on the next submission. Selecting an assistant response continues from that response. `/fork` creates a separate session from a user message. Use `/label <entry-id> [text]` to set or clear a label.
 

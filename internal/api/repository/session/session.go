@@ -70,12 +70,10 @@ func open(dir, file string, resume, disabled bool, parent string) (*Log, []agent
 		return nil, nil, err
 	}
 	if dir == "" {
-		home, err := os.UserHomeDir()
+		dir, err = defaultDir(cwd)
 		if err != nil {
 			return nil, nil, err
 		}
-		safe := strings.NewReplacer("/", "-", "\\", "-", ":", "-").Replace(strings.TrimLeft(cwd, "/\\"))
-		dir = filepath.Join(home, ".pi-go", "sessions", "--"+safe+"--")
 	}
 	if resume && file == "" {
 		file, err = latest(dir)

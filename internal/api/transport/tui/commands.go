@@ -53,7 +53,7 @@ func (s *screen) command(text string) (tea.Cmd, bool) {
 			s.changeTheme(arg)
 		}
 	case "/help":
-		s.note("/trust   /hotkeys   /reload   /theme [name]   /model [provider/model]   /thinking [level]   /session   /name <title>\n/new   /resume <file>   /clone   /fork [entry]   /tree [entry]   /label <entry> [text]   /export [file.html]\n/retry   /compact [instructions]   /history   /quit\nEnter during a turn steers. Alt+Enter queues a follow-up. Esc cancels. PgUp/PgDown scroll.")
+		s.note("/trust   /hotkeys   /reload   /theme [name]   /model [provider/model]   /thinking [level]   /session   /name <title>\n/new   /resume [file]   /clone   /fork [entry]   /tree [entry]   /label <entry> [text]   /export [file.html]\n/retry   /compact [instructions]   /history   /quit\nEnter during a turn steers. Alt+Enter queues a follow-up. Esc cancels. PgUp/PgDown scroll.")
 	case "/history":
 		s.restore()
 		s.view.GotoTop()
@@ -68,6 +68,9 @@ func (s *screen) command(text string) (tea.Cmd, bool) {
 			s.status = "Label updated"
 		}
 	case "/tree", "/fork", "/clone", "/resume", "/new":
+		if cmd == "/resume" && arg == "" {
+			return s.openSessions(), true
+		}
 		if arg == "" && (cmd == "/tree" || cmd == "/fork") {
 			s.openTree(cmd)
 			break
@@ -76,12 +79,12 @@ func (s *screen) command(text string) (tea.Cmd, bool) {
 	case "/export":
 		s.status, err = s.log.Export(arg)
 	case "/model":
+		if s.model == nil {
+			s.status = "Model selection unavailable"
+			break
+		}
 		if arg == "" {
-			var names []string
-			for _, m := range s.model.Available() {
-				names = append(names, m.Provider+"/"+m.ID)
-			}
-			s.note(strings.Join(names, "\n"))
+			s.openChoices(cmd)
 			break
 		}
 		provider, id, ok := strings.Cut(arg, "/")
@@ -96,8 +99,12 @@ func (s *screen) command(text string) (tea.Cmd, bool) {
 			}
 		}
 	case "/thinking":
+		if s.model == nil {
+			s.status = "Thinking selection unavailable"
+			break
+		}
 		if arg == "" {
-			s.note(s.options.Thinking + " · " + strings.Join(s.model.Levels(), " "))
+			s.openChoices(cmd)
 			break
 		}
 		if !slices.Contains(s.model.Levels(), arg) {

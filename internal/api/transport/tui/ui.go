@@ -34,6 +34,7 @@ type finished struct {
 }
 
 type screen struct {
+	startupErr              error
 	picker                  *treePicker
 	keys                    bindings
 	searching, showThinking bool
@@ -70,7 +71,7 @@ func Run(ctx context.Context, o env.Options, in io.Reader, out io.Writer, c *cha
 	p := tea.NewProgram(s, tea.WithContext(run), tea.WithInput(in), tea.WithOutput(out))
 	s.send = p.Send
 	_, err := p.Run()
-	return err
+	return errors.Join(err, s.startupErr)
 }
 
 func newScreen(ctx context.Context, o env.Options, c *chat.Chat, log *session.Log, models rpc.ModelControl) *screen {
@@ -127,6 +128,9 @@ func (s *screen) Init() tea.Cmd {
 	focus := s.editor.Focus()
 	if strings.Contains(s.options.Theme, "/") {
 		focus = tea.Batch(focus, tea.RequestBackgroundColor)
+	}
+	if s.options.Resume {
+		return tea.Batch(focus, s.openSessions())
 	}
 	if s.options.Prompt != "" {
 		return tea.Batch(focus, s.submit(s.options.Prompt, false))
@@ -266,6 +270,31 @@ func (s *screen) submit(text string, follow bool) tea.Cmd {
 
 func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch v := msg.(type) {
+	case sessionsLoaded:
+		if s.picker != v.picker {
+			return s, nil
+		}
+		v.picker.cancel()
+		if v.err != nil || len(v.items) == 0 {
+			s.picker = nil
+			s.status = "No saved sessions"
+			if v.err != nil {
+				s.status = safe(v.err.Error())
+			}
+			if s.options.Resume {
+				s.startupErr = errors.New(s.status)
+				return s, tea.Quit
+			}
+			return s, nil
+		}
+		s.showSessions(v.items)
+		return s, nil
+	case tea.PasteMsg:
+		if s.picker != nil {
+			s.picker.query += safe(v.Content)
+			s.picker.filter()
+			return s, nil
+		}
 	case tea.BackgroundColorMsg:
 		if v.Color != nil && strings.Contains(s.options.Theme, "/") {
 			s.dark = v.IsDark()
@@ -306,6 +335,15 @@ func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		if s.picker != nil {
 			s.treeKey(v)
+			if s.options.Resume && s.picker == nil {
+				if s.log.Path == "" {
+					return s, tea.Quit
+				}
+				s.options.Resume = false
+				if s.options.Prompt != "" {
+					return s, s.submit(s.options.Prompt, false)
+				}
+			}
 			return s, nil
 		}
 		if s.searching {
@@ -319,10 +357,11 @@ func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			s.query = ""
 			s.highlight()
 			return s, nil
-		case "app.session.new", "app.session.tree", "app.model.select":
+		case "app.session.resume", "app.session.new", "app.session.tree", "app.model.select":
 			if s.cancel == nil {
-				cmd := map[string]string{"app.session.new": "/new", "app.session.tree": "/tree", "app.model.select": "/model"}[action]
-				_, _ = s.command(cmd)
+				cmd := map[string]string{"app.session.resume": "/resume", "app.session.new": "/new", "app.session.tree": "/tree", "app.model.select": "/model"}[action]
+				run, _ := s.command(cmd)
+				return s, run
 			}
 			return s, nil
 		case "app.thinking.cycle":
