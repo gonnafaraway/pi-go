@@ -90,6 +90,8 @@ In the default session store, Tab switches between the current project and all p
 
 Use `/copy` or Ctrl+X to copy the last assistant reply. Ctrl+X prefers selected editor text. Remote terminals need OSC 52 support. Set `PI_CLIPBOARD_OSC52=1` to request it explicitly.
 
+`/share gist` sends the current branch as HTML using an authenticated GitHub CLI. A secret gist is readable by anyone who has the link. `/share radius` sends the raw branch, system prompt and tool definitions to your Radius organization. Both formats may include private messages and tool output. Review them before confirming with Y. Press Esc to cancel. `/share` follows `sessionShareDestination` and defaults to Radius when its built-in account is configured, otherwise Gist. The client never switches services after confirmation. The upload adapters have been tested with simulated services.
+
 Use `/export snapshot.jsonl` to save just the current branch or `pi --export original.jsonl snapshot.jsonl` from the command line. The default export format is HTML. In another profile, use `/import snapshot.jsonl` and press Y to confirm. Import keeps the ID and recorded working directory, runs tools in the current workspace, and refuses duplicate IDs. Existing exports are never overwritten. With `--no-session` the imported conversation stays in memory.
 
 Type `@` to search project files or `/` to complete commands, including loaded skills, prompts and extension commands. Use ↑ and ↓ to select, Tab to insert and Esc to dismiss. The `tui.input.tab` binding is configurable. Directory completion continues under the chosen path. Use `/reload` to refresh the file index.

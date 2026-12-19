@@ -66,6 +66,14 @@ func (c *Chat) SetSource(source string) { c.source = source }
 
 func (c *Chat) SetExpander(expand func(string) string) { c.expand = expand }
 
+// ToolDefinitions returns the tools visible to the current session.
+func (c *Chat) ToolDefinitions() []agent.Tool {
+	if c.tools == nil {
+		return nil
+	}
+	return c.tools.Definitions()
+}
+
 func (c *Chat) History() []agent.Message { return append([]agent.Message(nil), c.history...) }
 
 func (c *Chat) record(m agent.Message, emit func(agent.Event)) error {

@@ -26,6 +26,8 @@ func newController(c *llm.Client) *controller { return &controller{client: c, in
 
 func (c *controller) SetCycleChoices(choices []env.Selection) { c.scope = slices.Clone(choices) }
 
+func (c *controller) SystemPrompt() string { return c.client.System }
+
 func (c *controller) CycleChoices() []env.Selection { return c.scope }
 
 func (c *controller) modelRoutes(provider string) bool {

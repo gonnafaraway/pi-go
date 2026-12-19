@@ -16,6 +16,8 @@ func trustedLogin(link string) bool {
 	switch strings.ToLower(u.Host) {
 	case "openrouter.ai":
 		return u.Path == "/auth"
+	case "auth.openai.com":
+		return link == codexVerificationURL
 	case "github.com":
 		return u.Path == "/login/device"
 	case "kimi.com", "www.kimi.com", "auth.kimi.com":

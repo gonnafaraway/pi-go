@@ -20,12 +20,13 @@ import (
 
 // Options holds the merged command line, profile and trusted project settings.
 type Options struct {
-	Bedrock                bedrock.Options
-	FixedEndpoint          bool
-	ExternalEditor         string
-	HideThinkingBlock      bool
-	AutocompleteMaxVisible int
-	DoubleEscapeAction     string
+	SessionShareDestination string
+	Bedrock                 bedrock.Options
+	FixedEndpoint           bool
+	ExternalEditor          string
+	HideThinkingBlock       bool
+	AutocompleteMaxVisible  int
+	DoubleEscapeAction      string
 
 	AgentDir         string
 	ResourceDirs     []string

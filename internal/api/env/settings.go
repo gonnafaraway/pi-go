@@ -12,10 +12,11 @@ import (
 )
 
 type settings struct {
-	ExternalEditor         string
-	HideThinkingBlock      bool
-	AutocompleteMaxVisible int
-	DoubleEscapeAction     string
+	SessionShareDestination string
+	ExternalEditor          string
+	HideThinkingBlock       bool
+	AutocompleteMaxVisible  int
+	DoubleEscapeAction      string
 
 	ShellPath, ShellCommandPrefix string
 	Compaction                    struct {
@@ -158,6 +159,7 @@ func (o *Options) configure(f *flag.FlagSet, ask func(string) bool) error {
 	}
 	o.ResourceDirs = dirs
 	o.ExternalEditor = cfg.ExternalEditor
+	o.SessionShareDestination = cfg.SessionShareDestination
 	o.HideThinkingBlock = cfg.HideThinkingBlock
 	o.AutocompleteMaxVisible = cfg.AutocompleteMaxVisible
 	if o.AutocompleteMaxVisible <= 0 {

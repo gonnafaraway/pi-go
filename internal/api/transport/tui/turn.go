@@ -15,9 +15,10 @@ func (s *screen) submit(text string, follow bool) tea.Cmd {
 		return nil
 	}
 	if s.cancel != nil {
-		if isAccountCommand(text) {
+		name, _, _ := strings.Cut(text, " ")
+		if isAccountCommand(text) || name == "/share" || name == "/bug" {
 			s.editor.Reset()
-			s.status = "Wait for the current turn before changing accounts"
+			s.status = "Wait for the current turn before using this command"
 			return nil
 		}
 		if s.compacting && s.afterCompaction == "" {

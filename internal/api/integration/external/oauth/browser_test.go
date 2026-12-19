@@ -8,6 +8,8 @@ import (
 
 func TestLoginLinkPolicy(t *testing.T) {
 	for link, want := range map[string]bool{
+		codexVerificationURL:                                             true,
+		codexVerificationURL + "?next=other":                             false,
 		"https://openrouter.ai/auth?callback_url=http%3A%2F%2F127.0.0.1": true,
 		"https://auth.kimi.com/confirm":                                  true, "https://github.com/login/device": true,
 		"http://github.com/login/device": false, "https://github.com@evil.example/login/device": false,

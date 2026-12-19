@@ -11,6 +11,9 @@ import (
 )
 
 func (s *screen) handleKey(v tea.KeyPressMsg) (tea.Cmd, bool) {
+	if s.pendingShare != nil || s.shareCancel != nil {
+		return s.shareKey(v), true
+	}
 	if s.pendingImport != "" {
 		path := s.pendingImport
 		s.pendingImport = ""

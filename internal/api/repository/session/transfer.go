@@ -8,6 +8,10 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 )
 
 // ExportBranch chooses the interactive export format. RPC export_html stays HTML-only.
@@ -28,7 +32,28 @@ func (l *Log) ExportBranch(path string) (string, error) {
 	return path, nil
 }
 
-func (l *Log) writeBranch(path string) error {
+// ExportShare adds viewer metadata only to the exported branch. No profile,
+// model headers or environment values are added to the journal.
+func (l *Log) ExportShare(path, system string, tools []agent.Tool) error {
+	data, err := json.Marshal(struct {
+		System string       `json:"systemPrompt"`
+		Tools  []agent.Tool `json:"tools"`
+	}{system, tools})
+	if err != nil {
+		return err
+	}
+	meta := Entry{
+		Type:       "custom",
+		CustomType: "pi.share",
+		ID:         uuid.NewString()[:8],
+		Parent:     l.parent,
+		Timestamp:  time.Now().UTC().Format(time.RFC3339Nano),
+		Data:       data,
+	}
+	return l.writeBranch(path, meta)
+}
+
+func (l *Log) writeBranch(path string, extra ...Entry) error {
 	cwd := l.cwd
 	if cwd == "" {
 		var err error
@@ -51,6 +76,12 @@ func (l *Log) writeBranch(path string) error {
 	}{"session", 3, l.ID, time.Now().UTC().Format("2006-01-02T15:04:05.000Z"), cwd}
 	err = enc.Encode(header)
 	for _, e := range l.branch(l.parent) {
+		if err != nil {
+			break
+		}
+		err = enc.Encode(e)
+	}
+	for _, e := range extra {
 		if err != nil {
 			break
 		}

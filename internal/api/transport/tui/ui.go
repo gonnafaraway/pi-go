@@ -20,6 +20,7 @@ import (
 	pienv "github.com/gonnafaraway/pi-go/env"
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 	"github.com/gonnafaraway/pi-go/internal/api/env"
+	"github.com/gonnafaraway/pi-go/internal/api/integration/external/sharing"
 	"github.com/gonnafaraway/pi-go/internal/api/repository/session"
 	"github.com/gonnafaraway/pi-go/internal/api/transport/rpc"
 	"github.com/gonnafaraway/pi-go/internal/api/usecase/chat"
@@ -36,6 +37,8 @@ type finished struct {
 }
 
 type screen struct {
+	pendingShare            *sharing.Destination
+	shareCancel             context.CancelFunc
 	lastEscape              time.Time
 	pendingImport           string
 	afterCompaction         string
@@ -277,6 +280,9 @@ func (s *screen) activity(e agent.Event) {
 
 func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch v := msg.(type) {
+	case shareResult:
+		s.shareDone(v)
+		return s, nil
 	case editorResult:
 		s.editorDone(v)
 		return s, nil
@@ -315,7 +321,7 @@ func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		s.showSessions(v.items)
 		return s, nil
 	case tea.PasteMsg:
-		if s.pendingImport != "" {
+		if s.pendingImport != "" || s.pendingShare != nil || s.shareCancel != nil {
 			return s, nil
 		}
 		if s.picker != nil {
