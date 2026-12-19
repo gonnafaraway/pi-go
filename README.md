@@ -115,7 +115,7 @@ Supported operations include `registerTool`, `defineTool`, basic Type schemas, `
 
 Pass `--mcp-config path/to/mcp.json` to connect to trusted stdio or HTTP servers. The file format is `{"mcpServers":{"demo":{"command":"my-server","args":[]}}}`. Servers inherit the environment and run with your permissions. All discovered tools are exposed directly as `mcp__demo__NAME`. Built-in tool selection does not restrict MCP. Use `--no-mcp` or `--no-tools` to prevent server startup. An explicit configuration replaces discovered MCP files. Cancelling a stdio request terminates that server for the rest of the session.
 
-For a remote server use `{"mcpServers":{"docs":{"url":"https://example.com/mcp","headers":{"Authorization":"Bearer ${DOCS_TOKEN}"}}}}`. Configure secrets in environment variables. HTTP redirects are refused. Servers advertising resource support expose `list_mcp_resources`, `list_mcp_resource_templates` and `read_mcp_resource` for text content.
+For a remote server use `{"mcpServers":{"docs":{"url":"https://example.com/mcp","headers":{"Authorization":"Bearer ${DOCS_TOKEN}"}}}}`. Configure secrets in environment variables. HTTP redirects are refused. Servers advertising resource support expose `list_mcp_resources`, `list_mcp_resource_templates` and `read_mcp_resource` for text and image content. Each server can specify `timeout` in seconds (default 60). The default protocol attempts `initialize` and falls back to `server/discover` on rejection. Set `"protocol":"2026-07-28"` on a server to start with stateless discovery.
 
 ## Go API
 

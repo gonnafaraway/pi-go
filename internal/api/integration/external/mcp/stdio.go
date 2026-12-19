@@ -21,6 +21,8 @@ import (
 )
 
 type config struct {
+	Protocol     string
+	Timeout      int
 	URL          string
 	Headers      map[string]string
 	Command, CWD string
@@ -29,11 +31,13 @@ type config struct {
 	Enabled      *bool
 }
 type server struct {
-	remote *remote
-	cmd    *exec.Cmd
-	in     io.WriteCloser
-	out    *bufio.Scanner
-	seq    int
+	stateless bool
+	timeout   time.Duration
+	remote    *remote
+	cmd       *exec.Cmd
+	in        io.WriteCloser
+	out       *bufio.Scanner
+	seq       int
 }
 type binding struct {
 	server *server
@@ -103,6 +107,16 @@ func (s *Set) Close() {
 }
 
 func (s *Set) add(ctx context.Context, name string, c config) error {
+	if c.Protocol != "" && c.Protocol != "auto" && c.Protocol != statelessVersion {
+		return fmt.Errorf("unsupported MCP protocol %q", c.Protocol)
+	}
+	if c.Timeout < 0 || c.Timeout > 86400 {
+		return errors.New("invalid MCP timeout")
+	}
+	if c.Timeout == 0 {
+		c.Timeout = 60
+	}
+	p := &server{stateless: c.Protocol == statelessVersion, timeout: time.Duration(c.Timeout) * time.Second}
 	if c.URL != "" {
 		if c.Command != "" {
 			return errors.New("choose either command or url")
@@ -111,7 +125,8 @@ func (s *Set) add(ctx context.Context, name string, c config) error {
 		if err != nil {
 			return err
 		}
-		return s.initialize(ctx, name, &server{remote: remote})
+		p.remote = remote
+		return s.initialize(ctx, name, p)
 	}
 	if c.Command == "" {
 		return errors.New("expected a stdio command")
@@ -134,32 +149,16 @@ func (s *Set) add(ctx context.Context, name string, c config) error {
 	if err = cmd.Start(); err != nil {
 		return err
 	}
-	p := &server{cmd: cmd, in: in, out: bufio.NewScanner(out)}
+	p.cmd, p.in, p.out = cmd, in, bufio.NewScanner(out)
 	p.out.Buffer(nil, 16<<20)
 	return s.initialize(ctx, name, p)
 }
 
 func (s *Set) initialize(ctx context.Context, name string, p *server) error {
 	s.servers = append(s.servers, p)
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, p.timeout)
 	defer cancel()
-	var hello struct {
-		ProtocolVersion string
-		Capabilities    map[string]json.RawMessage
-	}
-	err := p.request(ctx, "initialize", object{"protocolVersion": "2025-06-18", "capabilities": object{}, "clientInfo": object{"name": "pi-go", "version": "0.1.0"}}, &hello)
-	if err != nil {
-		return err
-	}
-	if hello.ProtocolVersion == "" {
-		return errors.New("missing protocol version")
-	}
-	if p.remote != nil {
-		p.remote.version = hello.ProtocolVersion
-		err = p.remote.send(ctx, 0, "notifications/initialized", nil, nil)
-	} else {
-		err = json.NewEncoder(p.in).Encode(object{"jsonrpc": "2.0", "method": "notifications/initialized"})
-	}
+	hello, err := p.handshake(ctx)
 	if err != nil {
 		return err
 	}
@@ -171,6 +170,7 @@ func (s *Set) initialize(ctx context.Context, name string, p *server) error {
 	}
 	clean := regexp.MustCompile(`[^a-zA-Z0-9_]`)
 	params := object{}
+	seen := make(map[string]bool)
 	for {
 		var page struct {
 			Tools []struct {
@@ -193,6 +193,10 @@ func (s *Set) initialize(ctx context.Context, name string, p *server) error {
 		if page.NextCursor == "" {
 			return nil
 		}
+		if seen[page.NextCursor] {
+			return errors.New("repeated tools cursor")
+		}
+		seen[page.NextCursor] = true
 		params["cursor"] = page.NextCursor
 	}
 }
@@ -201,6 +205,34 @@ func (p *server) request(ctx context.Context, method string, params object, dst 
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	if p.timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, p.timeout)
+		defer cancel()
+	}
+	if !p.stateless {
+		return p.exchange(ctx, method, params, dst)
+	}
+	params = maps.Clone(params)
+	if params == nil {
+		params = object{}
+	}
+	params["_meta"] = object{"io.modelcontextprotocol/protocolVersion": statelessVersion, "io.modelcontextprotocol/clientInfo": clientInfo(), "io.modelcontextprotocol/clientCapabilities": object{}}
+	var raw json.RawMessage
+	if err := p.exchange(ctx, method, params, &raw); err != nil {
+		return err
+	}
+	var status struct{ ResultType string }
+	if err := json.Unmarshal(raw, &status); err != nil {
+		return err
+	}
+	if status.ResultType != "" && status.ResultType != "complete" {
+		return fmt.Errorf("unsupported MCP %s result type %q", method, status.ResultType)
+	}
+	return json.Unmarshal(raw, dst)
+}
+
+func (p *server) exchange(ctx context.Context, method string, params object, dst any) error {
 	p.seq++
 	if p.remote != nil {
 		return p.remote.send(ctx, p.seq, method, params, dst)
@@ -240,7 +272,7 @@ func (p *server) request(ctx context.Context, method string, params object, dst 
 			continue
 		}
 		if msg.Error != nil {
-			return fmt.Errorf("%s: %s", method, msg.Error.Message)
+			return &rejection{method, msg.Error.Message}
 		}
 		return json.Unmarshal(msg.Result, dst)
 	}

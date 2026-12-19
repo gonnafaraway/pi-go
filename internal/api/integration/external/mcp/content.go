@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 	"github.com/gonnafaraway/pi-go/internal/api/service/attachment"
@@ -86,8 +85,7 @@ func (s *Set) Execute(ctx context.Context, name string, args json.RawMessage) (s
 
 func (s *Set) ExecuteContent(ctx context.Context, name string, args json.RawMessage) ([]agent.Block, error) {
 	if len(s.resources) > 0 && (name == "list_mcp_resources" || name == "list_mcp_resource_templates" || name == "read_mcp_resource") {
-		ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-		defer cancel()
+
 		if name != "read_mcp_resource" {
 			text, err := s.resource(ctx, name, args)
 			return agent.Text(text), err
@@ -116,8 +114,7 @@ func (s *Set) ExecuteContent(ctx context.Context, name string, args json.RawMess
 		text, err := s.local.Execute(ctx, name, args)
 		return agent.Text(text), err
 	}
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-	defer cancel()
+
 	var result struct {
 		Content           []part
 		StructuredContent json.RawMessage

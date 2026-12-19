@@ -44,12 +44,15 @@ func newRemote(c config) (*remote, error) {
 	return r, nil
 }
 
-func (r *remote) do(ctx context.Context, method string, body io.Reader) (*http.Response, error) {
+func (r *remote) do(ctx context.Context, method string, body io.Reader, extra http.Header) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, method, r.url, body)
 	if err != nil {
 		return nil, err
 	}
 	req.Header = r.headers.Clone()
+	for k, values := range extra {
+		req.Header[k] = values
+	}
 	req.Header.Set("Accept", "application/json, text/event-stream")
 	req.Header.Set("Content-Type", "application/json")
 	if r.session != "" {
@@ -67,7 +70,7 @@ func (r *remote) close() {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	resp, err := r.do(ctx, http.MethodDelete, nil)
+	resp, err := r.do(ctx, http.MethodDelete, nil, nil)
 	if err == nil {
 		_ = resp.Body.Close()
 	}
@@ -83,11 +86,18 @@ func (r *remote) send(ctx context.Context, id int, method string, params object,
 	if err != nil {
 		return err
 	}
-	resp, err := r.do(ctx, http.MethodPost, bytes.NewReader(data))
+	var mirror http.Header
+	if r.version == statelessVersion {
+		mirror = statelessHeaders(method, params)
+	}
+	resp, err := r.do(ctx, http.MethodPost, bytes.NewReader(data), mirror)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = resp.Body.Close() }()
+	if method == "initialize" && (resp.StatusCode == 400 || resp.StatusCode == 405) {
+		return &rejection{method, resp.Status}
+	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return fmt.Errorf("%s: HTTP %s", method, resp.Status)
 	}
@@ -110,7 +120,7 @@ func (r *remote) send(ctx context.Context, id int, method string, params object,
 			return false, nil
 		}
 		if response.Error != nil {
-			return false, fmt.Errorf("%s: %s", method, response.Error.Message)
+			return false, &rejection{method, response.Error.Message}
 		}
 		return true, json.Unmarshal(response.Result, dst)
 	}
