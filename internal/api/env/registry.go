@@ -12,6 +12,7 @@ import (
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/external/azure"
+	"github.com/gonnafaraway/pi-go/internal/api/integration/external/bedrock"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/external/oauth"
 )
 
@@ -32,6 +33,7 @@ type Registry struct {
 	keys   map[string]credential
 }
 type Endpoint struct {
+	Bedrock              bedrock.Options
 	Token                func(context.Context) (string, error)
 	URL, Model, Key, API string
 	Headers              map[string]string
@@ -62,6 +64,9 @@ func (r Registry) Authenticated(provider string) bool {
 	p := providerPresets[provider]
 	c := r.Custom[provider]
 	key := r.keys[provider]
+	if provider == "amazon-bedrock" && c.BaseURL == "" && bedrock.Available(key.Env["AWS_PROFILE"]) {
+		return true
+	}
 	if provider == "google-vertex" && c.BaseURL == "" {
 		_, err := r.Resolve(provider, "", "")
 		return err == nil
@@ -171,6 +176,10 @@ func (r Registry) Resolve(provider, id, explicit string) (Endpoint, error) {
 		if err := r.vertexTransport(&e); err != nil {
 			return Endpoint{}, err
 		}
+	}
+	if provider == "amazon-bedrock" && custom.BaseURL == "" && e.Key == "" {
+		e.Bedrock.Profile = cred.Env["AWS_PROFILE"]
+		e.Bedrock.UseCredentialChain = true
 	}
 	e.URL = chatBase(provider, e.API, e.URL)
 	return e, nil

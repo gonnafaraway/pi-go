@@ -106,6 +106,7 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 		return errors.New("specify --model")
 	}
 	if preset := env.Providers()[o.Provider]; preset.Key != "" && o.Key == "" && o.Token == nil &&
+		!o.Bedrock.UseCredentialChain &&
 		(o.BaseURL == preset.URL || !o.FixedEndpoint && o.Registry.Custom[o.Provider].BaseURL == "") {
 		return fmt.Errorf("set %s or use --api-key", preset.Key)
 	}
@@ -126,6 +127,7 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 		)
 	}
 	client := llm.Client{
+		Bedrock: o.Bedrock,
 		Token:   o.Token,
 		Headers: o.Headers,
 		Retry:   &llm.RetryControl{},

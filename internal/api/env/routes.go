@@ -8,12 +8,20 @@ import (
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/external/azure"
+	"github.com/gonnafaraway/pi-go/internal/api/integration/external/bedrock"
 )
 
 // ModelRoutes identifies providers whose chat models use multiple wire protocols.
 func ModelRoutes(provider string) bool {
 	switch provider {
-	case "azure", "github-copilot", "cloudflare-ai-gateway", "fireworks", "opencode", "opencode-go", "openrouter":
+	case "amazon-bedrock",
+		"azure",
+		"github-copilot",
+		"cloudflare-ai-gateway",
+		"fireworks",
+		"opencode",
+		"opencode-go",
+		"openrouter":
 		return true
 	default:
 		return false
@@ -35,6 +43,8 @@ func (r Registry) ModelRoute(provider, id string) (string, string, error) {
 	}
 	var err error
 	switch provider {
+	case "amazon-bedrock":
+		base, err = bedrock.Endpoint(id, r.keys[provider].Env["AWS_PROFILE"], base)
 	case "azure":
 		base, err = azure.BaseURL("")
 	case "cloudflare-workers-ai", "cloudflare-ai-gateway":

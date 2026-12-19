@@ -14,11 +14,13 @@ import (
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
+	"github.com/gonnafaraway/pi-go/internal/api/integration/external/bedrock"
 	"github.com/gonnafaraway/pi-go/internal/api/service/attachment"
 )
 
 // Options holds the merged command line, profile and trusted project settings.
 type Options struct {
+	Bedrock                bedrock.Options
 	FixedEndpoint          bool
 	HideThinkingBlock      bool
 	AutocompleteMaxVisible int
@@ -142,7 +144,7 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 		&o.API,
 		"api",
 		os.Getenv("PI_API"),
-		"openai-completions, openai-responses, azure-openai-responses, google-generative-ai, google-vertex, pi-messages, mistral-conversations or anthropic-messages",
+		"openai-completions, openai-responses, azure-openai-responses, google-generative-ai, google-vertex, pi-messages, mistral-conversations, bedrock-converse-stream or anthropic-messages",
 	)
 	f.StringVar(&o.Thinking, "thinking", "off", "reasoning effort (model-dependent)")
 	f.StringVar(&o.Provider, "provider", os.Getenv("PI_PROVIDER"), "provider name")
@@ -257,6 +259,7 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 			return o, err
 		}
 		o.Token = endpoint.Token
+		o.Bedrock = endpoint.Bedrock
 		o.Model, o.BaseURL, o.Key, o.Headers = endpoint.Model, endpoint.URL, endpoint.Key, endpoint.Headers
 		if o.API == "" {
 			o.API = endpoint.API
@@ -289,6 +292,7 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 			"google-vertex",
 			"pi-messages",
 			"mistral-conversations",
+			"bedrock-converse-stream",
 			"anthropic-messages",
 		},
 		o.API,

@@ -9,6 +9,7 @@ import (
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/external/azure"
+	"github.com/gonnafaraway/pi-go/internal/api/integration/external/bedrock"
 )
 
 func (c *Client) resolveCredentials(ctx context.Context) error {
@@ -19,7 +20,9 @@ func (c *Client) resolveCredentials(ctx context.Context) error {
 		}
 		c.Key = key
 	}
-	if (c.API == piMessagesAPI || c.API == mistralAPI || c.API == vertexAPI || c.usesAzure()) && c.Key == "" {
+	requiresKey := c.API == piMessagesAPI || c.API == mistralAPI || c.API == vertexAPI || c.usesAzure() ||
+		c.API == bedrock.API && !c.Bedrock.UseCredentialChain
+	if requiresKey && c.Key == "" {
 		return fmt.Errorf("no API key for provider %s", c.Provider)
 	}
 	return nil
@@ -30,6 +33,11 @@ func (c Client) setHeaders(req *http.Request, history []agent.Message) {
 	switch {
 	case c.Provider == "cloudflare-ai-gateway":
 		req.Header.Set("cf-aig-authorization", "Bearer "+c.Key)
+	case c.API == bedrock.API:
+		req.Header.Set("Accept", "application/vnd.amazon.eventstream")
+		if c.Key != "" {
+			req.Header.Set("Authorization", "Bearer "+c.Key)
+		}
 	case c.API == azure.Responses:
 		req.Header.Set("api-key", c.Key)
 	case c.API == mistralAPI:
@@ -88,6 +96,11 @@ func (c Client) send(
 			return nil, err
 		}
 		c.setHeaders(req, history)
+		if c.API == bedrock.API && c.Bedrock.UseCredentialChain && c.Key == "" {
+			if err := bedrock.Sign(req, data, c.Bedrock.Profile); err != nil {
+				return nil, fmt.Errorf("sign Bedrock request: %w", err)
+			}
+		}
 		resp, err := c.do(req)
 		if err == nil {
 			if resp.StatusCode == http.StatusOK {

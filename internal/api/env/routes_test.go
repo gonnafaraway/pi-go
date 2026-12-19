@@ -9,6 +9,7 @@ import (
 )
 
 func TestBundledChatRoutes(t *testing.T) {
+	t.Setenv("AWS_REGION", "us-east-1")
 	t.Setenv("AZURE_OPENAI_BASE_URL", "https://demo.openai.azure.com")
 	t.Setenv("CLOUDFLARE_ACCOUNT_ID", "account")
 	t.Setenv("CLOUDFLARE_GATEWAY_ID", "gateway")
@@ -28,7 +29,7 @@ func TestBundledChatRoutes(t *testing.T) {
 		}
 		covered++
 	}
-	if covered != 1470 {
+	if covered != 1681 {
 		t.Errorf("covered %d entries, check changes against the pinned catalog", covered)
 	}
 	t.Logf("%d of %d chat entries resolved with the catalog protocol", covered, len(models))

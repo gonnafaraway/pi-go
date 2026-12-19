@@ -100,6 +100,7 @@ func (c *controller) Select(provider, id string) (rpc.Model, error) {
 			return rpc.Model{}, err
 		}
 		next.Token = endpoint.Token
+		next.Bedrock = endpoint.Bedrock
 		next.API, next.BaseURL, next.Key, next.Headers = endpoint.API, endpoint.URL, endpoint.Key, endpoint.Headers
 	} else if c.modelRoutes(provider) {
 		api, base, err := c.registry.ModelRoute(provider, id)

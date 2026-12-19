@@ -15,9 +15,11 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/external/azure"
+	"github.com/gonnafaraway/pi-go/internal/api/integration/external/bedrock"
 )
 
 type Client struct {
+	Bedrock                               bedrock.Options
 	Mistral                               MistralOptions
 	SessionID                             string
 	Azure                                 azure.Options
@@ -106,6 +108,8 @@ func (c Client) chatAPI(meta catalog.Model) string {
 		return vertexAPI
 	case "google":
 		return "google-generative-ai"
+	case "amazon-bedrock":
+		return bedrock.API
 	case "mistral":
 		return mistralAPI
 	case "azure":
@@ -126,6 +130,27 @@ func (c Client) payload(history []agent.Message, tools []agent.Tool, meta catalo
 	var path string
 	var body object
 	switch c.API {
+	case bedrock.API:
+		meta.ID, meta.Provider = c.Model, c.Provider
+		if c.BaseURL == "" {
+			url, err := bedrock.Endpoint(c.Model, c.Bedrock.Profile, meta.BaseURL)
+			if err != nil {
+				return "", nil, err
+			}
+			c.BaseURL = url
+		}
+		input := bedrock.Request{
+			Options:  c.Bedrock,
+			Model:    meta,
+			System:   c.System,
+			Thinking: c.Thinking,
+			GovCloud: strings.Contains(c.BaseURL, ".us-gov-"),
+		}
+		var err error
+		path, body, err = input.Build(history, tools)
+		if err != nil {
+			return "", nil, err
+		}
 	case mistralAPI:
 		path, body = c.mistral(history, tools, meta)
 	case piMessagesAPI:
@@ -168,6 +193,8 @@ func (c Client) payload(history []agent.Message, tools []agent.Tool, meta catalo
 
 func (c Client) decode(r io.Reader, delta func(string), m *agent.Message, meta catalog.Model) ([]agent.Block, error) {
 	switch c.API {
+	case bedrock.API:
+		return c.readBedrock(r, delta, m)
 	case mistralAPI:
 		return c.readMistral(r, delta, m)
 	case piMessagesAPI:

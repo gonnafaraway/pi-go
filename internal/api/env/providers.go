@@ -10,6 +10,8 @@ type Provider struct{ URL, Key, Model string }
 
 func DefaultAPI(provider string) string {
 	switch provider {
+	case "amazon-bedrock":
+		return "bedrock-converse-stream"
 	case "mistral":
 		return "mistral-conversations"
 	case "azure":
@@ -33,6 +35,11 @@ func DefaultAPI(provider string) string {
 func Providers() map[string]Provider { return maps.Clone(providerPresets) }
 
 var providerPresets = map[string]Provider{
+	"amazon-bedrock": {
+		"https://bedrock-runtime.us-east-1.amazonaws.com",
+		"AWS_BEARER_TOKEN_BEDROCK",
+		"us.anthropic.claude-opus-5-5",
+	},
 	"google-vertex": {vertexRoot, "GOOGLE_CLOUD_API_KEY", "gemini-4-argon"},
 	"fireworks": {
 		"https://api.fireworks.ai/inference/v1",
