@@ -12,6 +12,7 @@ import (
 )
 
 type settings struct {
+	ExternalEditor         string
 	HideThinkingBlock      bool
 	AutocompleteMaxVisible int
 	DoubleEscapeAction     string
@@ -156,6 +157,7 @@ func (o *Options) configure(f *flag.FlagSet, ask func(string) bool) error {
 		cfg.DefaultTools = modifiedTools(toolList(inherited), cfg.DefaultTools)
 	}
 	o.ResourceDirs = dirs
+	o.ExternalEditor = cfg.ExternalEditor
 	o.HideThinkingBlock = cfg.HideThinkingBlock
 	o.AutocompleteMaxVisible = cfg.AutocompleteMaxVisible
 	if o.AutocompleteMaxVisible <= 0 {

@@ -159,16 +159,7 @@ func (s *screen) command(text string) (tea.Cmd, bool) {
 			s.openChoices(cmd)
 			break
 		}
-		if !slices.Contains(s.model.Levels(), arg) {
-			s.status = "Unsupported level"
-			break
-		}
-		if err = s.log.SaveThinking(arg); err != nil {
-			break
-		}
-		s.model.SetLevel(arg)
-		s.options.Thinking = arg
-		s.status = "Thinking: " + arg
+		err = s.selectThinking(strings.ToLower(arg), false)
 	case "/retry":
 		ctx, cancel := context.WithCancel(s.ctx)
 		s.cancel = cancel

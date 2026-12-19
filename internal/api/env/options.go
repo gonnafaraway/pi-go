@@ -22,6 +22,7 @@ import (
 type Options struct {
 	Bedrock                bedrock.Options
 	FixedEndpoint          bool
+	ExternalEditor         string
 	HideThinkingBlock      bool
 	AutocompleteMaxVisible int
 	DoubleEscapeAction     string

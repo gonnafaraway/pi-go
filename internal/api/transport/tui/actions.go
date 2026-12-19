@@ -184,6 +184,8 @@ func (s *screen) applyAction(action string) (tea.Cmd, bool) {
 			}
 		}
 		return nil, true
+	case "app.editor.external":
+		return s.externalEditor(), true
 	case "app.message.copy":
 		if s.editor.HasSelection() {
 			return s.editor.CopySelection(), true

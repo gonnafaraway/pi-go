@@ -55,6 +55,8 @@ func loadKeys(dir string) (bindings, error) {
 		"app.model.select":           {"ctrl+l"},
 		"app.thinking.cycle":         {"shift+tab"},
 		"app.thinking.toggle":        {"ctrl+t"},
+		"app.editor.external":        {"ctrl+g"},
+		"app.thinking.save":          {"ctrl+s"},
 		"app.message.copy":           {"ctrl+x"},
 		"app.tools.expand":           {"ctrl+o"},
 		"app.message.dequeue":        {"alt+up"},
@@ -138,7 +140,7 @@ func (b bindings) action(key string, search bool) string {
 	// Preserve deterministic priority without sorting the keymap on every keystroke.
 	var selected string
 	for id, keys := range b {
-		if strings.HasPrefix(id, "app.models.") || !slices.Contains(keys, key) {
+		if strings.HasPrefix(id, "app.models.") || id == "app.thinking.save" || !slices.Contains(keys, key) {
 			continue
 		}
 		searchOnly := strings.HasPrefix(id, "tui.altScreen.search") && id != "tui.altScreen.search"

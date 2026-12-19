@@ -100,8 +100,12 @@ Run `pi` in a terminal to start the full-screen editor. Use `--tui-mode regular`
 | Esc | Cancel generation or clear the editor |
 | Up / Down | Recall single-line history |
 | Page Up / Page Down | Scroll the conversation |
+| Ctrl+G | Edit the draft in an external editor |
+| Ctrl+S inside `/thinking` | Save the highlighted level as the profile default |
 | Ctrl+O | Toggle tool output while idle |
 | Ctrl+D | Exit when idle with an empty editor |
+
+Ctrl+G uses `externalEditor` in the user or trusted project settings, then `VISUAL`, then `EDITOR`. The fallback is Notepad on Windows and nano on Unix. Quote paths containing spaces. Use a command that waits for the file to close, such as `code --wait`. The editor runs directly, with no shell expansion. Its temporary Markdown file is removed on return. A failed edit leaves the draft in place.
 
 In the full-screen editor, submit `!command` to run a command and include its result in the conversation. `!!command` shows output without appending it to the session. Large outputs may still spill to temporary files. The first enabled shell in `--tools` is used. On Windows the local and pi-env Bash tools look for Git Bash before the WSL launcher. Configure an absolute `shellPath` and an optional `shellCommandPrefix` in user or trusted project settings for Bash. Use `--tools read,powershell,edit,write` for PowerShell. These commands run locally with your account permissions. Shell tools receive the current `PI_SESSION_ID`, `PI_SESSION_FILE` (when persisted), `PI_MODEL`, `PI_PROVIDER` and `PI_REASONING_LEVEL`. Esc cancels the shell process group. Model shell calls accept a positive timeout in seconds, including fractions. Without a timeout the command runs until completion or cancellation.
 
@@ -333,5 +337,7 @@ go vet ./...
 golangci-lint run ./...
 go test -race ./...
 ```
+
+On Windows with LLVM-MinGW installed, set `$env:CC = 'clang'` and `$env:CGO_ENABLED = '1'` in PowerShell before running the race detector. This setup was tested with Clang 22.1.8 on Windows amd64.
 
 The architecture follows [go-arch-template](https://github.com/gonnafaraway/go-arch-template) with a CLI composition root. Contributions should follow the [Uber Go Style Guide](https://github.com/uber-go/guide/blob/master/style.md). MIT license, retaining the upstream copyright.

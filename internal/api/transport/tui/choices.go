@@ -5,10 +5,12 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/gonnafaraway/pi-go/internal/api/repository/preferences"
 	"github.com/gonnafaraway/pi-go/internal/api/repository/session"
 )
 
@@ -23,6 +25,7 @@ func (s *screen) openChoices(command string) {
 		p.rows = append(p.rows, treeRow{id, mark + " " + strings.Join(strings.Fields(safe(label)), " ")})
 	}
 	if command == "/thinking" {
+		p.hint = "Enter select   " + strings.Join(s.keys["app.thinking.save"], "/") + " set default   Esc back"
 		for _, level := range s.model.Levels() {
 			add(level, level, level == s.options.Thinking)
 		}
@@ -38,6 +41,27 @@ func (s *screen) openChoices(command string) {
 	}
 	p.visible = p.rows
 	s.picker = p
+}
+
+func (s *screen) selectThinking(level string, persist bool) error {
+	if !slices.Contains(s.model.Levels(), level) {
+		return fmt.Errorf("unsupported thinking level %q", level)
+	}
+	if s.options.Thinking != level {
+		if err := s.log.SaveThinking(level); err != nil {
+			return err
+		}
+		s.model.SetLevel(level)
+		s.options.Thinking = level
+	}
+	s.status = "Thinking: " + level
+	if persist {
+		if err := preferences.Set(s.ctx, s.options.AgentDir, "defaultThinkingLevel", level); err != nil {
+			return err
+		}
+		s.status = "Default thinking level: " + level
+	}
+	return nil
 }
 
 type sessionsLoaded struct {

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -79,6 +80,16 @@ func (s *screen) openTree(command string) {
 
 func (s *screen) treeKey(key tea.KeyPressMsg) tea.Cmd {
 	p := s.picker
+	if p.command == "/thinking" && slices.Contains(s.keys["app.thinking.save"], normalizeKey(key.String())) {
+		if len(p.visible) > 0 {
+			if err := s.selectThinking(p.visible[p.cursor].id, true); err != nil {
+				p.hint = safe(err.Error())
+			} else {
+				s.picker = nil
+			}
+		}
+		return nil
+	}
 	if p.scope != nil && s.scopeKey(key) {
 		return nil
 	}

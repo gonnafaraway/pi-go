@@ -277,6 +277,9 @@ func (s *screen) activity(e agent.Event) {
 
 func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch v := msg.(type) {
+	case editorResult:
+		s.editorDone(v)
+		return s, nil
 	case accountResult:
 		s.accountDone(v)
 		return s, nil
