@@ -18,6 +18,7 @@ import (
 )
 
 type Options struct {
+	ToolAllowlist                                                                             []string
 	NoThemes, NoBuiltinTools, Verbose                                                         bool
 	ThemePaths                                                                                []string
 	ShellPath, ShellCommandPrefix                                                             string
@@ -196,13 +197,10 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 		o.Query = strings.Join(f.Args(), " ")
 		return o, nil
 	}
-	var explicitID, explicitTools bool
+	var explicitID bool
 	f.Visit(func(v *flag.Flag) {
 		if v.Name == "system-prompt" {
 			o.System = promptSource(o.System, stderr)
-		}
-		if v.Name == "tools" || v.Name == "t" {
-			explicitTools = true
 		}
 		if v.Name == "session-id" {
 			explicitID = true
@@ -225,10 +223,7 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 	if o.Mode != "text" && o.Mode != "json" && o.Mode != "rpc" {
 		return o, fmt.Errorf("invalid mode %q", o.Mode)
 	}
-	o.Tools = toolList(strings.Split(o.Tools, ","))
-	if o.NoTools || o.NoBuiltinTools && !explicitTools {
-		o.Tools = ""
-	}
+
 	registry, err := LoadRegistry(o.AgentDir)
 	if err != nil {
 		return o, err

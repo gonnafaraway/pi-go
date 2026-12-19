@@ -10,7 +10,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"slices"
 	"strings"
 	"time"
 
@@ -24,31 +23,6 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/api/transport/tui"
 	"github.com/gonnafaraway/pi-go/internal/api/usecase/chat"
 )
-
-func splitCodemode(list string) (string, bool) {
-	names := strings.Split(list, ",")
-	for i, name := range names {
-		names[i] = strings.TrimSpace(name)
-	}
-	enabled := slices.Contains(names, "codemode")
-	return strings.Join(slices.DeleteFunc(names, func(name string) bool { return name == "codemode" }), ","), enabled
-}
-
-func splitMCP(list string) (string, bool, []string) {
-	var names, patterns []string
-	var search bool
-	for _, name := range strings.Split(list, ",") {
-		switch {
-		case name == "tool_search":
-			search = true
-		case strings.HasPrefix(name, "mcp__"):
-			patterns = append(patterns, name)
-		default:
-			names = append(names, name)
-		}
-	}
-	return strings.Join(names, ","), search, patterns
-}
 
 func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer) error {
 	if len(argv) > 0 && argv[0] == "mcp" {

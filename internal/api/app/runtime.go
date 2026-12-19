@@ -80,16 +80,29 @@ func (r *sessionRuntime) bind(c *chat.Chat, client *llm.Client) {
 }
 
 func prepareRuntime(ctx context.Context, o env.Options, stderr io.Writer) (*runtimeResources, error) {
-	names, enabled := splitCodemode(o.Tools)
-	exclude, disabled := splitCodemode(o.Exclude)
+	names, exclude := strings.Split(o.Tools, ","), strings.Split(o.Exclude, ",")
+	enabled, disabled := agent.MatchTool(names, "codemode"), agent.MatchTool(exclude, "codemode")
+	search, noSearch := agent.MatchTool(names, "tool_search"), agent.MatchTool(exclude, "tool_search")
 	if err := loadPackages(ctx, &o, stderr); err != nil {
 		return nil, err
 	}
-	names, search, include := splitMCP(names)
-	exclude, noSearch, omit := splitMCP(exclude)
+	var include []string
+	for _, entry := range o.ToolAllowlist {
+		if strings.HasPrefix(entry, "mcp__") {
+			include = o.ToolAllowlist
+			break
+		}
+	}
+	if o.ToolAllowlist != nil {
+		disabled = disabled || !enabled
+		noSearch = noSearch || !search
+	}
+	if o.ToolAllowlist != nil && len(o.ToolAllowlist) == 0 {
+		o.NoMCP = true
+	}
 	disabled = disabled || o.DisabledBuiltins["codemode"]
 	noSearch = noSearch || o.DisabledBuiltins["tool-search"]
-	local, err := tools.New(names, exclude)
+	local, err := tools.Select(names, exclude)
 	local = local.WithShell(o.ShellPath, o.ShellCommandPrefix)
 	if err != nil {
 		return nil, err
@@ -119,7 +132,7 @@ func prepareRuntime(ctx context.Context, o env.Options, stderr io.Writer) (*runt
 			set.Close()
 		}
 	}()
-	indirect, auto, find := set.Select(include, omit)
+	indirect, auto, find := set.Select(include, exclude)
 	if len(indirect) > 0 {
 		o.System += set.DiscoveryPrompt()
 	}
@@ -147,7 +160,7 @@ func prepareRuntime(ctx context.Context, o env.Options, stderr io.Writer) (*runt
 	var hooks *extensions.Set
 	commands := lib.Commands()
 	if len(o.Extensions) > 0 {
-		ext, err := extensions.New(ctx, set, o.Extensions, o.NoTools, o.Exclude)
+		ext, err := extensions.NewSelected(ctx, set, o.Extensions, o.NoTools, o.Exclude, o.ToolAllowlist)
 		if err != nil {
 			return nil, err
 		}

@@ -134,11 +134,18 @@ func (o *Options) configure(f *flag.FlagSet, ask func(string) bool) error {
 		return err
 	}
 	dirs := []string{o.AgentDir}
+	inherited := slices.Clone(cfg.DefaultTools)
 	if approved {
 		dirs = append(dirs, ".pi")
+		cfg.DefaultTools = nil
 		if err = readJSON(filepath.Join(".pi", "settings.json"), &cfg); err != nil {
 			return err
 		}
+	}
+	if cfg.DefaultTools == nil {
+		cfg.DefaultTools = inherited
+	} else if len(cfg.DefaultTools) > 0 && onlyModifiers(cfg.DefaultTools) && inherited != nil {
+		cfg.DefaultTools = modifiedTools(toolList(inherited), cfg.DefaultTools)
 	}
 	o.ResourceDirs = dirs
 	o.ShellPath, o.ShellCommandPrefix = cfg.ShellPath, cfg.ShellCommandPrefix
@@ -178,8 +185,8 @@ func (o *Options) configure(f *flag.FlagSet, ask func(string) bool) error {
 	if !flags["tui-mode"] && cfg.TUIMode != "" {
 		o.TUI = cfg.TUIMode
 	}
-	if !flags["tools"] && !flags["t"] && cfg.DefaultTools != nil {
-		o.Tools = toolList(cfg.DefaultTools)
+	if err := o.configureTools(cfg.DefaultTools, flags["tools"] || flags["t"]); err != nil {
+		return err
 	}
 	if o.Dir == "" {
 		o.Dir = cfg.SessionDir

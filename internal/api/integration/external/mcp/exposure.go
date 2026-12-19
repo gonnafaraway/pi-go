@@ -112,15 +112,16 @@ func (s *Set) DiscoveryPrompt() string {
 
 // Select narrows the callable set before extensions and script runtimes see it.
 func (s *Set) Select(include, exclude []string) (map[string]string, bool, bool) {
-	matches := func(patterns []string, name string) bool {
-		return slices.ContainsFunc(patterns, func(p string) bool { return wildcard(p, name) })
-	}
+	matches := agent.MatchTool
 	indirect := map[string]string{}
 	var script, search bool
 	s.defs = slices.DeleteFunc(s.defs, func(t agent.Tool) bool {
 		mode, ok := s.exposure[t.Name]
 		if !ok {
-			return false
+			if !resourceTool(t.Name) {
+				return false
+			}
+			mode = "direct"
 		}
 		if len(include) > 0 && !matches(include, t.Name) || matches(exclude, t.Name) {
 			delete(s.bindings, t.Name)

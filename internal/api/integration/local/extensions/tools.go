@@ -24,6 +24,9 @@ type Set struct {
 }
 
 func New(ctx context.Context, base chat.Tools, paths []string, disabled bool, exclude string) (*Set, error) {
+	return NewSelected(ctx, base, paths, disabled, exclude, nil)
+}
+func NewSelected(ctx context.Context, base chat.Tools, paths []string, disabled bool, exclude string, allow []string) (*Set, error) {
 	set := &Set{commands: map[string]*runtime{}, base: base, defs: slices.Clone(base.Definitions()), custom: map[string]*runtime{}}
 	for _, file := range paths {
 		rt, defs, err := load(ctx, file)
@@ -38,7 +41,7 @@ func New(ctx context.Context, base chat.Tools, paths []string, disabled bool, ex
 			set.commands[cmd.Name] = rt
 		}
 		for _, def := range defs {
-			if disabled || slices.Contains(strings.Split(exclude, ","), def.Name) {
+			if disabled || agent.MatchTool(strings.Split(exclude, ","), def.Name) || allow != nil && !agent.MatchTool(allow, def.Name) {
 				continue
 			}
 			if slices.ContainsFunc(set.defs, func(t agent.Tool) bool { return t.Name == def.Name }) {

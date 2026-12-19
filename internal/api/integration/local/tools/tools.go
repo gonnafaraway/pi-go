@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -46,8 +47,8 @@ type Set struct {
 
 func (s Set) WithShell(path, prefix string) Set { s.shellPath = path; s.prefix = prefix; return s }
 
-func New(names, exclude string) (Set, error) {
-	all := map[string]agent.Tool{
+func builtins() map[string]agent.Tool {
+	return map[string]agent.Tool{
 		"read":       {Name: "read", Description: "Read a text file or an image. Offset starts at line 1. Limit counts lines.", Parameters: fields([]string{"path"}, "offset", "limit")},
 		"write":      {Name: "write", Description: "Create or overwrite a text file, creating parent directories.", Parameters: fields([]string{"path", "content"})},
 		"edit":       {Name: "edit", Description: "Apply exact, unique, non-overlapping replacements against the original text.", Parameters: fields([]string{"path", "edits"})},
@@ -57,6 +58,23 @@ func New(names, exclude string) (Set, error) {
 		"find":       {Name: "find", Description: "Find files by glob, including ** for nested directories.", Parameters: fields([]string{"pattern"}, "path", "limit")},
 		"grep":       {Name: "grep", Description: "Search file contents using a Go regular expression or literal text.", Parameters: fields([]string{"pattern"}, "path", "glob", "limit", "literal", "ignoreCase", "context")},
 	}
+}
+
+func Select(patterns, exclude []string) (Set, error) {
+	available := slices.Sorted(maps.Keys(builtins()))
+	var selected []string
+	for _, pattern := range patterns {
+		for _, name := range available {
+			if agent.MatchTool([]string{pattern}, name) && !agent.MatchTool(exclude, name) {
+				selected = append(selected, name)
+			}
+		}
+	}
+	return New(strings.Join(selected, ","), "")
+}
+
+func New(names, exclude string) (Set, error) {
+	all := builtins()
 	var set Set
 	seen := map[string]bool{}
 	for index, list := range []string{exclude, names} {

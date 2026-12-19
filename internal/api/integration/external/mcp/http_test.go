@@ -99,6 +99,12 @@ func TestHTTPServer(t *testing.T) {
 	if err != nil || len(blocks) != 2 || blocks[0].Text != "caption" || blocks[1].Type != "image" {
 		t.Fatal(blocks, err)
 	}
+	set.Select(nil, []string{"*mcp*"})
+	for _, name := range []string{"read_mcp_resource", "list_mcp_resources", "mcp__docs__test"} {
+		if _, err := set.Execute(t.Context(), name, json.RawMessage(`{"server":"docs","uri":"test://read"}`)); err == nil {
+			t.Errorf("%s still callable", name)
+		}
+	}
 	set.Close()
 	if !closed.Load() {
 		t.Fatal("remote session leaked")

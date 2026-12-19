@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
@@ -83,8 +84,14 @@ func (s *Set) Execute(ctx context.Context, name string, args json.RawMessage) (s
 	return textParts(blocks), err
 }
 
+func resourceTool(name string) bool {
+	return name == "list_mcp_resources" || name == "list_mcp_resource_templates" || name == "read_mcp_resource"
+}
 func (s *Set) ExecuteContent(ctx context.Context, name string, args json.RawMessage) ([]agent.Block, error) {
-	if len(s.resources) > 0 && (name == "list_mcp_resources" || name == "list_mcp_resource_templates" || name == "read_mcp_resource") {
+	if len(s.resources) > 0 && resourceTool(name) {
+		if !slices.ContainsFunc(s.defs, func(t agent.Tool) bool { return t.Name == name }) {
+			return nil, errors.New("resource tool disabled")
+		}
 
 		if name != "read_mcp_resource" {
 			text, err := s.resource(ctx, name, args)
