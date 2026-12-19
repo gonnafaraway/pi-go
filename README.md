@@ -137,7 +137,7 @@ Supported operations include `registerCommand` with argument text and `ctx.ui.no
 
 ## Execution environment
 
-Build `go build ./cmd/pi-env` for the protocol v1 stdio file service. The `env` package also provides a multiplexed connection over a caller-supplied duplex stream. Use only a trusted, authenticated transport. The sync token identifies the start of framing and provides no authentication. File operations run with the process user's permissions and require absolute paths. The current service has no network listener, SSH bootstrap or command runner.
+Build `go build ./cmd/pi-env` for the protocol v1 stdio file service. The `env` package also provides a multiplexed connection over a caller-supplied duplex stream. Use only a trusted, authenticated transport. The sync token identifies the start of framing and provides no authentication. Use `Connection.ListFiles` for bounded directory traversal with Git ignore rules and per-request cancellation. File operations run with the process user's permissions and require absolute paths. The current service has no network listener, SSH bootstrap or command runner.
 
 ## Tool schemas
 

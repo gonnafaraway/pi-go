@@ -18,6 +18,7 @@ import (
 
 type object = map[string]any
 type operation struct {
+	ListOptions
 	Op, Path, To, Mode                       string
 	Protocol                                 int
 	Handle                                   int
@@ -60,7 +61,7 @@ func hello() object {
 	case "arm64":
 		arch = "aarch64"
 	}
-	result := object{"protocol": 1, "version": "1.10.0-go", "os": platform, "arch": arch, "home": home, "tmpdir": os.TempDir(), "cwd": cwd, "driveCwds": map[string]string{}, "pid": os.Getpid(), "exe": exe, "features": []string{}}
+	result := object{"protocol": 1, "version": "1.10.0-go", "os": platform, "arch": arch, "home": home, "tmpdir": os.TempDir(), "cwd": cwd, "driveCwds": map[string]string{}, "pid": os.Getpid(), "exe": exe, "features": []string{"listFiles"}}
 	if platform == "windows" {
 		result["dataHome"] = os.Getenv("LOCALAPPDATA")
 	}
@@ -287,6 +288,9 @@ func Serve(ctx context.Context, in io.ReadCloser, out io.Writer, token string) e
 			}
 		}
 	}()
+	var jobs sync.WaitGroup
+	var running sync.Map
+	defer func() { cancel(); jobs.Wait() }()
 	ready := false
 	for {
 		f, err := ReadFrame(in)
@@ -297,7 +301,13 @@ func Serve(ctx context.Context, in io.ReadCloser, out io.Writer, token string) e
 			return err
 		}
 		timer.Reset(30 * time.Second)
-		if f.Type == Ping || f.Type == Cancel {
+		if f.Type == Cancel {
+			if stop, ok := running.Load(f.ID); ok {
+				stop.(context.CancelFunc)()
+			}
+			continue
+		}
+		if f.Type == Ping {
 			continue
 		}
 		if f.Type != Request {
@@ -309,6 +319,22 @@ func Serve(ctx context.Context, in io.ReadCloser, out io.Writer, token string) e
 		if !utf8.Valid(f.JSON) || json.Unmarshal(f.JSON, &q) != nil || !ready && q.Op != "hello" {
 			err = syscall.EINVAL
 		} else {
+			if q.Op == "listFiles" {
+				task, abort := context.WithCancel(ctx)
+				if _, loaded := running.LoadOrStore(f.ID, abort); loaded {
+					abort()
+					return errors.New("duplicate request ID")
+				}
+				jobs.Go(func() {
+					defer abort()
+					defer running.Delete(f.ID)
+					response := listingFrame(task, f.ID, q)
+					if send(response) != nil {
+						cancel()
+					}
+				})
+				continue
+			}
 			result, reply.Data, err = fs.run(q, f.Data)
 			if q.Op == "hello" && err == nil {
 				ready = true

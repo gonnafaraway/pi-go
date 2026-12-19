@@ -14,7 +14,8 @@ import (
 	"strings"
 )
 
-func ignoredPaths(ctx context.Context, dir string) map[string]bool {
+// IgnoredPaths returns ignored paths under dir, or nil outside a Git worktree.
+func IgnoredPaths(ctx context.Context, dir string) map[string]bool {
 	cmd := exec.CommandContext(ctx, "git", "-c", "core.fsmonitor=false", "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory", "--", ".")
 	cmd.Dir = dir
 	data, err := cmd.Output()
@@ -92,7 +93,7 @@ func search(ctx context.Context, name string, a args) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	ignored := ignoredPaths(ctx, a.Path)
+	ignored := IgnoredPaths(ctx, a.Path)
 	err = filepath.WalkDir(a.Path, func(file string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
