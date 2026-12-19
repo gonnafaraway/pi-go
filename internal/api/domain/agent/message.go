@@ -4,13 +4,15 @@ package agent
 import "encoding/json"
 
 type Cost struct {
-	Input      float64 `json:"input"`
-	Output     float64 `json:"output"`
-	CacheRead  float64 `json:"cacheRead"`
-	CacheWrite float64 `json:"cacheWrite"`
-	Total      float64 `json:"total,omitempty"`
+	TotalFromProvider bool    `json:"totalFromProvider,omitempty"`
+	Input             float64 `json:"input"`
+	Output            float64 `json:"output"`
+	CacheRead         float64 `json:"cacheRead"`
+	CacheWrite        float64 `json:"cacheWrite"`
+	Total             float64 `json:"total,omitempty"`
 }
 type Usage struct {
+	Reasoning    int   `json:"reasoning,omitempty"`
 	CacheWrite1h int   `json:"cacheWrite1h,omitempty"`
 	ImageOutput  *int  `json:"imageOutput,omitempty"`
 	Cost         *Cost `json:"cost,omitempty"`

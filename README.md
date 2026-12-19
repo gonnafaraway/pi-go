@@ -78,6 +78,10 @@ Use `/help` for commands. `/model` (Ctrl+L) and `/thinking` open searchable sele
 
 The bundled [Pi catalog](https://pi.dev/api/models/revisions/sha256-06f4aa900bf508b51715f729198d49f942a0f4e07cfb4b628bf28c00d32b371b?types=chat,image,classifier) matches the upstream Nix pin. Search with `pi --list-models gemini` or `pi.SearchModels("chat", "gemini")`. The SDK can also search image and classifier metadata. RPC session cost estimates multiply reported usage by the snapshot's per-million token rates. These estimates omit provider-specific tier adjustments and unreported usage. Always check actual billing with the provider.
 
+### Image generation
+
+Call `client.GenerateImages(ctx, []pi.Block{{Type: "text", Text: prompt}}, pi.ImagesOptions{AspectRatio: "1:1", Size: "1K"})` with a `pi.Client` configured with `HTTP`, `Provider`, `Model` and `Key` or `Token`. Use `pi.LookupModel("image", provider, id)` to inspect the endpoint and capabilities. For a custom model, provide `BaseURL` and `API`. Supported APIs are `openrouter-images`, `openrouter-chat-images` and `pi-image`. Output contains text and inline base64 image blocks. On failure check both the Go error and the returned result for reported usage. The client makes one request per call.
+
 ## Context management
 
 Agent turns continue until the model finishes or the caller cancels. Set `--max-turns N` to cap the number of turns per prompt. Use `/retry` to continue from a pending user message or completed tool result without repeating that tool.

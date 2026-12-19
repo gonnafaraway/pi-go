@@ -12,33 +12,41 @@ import (
 )
 
 type (
-	InputLimits   = catalog.InputLimits
-	ImageLimits   = catalog.ImageLimits
-	Resize        = catalog.Resize
-	Input         = chat.Input
-	ModelInfo     = catalog.Model
-	Pricing       = catalog.Pricing
-	PriceTier     = catalog.Tier
-	Cost          = agent.Cost
-	ParallelTools = chat.ParallelTools
-	ContentTools  = chat.ContentTools
-	Compaction    = chat.Compaction
-	Usage         = agent.Usage
-	Queue         = chat.Queue
-	Pending       = chat.Pending
-	Update        = agent.Update
-	Block         = agent.Block
-	Message       = agent.Message
-	Tool          = agent.Tool
-	Event         = agent.Event
-	Client        = llm.Client
-	RetryPolicy   = llm.RetryPolicy
-	RetryControl  = llm.RetryControl
-	Model         = chat.Model
-	Tools         = chat.Tools
-	Journal       = chat.Journal
-	Chat          = chat.Chat
+	ProviderResult  = llm.ProviderResult
+	ImagesOptions   = llm.ImagesOptions
+	AssistantImages = llm.AssistantImages
+	InputLimits     = catalog.InputLimits
+	ImageLimits     = catalog.ImageLimits
+	Resize          = catalog.Resize
+	Input           = chat.Input
+	ModelInfo       = catalog.Model
+	Pricing         = catalog.Pricing
+	PriceTier       = catalog.Tier
+	Cost            = agent.Cost
+	ParallelTools   = chat.ParallelTools
+	ContentTools    = chat.ContentTools
+	Compaction      = chat.Compaction
+	Usage           = agent.Usage
+	Queue           = chat.Queue
+	Pending         = chat.Pending
+	Update          = agent.Update
+	Block           = agent.Block
+	Message         = agent.Message
+	Tool            = agent.Tool
+	Event           = agent.Event
+	Client          = llm.Client
+	RetryPolicy     = llm.RetryPolicy
+	RetryControl    = llm.RetryControl
+	Model           = chat.Model
+	Tools           = chat.Tools
+	Journal         = chat.Journal
+	Chat            = chat.Chat
 )
+
+// LookupModel resolves a pinned chat, image or classifier model by exact ID.
+func LookupModel(kind, provider, id string) (ModelInfo, bool) {
+	return catalog.LookupKind(kind, provider, id)
+}
 
 // SearchModels searches the pinned catalog. An empty kind includes every type.
 func SearchModels(kind, query string) ([]ModelInfo, error) { return catalog.Search(kind, query) }

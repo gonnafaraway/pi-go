@@ -16,7 +16,9 @@ import (
 var bundled []byte
 
 type Compatibility struct {
-	Adaptive bool `json:"forceAdaptiveThinking,omitempty"`
+	ImageInput           string `json:"imageInput,omitempty"`
+	SendImageOptInHeader bool   `json:"sendImageOptInHeader,omitempty"`
+	Adaptive             bool   `json:"forceAdaptiveThinking,omitempty"`
 }
 
 type Tier struct {
@@ -49,6 +51,9 @@ type InputLimits struct {
 }
 
 type Model struct {
+	BaseURL          string             `json:"baseUrl,omitempty"`
+	Output           []string           `json:"output,omitempty"`
+	Headers          map[string]string  `json:"headers,omitempty"`
 	InputLimits      InputLimits        `json:"inputLimits,omitzero"`
 	Compat           *Compatibility     `json:"compat,omitempty"`
 	ThinkingLevelMap map[string]*string `json:"thinkingLevelMap,omitempty"`
@@ -66,7 +71,7 @@ type Model struct {
 
 type index struct {
 	models []Model
-	chat   map[string]Model
+	byKind map[[3]string]Model
 }
 
 var load = sync.OnceValues(func() (index, error) {
@@ -74,14 +79,12 @@ var load = sync.OnceValues(func() (index, error) {
 	if err := json.Unmarshal(bundled, &providers); err != nil {
 		return index{}, err
 	}
-	result := index{chat: map[string]Model{}}
+	result := index{byKind: map[[3]string]Model{}}
 	for _, provider := range slices.Sorted(maps.Keys(providers)) {
 		for _, m := range providers[provider] {
 			m.Provider = provider
 			result.models = append(result.models, m)
-			if m.Type == "chat" {
-				result.chat[provider+"/"+m.ID] = m
-			}
+			result.byKind[[3]string{m.Type, provider, m.ID}] = m
 		}
 	}
 	return result, nil
@@ -89,6 +92,8 @@ var load = sync.OnceValues(func() (index, error) {
 
 func (m Model) clone() Model {
 	m.Input = slices.Clone(m.Input)
+	m.Output = slices.Clone(m.Output)
+	m.Headers = maps.Clone(m.Headers)
 	m.Cost.Tiers = slices.Clone(m.Cost.Tiers)
 	if m.Cost.ImageOutput != nil {
 		rate := *m.Cost.ImageOutput
@@ -108,12 +113,13 @@ func (m Model) clone() Model {
 	return m
 }
 
-func Lookup(provider, id string) (Model, bool) {
+func Lookup(provider, id string) (Model, bool) { return LookupKind("chat", provider, id) }
+func LookupKind(kind, provider, id string) (Model, bool) {
 	db, err := load()
 	if err != nil {
 		return Model{}, false
 	}
-	m, ok := db.chat[provider+"/"+id]
+	m, ok := db.byKind[[3]string{kind, provider, id}]
 	m = m.clone()
 	return m, ok
 }
