@@ -4,7 +4,7 @@ Source baseline [earendil-works/pi b26feb7](https://github.com/earendil-works/pi
 
 | Area | Implemented | Remaining |
 |---|---|---|
-| AI | Streaming Chat Completions and Anthropic Messages, tool argument assembly, limited retries for 429 and 5xx | Responses API, OAuth, native adapters for other providers, usage and pricing, thinking, images, full model catalog |
+| AI | Streaming OpenAI Responses, Chat Completions and Anthropic Messages, image input, token usage, OpenAI reasoning effort, tool argument assembly, limited retries for 429 and 5xx | OAuth, native adapters for other providers, cost calculation, full thinking replay, queued images, full model catalog |
 | Agent | Steering and follow-up queues, context cancellation, sequential tools, result feedback and events, injectable Go interfaces | Parallel scheduling, context compaction |
 | Coding agent | Text REPL, print, JSON events, RPC subset, explicit Markdown commands and skills, local AGENTS.md, standalone HTML export | Full extension API, package manager, project trust prompts, settings UI |
 | Tools | Text read/write, exact multi-edit, Bash, PowerShell, ls, find, grep | Fuzzy edits, image reads, gitignore parity, output spill files |
@@ -17,7 +17,7 @@ Additional providers use compatibility endpoints. Presets are examples. Tests ex
 
 ## Protocol boundaries
 
-RPC commands are `prompt`, `steer`, `follow_up`, `set_steering_mode`, `set_follow_up_mode`, `clear_queue`, `abort`, `get_state`, `get_messages` and `get_last_assistant_text`. Session commands include `get_entries`, `get_tree`, `get_fork_messages`, `fork`, `clone`, `new_session`, `switch_session`, `set_session_name` and `export_html`. Each request is one JSON object with `type` and optional string `id`. A prompt also needs `message`. During streaming, pass streamingBehavior steer or followUp to queue a prompt. One active turn per process. JSON events are Go-specific and do not implement every field of the TypeScript protocol. Tool argument fragments are collected before executing any calls. A conversation stops after 64 model requests per prompt.
+RPC commands are `prompt`, `steer`, `follow_up`, `set_steering_mode`, `set_follow_up_mode`, `clear_queue`, `abort`, `get_state`, `get_messages` and `get_last_assistant_text`. Token counts are available via `get_session_stats` when a provider reports usage. Session commands include `get_entries`, `get_tree`, `get_fork_messages`, `fork`, `clone`, `new_session`, `switch_session`, `set_session_name` and `export_html`. Each request is one JSON object with `type` and optional string `id`. A prompt also needs `message`. During streaming, pass streamingBehavior steer or followUp to queue a prompt. One active turn per process. JSON events are Go-specific and do not implement every field of the TypeScript protocol. Tool argument fragments are collected before executing any calls. A conversation stops after 64 model requests per prompt.
 
 Use separate session files from upstream Pi. This implementation writes its own message subset. Existing Pi entries can contain unsupported content. Never share a log between concurrent writers.
 

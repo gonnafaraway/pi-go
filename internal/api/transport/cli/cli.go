@@ -64,9 +64,10 @@ func Run(ctx context.Context, o env.Options, in *os.File, out, stderr io.Writer,
 	}
 	for {
 		if line != "" {
-			if err := c.Prompt(ctx, line, emit); err != nil {
+			if err := c.PromptWithImages(ctx, line, o.Images, emit, nil); err != nil {
 				return err
 			}
+			o.Images = nil
 			if writeErr != nil {
 				return writeErr
 			}

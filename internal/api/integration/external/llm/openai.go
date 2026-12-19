@@ -24,6 +24,9 @@ func (c Client) openAI(history []agent.Message, tools []agent.Tool) (string, obj
 			}
 		}
 		item["content"] = text.String()
+		if m.Role == "user" && hasImages(m.Content) {
+			item["content"] = userParts(m.Content, false)
+		}
 		if len(calls) > 0 {
 			item["tool_calls"] = calls
 		}
@@ -34,6 +37,12 @@ func (c Client) openAI(history []agent.Message, tools []agent.Tool) (string, obj
 		messages = append(messages, item)
 	}
 	body := object{"model": c.Model, "messages": messages, "stream": true}
+	if c.Provider == "openai" {
+		body["stream_options"] = object{"include_usage": true}
+	}
+	if c.Thinking != "" && c.Thinking != "off" {
+		body["reasoning_effort"] = c.Thinking
+	}
 	var functions []object
 	for _, t := range tools {
 		functions = append(functions, object{"type": "function", "function": t})
@@ -51,10 +60,14 @@ type fragment struct {
 }
 
 func readOpenAI(r io.Reader, delta func(string)) ([]agent.Block, error) {
+	return completionStream(r, delta, &agent.Message{})
+}
+func completionStream(r io.Reader, delta func(string), m *agent.Message) ([]agent.Block, error) {
 	var text strings.Builder
 	calls := make(map[int]fragment)
 	err := stream(r, func(data []byte) error {
 		var event struct {
+			Usage   *tokenUsage
 			Error   *struct{ Message string }
 			Choices []struct {
 				Delta struct {
@@ -66,6 +79,9 @@ func readOpenAI(r io.Reader, delta func(string)) ([]agent.Block, error) {
 		}
 		if err := json.Unmarshal(data, &event); err != nil {
 			return err
+		}
+		if event.Usage != nil {
+			m.Usage = event.Usage.normalized()
 		}
 		if event.Error != nil {
 			return fmt.Errorf("provider: %s", event.Error.Message)

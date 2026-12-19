@@ -4,9 +4,11 @@ package rpc
 import (
 	"bufio"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
+	"net/http"
 	"strings"
 	"sync"
 
@@ -16,13 +18,13 @@ import (
 )
 
 type State struct {
-	ID, Path, Provider, Model string
-	Log                       *session.Log
+	ID, Path, Provider, Model, Thinking string
+	Log                                 *session.Log
 }
 type request struct {
 	ID, Type, Message, Mode, StreamingBehavior                   string
 	Name, SessionPath, ParentSession, EntryID, Since, OutputPath string
-	Images                                                       []json.RawMessage
+	Images                                                       []agent.Block
 }
 type object = map[string]any
 
@@ -106,9 +108,11 @@ func (s *server) handle(ctx context.Context, r request) (any, error) {
 		return object{
 			"model":       object{"id": s.state.Model, "provider": s.state.Provider},
 			"sessionName": name, "isStreaming": s.cancel != nil, "sessionId": s.state.ID, "sessionFile": s.state.Path,
-			"isCompacting": false, "autoCompactionEnabled": false, "thinkingLevel": "off",
+			"isCompacting": false, "autoCompactionEnabled": false, "thinkingLevel": s.state.Thinking,
 			"steeringMode": steer, "followUpMode": follow, "pendingMessageCount": n, "messageCount": len(s.history),
 		}, nil
+	case "get_session_stats":
+		return s.stats(), nil
 	case "get_messages":
 		return object{"messages": s.history}, nil
 	case "get_last_assistant_text":
@@ -139,8 +143,14 @@ func (s *server) handle(ctx context.Context, r request) (any, error) {
 		}
 		return nil, nil
 	case "prompt", "steer", "follow_up":
-		if len(r.Images) > 0 {
-			return nil, errors.New("image input is not supported")
+		if len(r.Images) > 0 && (r.Type != "prompt" || s.cancel != nil) {
+			return nil, errors.New("queued images are not supported")
+		}
+		for _, img := range r.Images {
+			data, err := base64.StdEncoding.DecodeString(img.Data)
+			if err != nil || img.Type != "image" || !strings.HasPrefix(img.MIMEType, "image/") || http.DetectContentType(data) != img.MIMEType {
+				return nil, errors.New("invalid image attachment")
+			}
 		}
 		if strings.TrimSpace(r.Message) == "" {
 			return nil, errors.New("empty prompt")
@@ -149,7 +159,7 @@ func (s *server) handle(ctx context.Context, r request) (any, error) {
 			run, cancel := context.WithCancel(ctx)
 			s.cancel = cancel
 			s.done = make(chan struct{})
-			go s.run(run, r.Message)
+			go s.run(run, r.Message, r.Images)
 			return object{"disposition": "started"}, nil
 		}
 		if r.Type == "prompt" && r.StreamingBehavior != "steer" && r.StreamingBehavior != "followUp" {
@@ -165,7 +175,7 @@ func (s *server) handle(ctx context.Context, r request) (any, error) {
 	}
 }
 
-func (s *server) run(ctx context.Context, text string) {
+func (s *server) run(ctx context.Context, text string, images []agent.Block) {
 	var end agent.Event
 	emit := func(e agent.Event) {
 		s.mu.Lock()
@@ -188,7 +198,7 @@ func (s *server) run(ctx context.Context, text string) {
 		}
 		return batch
 	}
-	err := s.chat.PromptQueued(ctx, text, emit, next)
+	err := s.chat.PromptWithImages(ctx, text, images, emit, next)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err != nil && !errors.Is(err, context.Canceled) {

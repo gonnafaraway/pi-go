@@ -55,6 +55,14 @@ func (c *Chat) Prompt(ctx context.Context, prompt string, emit func(agent.Event)
 
 // PromptQueued polls for steering between turns and follow-ups at idle boundaries.
 func (c *Chat) PromptQueued(ctx context.Context, prompt string, emit func(agent.Event), next func(bool) []string) error {
+	return c.PromptWithImages(ctx, prompt, nil, emit, next)
+}
+
+// PromptWithImages attaches image blocks to the initial user input only.
+func (c *Chat) PromptWithImages(ctx context.Context, prompt string, images []agent.Block, emit func(agent.Event), next func(bool) []string) error {
+	if next == nil {
+		next = new(Queue).Next
+	}
 	if prompt == "" {
 		return errors.New("empty prompt")
 	}
@@ -74,7 +82,9 @@ func (c *Chat) PromptQueued(ctx context.Context, prompt string, emit func(agent.
 			if text == "" {
 				return errors.New("empty prompt")
 			}
-			if err := c.record(agent.Message{Role: "user", Content: agent.Text(text)}, emit); err != nil {
+			content := append(agent.Text(text), images...)
+			images = nil
+			if err := c.record(agent.Message{Role: "user", Content: content}, emit); err != nil {
 				return err
 			}
 		}

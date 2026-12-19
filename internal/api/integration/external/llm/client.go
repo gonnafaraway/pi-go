@@ -17,6 +17,7 @@ import (
 )
 
 type Client struct {
+	API, Thinking                         string
 	HTTP                                  *http.Client
 	BaseURL, Key, Provider, Model, System string
 }
@@ -24,8 +25,15 @@ type Client struct {
 type object = map[string]any
 
 func (c Client) Complete(ctx context.Context, history []agent.Message, tools []agent.Tool, delta func(string)) (agent.Message, error) {
+	if c.HTTP == nil {
+		return agent.Message{}, errors.New("missing HTTP client")
+	}
 	path, body := c.openAI(history, tools)
-	anthropic := c.Provider == "anthropic"
+	responses := c.API == "openai-responses"
+	if responses {
+		path, body = c.responses(history, tools)
+	}
+	anthropic := c.Provider == "anthropic" || c.API == "anthropic-messages"
 	if anthropic {
 		path, body = c.anthropic(history, tools)
 	}
@@ -65,9 +73,14 @@ func (c Client) Complete(ctx context.Context, history []agent.Message, tools []a
 		}
 		m := agent.Message{Model: c.Model, Provider: c.Provider}
 		if anthropic {
-			m.Content, err = readAnthropic(resp.Body, delta)
+			m.API = "anthropic-messages"
+			m.Content, err = anthropicStream(resp.Body, delta, &m)
+		} else if responses {
+			m.API = "openai-responses"
+			m.Content, err = responsesStream(resp.Body, delta, &m)
 		} else {
-			m.Content, err = readOpenAI(resp.Body, delta)
+			m.API = "openai-completions"
+			m.Content, err = completionStream(resp.Body, delta, &m)
 		}
 		return m, err
 	}

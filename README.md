@@ -36,6 +36,14 @@ pi --mode json -p "Inspect the failing tests"
 - `--prompt-template path/to/prompts` loads Markdown commands such as `/review`. `--skill path/to/skills` enables `/skill:NAME`. Place options before the prompt. Quote a complete command if its arguments contain spaces.
 - Interactive commands include `/history`, `/session` and `/quit`. Use `--mode rpc` for JSON Lines on stdin and stdout.
 
+## Responses and attachments
+
+Use `--api openai-responses` for the Responses endpoint. The standard OpenAI preset defaults to Chat Completions. `--thinking medium` requests reasoning effort on models that support it. Use `@image.png` to attach an image with a prompt. JPEG, GIF and WebP are supported subject to the selected model. Images are sent to the configured endpoint and retained in the session unless `--no-session` is set.
+
+```sh
+pi --provider openai --api openai-responses --model gpt-5 --no-tools --no-session -p @diagram.png "Describe this diagram"
+```
+
 ## MCP tools
 
 Pass `--mcp-config path/to/mcp.json` to launch trusted stdio servers. The file format is `{"mcpServers":{"demo":{"command":"my-server","args":[]}}}`. Servers inherit the environment and run with your permissions. All discovered tools are exposed directly as `mcp__demo__NAME`. Built-in tool selection does not restrict MCP. Use `--no-mcp` or `--no-tools` to prevent server startup. No configuration is loaded automatically. Cancellation terminates the affected server for the rest of the session.

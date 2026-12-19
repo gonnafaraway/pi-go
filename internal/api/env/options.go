@@ -2,14 +2,21 @@
 package env
 
 import (
+	"encoding/base64"
 	"flag"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
+	"slices"
 	"strings"
+
+	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 )
 
 type Options struct {
+	API, Thinking                                                                             string
+	Images                                                                                    []agent.Block
 	Export, Output, Name, Fork                                                                string
 	MCP                                                                                       string
 	NoMCP                                                                                     bool
@@ -48,6 +55,8 @@ func Parse(argv []string, stderr io.Writer) (Options, error) {
 	f.StringVar(&o.Export, "export", "", "export a session to HTML and exit")
 	f.StringVar(&o.Fork, "fork", "", "copy an existing session into a new branch")
 	f.StringVar(&o.Name, "name", "", "name this session")
+	f.StringVar(&o.API, "api", os.Getenv("PI_API"), "openai-completions, openai-responses or anthropic-messages")
+	f.StringVar(&o.Thinking, "thinking", "off", "OpenAI reasoning effort (model-dependent)")
 	f.StringVar(&o.Provider, "provider", os.Getenv("PI_PROVIDER"), "provider name")
 	f.StringVar(&o.Model, "model", os.Getenv("PI_MODEL"), "model ID or provider/model")
 	f.StringVar(&o.BaseURL, "base-url", os.Getenv("PI_BASE_URL"), "custom API root (supply a key explicitly)")
@@ -114,6 +123,24 @@ func Parse(argv []string, stderr io.Writer) (Options, error) {
 	} else if o.Key == "" {
 		o.Key = os.Getenv("PI_API_KEY")
 	}
+	if o.API == "" {
+		o.API = "openai-completions"
+		if o.Provider == "anthropic" {
+			o.API = "anthropic-messages"
+		}
+	}
+	if !slices.Contains([]string{"openai-completions", "openai-responses", "anthropic-messages"}, o.API) {
+		return o, fmt.Errorf("unknown API %q", o.API)
+	}
+	if o.Provider == "anthropic" && o.API != "anthropic-messages" {
+		return o, fmt.Errorf("anthropic requires anthropic-messages")
+	}
+	if !slices.Contains([]string{"off", "minimal", "low", "medium", "high", "xhigh", "max"}, o.Thinking) {
+		return o, fmt.Errorf("invalid thinking level %q", o.Thinking)
+	}
+	if o.API == "anthropic-messages" && o.Thinking != "off" {
+		return o, fmt.Errorf("thinking currently requires an OpenAI API")
+	}
 	parts := f.Args()
 	for i, s := range parts {
 		if strings.HasPrefix(s, "@") && len(s) > 1 {
@@ -121,9 +148,18 @@ func Parse(argv []string, stderr io.Writer) (Options, error) {
 			if err != nil {
 				return o, err
 			}
+			mime := http.DetectContentType(b)
+			if slices.Contains([]string{"image/png", "image/jpeg", "image/gif", "image/webp"}, mime) {
+				o.Images = append(o.Images, agent.Block{Type: "image", MIMEType: mime, Data: base64.StdEncoding.EncodeToString(b)})
+				parts[i] = ""
+				continue
+			}
 			parts[i] = fmt.Sprintf("<file name=%q>\n%s\n</file>\n", s[1:], b)
 		}
 	}
-	o.Prompt = strings.Join(parts, " ")
+	o.Prompt = strings.TrimSpace(strings.Join(parts, " "))
+	if o.Prompt == "" && len(o.Images) > 0 {
+		o.Prompt = "Describe the attached image(s)."
+	}
 	return o, nil
 }

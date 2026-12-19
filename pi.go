@@ -11,6 +11,7 @@ import (
 )
 
 type (
+	Usage   = agent.Usage
 	Queue   = chat.Queue
 	Pending = chat.Pending
 	Update  = agent.Update

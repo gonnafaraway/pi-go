@@ -19,6 +19,8 @@ func (c Client) anthropic(history []agent.Message, tools []agent.Tool) (string, 
 			case m.Role == "toolResult":
 				role = "user"
 				blocks = append(blocks, object{"type": "tool_result", "tool_use_id": m.ToolCallID, "content": b.Text, "is_error": m.IsError})
+			case b.Type == "image":
+				blocks = append(blocks, object{"type": "image", "source": object{"type": "base64", "media_type": b.MIMEType, "data": b.Data}})
 			case b.Type == "text":
 				blocks = append(blocks, object{"type": "text", "text": b.Text})
 			case b.Type == "toolCall":
@@ -39,14 +41,19 @@ func (c Client) anthropic(history []agent.Message, tools []agent.Tool) (string, 
 }
 
 func readAnthropic(r io.Reader, delta func(string)) ([]agent.Block, error) {
+	return anthropicStream(r, delta, &agent.Message{})
+}
+func anthropicStream(r io.Reader, delta func(string), m *agent.Message) ([]agent.Block, error) {
 	var blocks []agent.Block
 	var id, name, kind string
 	var value strings.Builder
 	err := stream(r, func(data []byte) error {
 		var e struct {
-			Type  string
-			Block struct{ Type, ID, Name, Text string } `json:"content_block"`
-			Delta struct {
+			Message struct{ Usage *tokenUsage }
+			Usage   *tokenUsage
+			Type    string
+			Block   struct{ Type, ID, Name, Text string } `json:"content_block"`
+			Delta   struct {
 				Text string
 				JSON string `json:"partial_json"`
 				Stop string `json:"stop_reason"`
@@ -55,6 +62,16 @@ func readAnthropic(r io.Reader, delta func(string)) ([]agent.Block, error) {
 		}
 		if err := json.Unmarshal(data, &e); err != nil {
 			return err
+		}
+		if e.Message.Usage != nil {
+			m.Usage = e.Message.Usage.normalized()
+		}
+		if e.Usage != nil {
+			if m.Usage == nil {
+				m.Usage = e.Usage.normalized()
+			}
+			m.Usage.Output = e.Usage.Output
+			m.Usage.TotalTokens = m.Usage.Input + m.Usage.Output + m.Usage.CacheRead + m.Usage.CacheWrite
 		}
 		switch e.Type {
 		case "error":

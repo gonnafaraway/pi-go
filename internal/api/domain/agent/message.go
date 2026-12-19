@@ -3,7 +3,17 @@ package agent
 
 import "encoding/json"
 
+type Usage struct {
+	Input       int `json:"input"`
+	Output      int `json:"output"`
+	CacheRead   int `json:"cacheRead"`
+	CacheWrite  int `json:"cacheWrite"`
+	TotalTokens int `json:"totalTokens"`
+}
+
 type Block struct {
+	Data      string          `json:"data,omitempty"`
+	MIMEType  string          `json:"mimeType,omitempty"`
 	Type      string          `json:"type"`
 	Text      string          `json:"text,omitempty"`
 	ID        string          `json:"id,omitempty"`
@@ -12,6 +22,8 @@ type Block struct {
 }
 
 type Message struct {
+	Usage      *Usage  `json:"usage,omitempty"`
+	API        string  `json:"api,omitempty"`
 	Role       string  `json:"role"`
 	Content    []Block `json:"content"`
 	ToolCallID string  `json:"toolCallId,omitempty"`

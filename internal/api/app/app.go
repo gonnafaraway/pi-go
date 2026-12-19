@@ -88,6 +88,7 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 	}
 	o.System += "\n" + o.Append
 	client := llm.Client{
+		API: o.API, Thinking: o.Thinking,
 		HTTP:     &http.Client{Timeout: 10 * time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 		Provider: o.Provider, Model: o.Model, BaseURL: o.BaseURL, Key: o.Key, System: o.System,
 	}
@@ -119,7 +120,7 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 	c := chat.New(client, set, log, log.History())
 	c.SetExpander(lib.Expand)
 	if o.Mode == "rpc" {
-		return rpc.Serve(ctx, in, out, c, rpc.State{Log: log, ID: log.ID, Path: log.Path, Provider: o.Provider, Model: o.Model})
+		return rpc.Serve(ctx, in, out, c, rpc.State{Log: log, Thinking: o.Thinking, ID: log.ID, Path: log.Path, Provider: o.Provider, Model: o.Model})
 	}
 	return cli.Run(ctx, o, in, out, stderr, c, log.Path)
 }
