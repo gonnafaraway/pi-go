@@ -1,4 +1,4 @@
-// Command pi-env serves the file subset of Pi's stdio execution protocol.
+// Command pi-env serves the file and command subset of Pi's stdio execution protocol.
 package main
 
 import (

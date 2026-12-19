@@ -19,6 +19,7 @@ import (
 type object = map[string]any
 type operation struct {
 	ListOptions
+	commandOptions
 	Op, Path, To, Mode                       string
 	Protocol                                 int
 	Handle                                   int
@@ -250,7 +251,7 @@ func failure(err error) *Error {
 	return e
 }
 
-// Serve runs a trusted stdio file service. A token synchronizes the stream and
+// Serve runs a trusted stdio file and command service. A token synchronizes the stream and
 // does not authenticate peers. The caller must provide an authenticated pipe.
 func Serve(ctx context.Context, in io.ReadCloser, out io.Writer, token string) error {
 	if token == "" || strings.ContainsAny(token, "\r\n") {
@@ -303,7 +304,13 @@ func Serve(ctx context.Context, in io.ReadCloser, out io.Writer, token string) e
 		timer.Reset(30 * time.Second)
 		if f.Type == Cancel {
 			if stop, ok := running.Load(f.ID); ok {
-				stop.(context.CancelFunc)()
+				var req struct{ Mode string }
+				_ = json.Unmarshal(f.JSON, &req)
+				var cause error
+				if req.Mode == "kill" {
+					cause = errKill
+				}
+				stop.(context.CancelCauseFunc)(cause)
 			}
 			continue
 		}
@@ -319,16 +326,21 @@ func Serve(ctx context.Context, in io.ReadCloser, out io.Writer, token string) e
 		if !utf8.Valid(f.JSON) || json.Unmarshal(f.JSON, &q) != nil || !ready && q.Op != "hello" {
 			err = syscall.EINVAL
 		} else {
-			if q.Op == "listFiles" {
-				task, abort := context.WithCancel(ctx)
+			if q.Op == "listFiles" || q.Op == "exec" {
+				task, abort := context.WithCancelCause(ctx)
 				if _, loaded := running.LoadOrStore(f.ID, abort); loaded {
-					abort()
+					abort(nil)
 					return errors.New("duplicate request ID")
 				}
 				jobs.Go(func() {
-					defer abort()
+					defer abort(nil)
 					defer running.Delete(f.ID)
-					response := listingFrame(task, f.ID, q)
+					var response Frame
+					if q.Op == "exec" {
+						response = execFrame(task, f.ID, q, send)
+					} else {
+						response = listingFrame(task, f.ID, q)
+					}
 					if send(response) != nil {
 						cancel()
 					}
