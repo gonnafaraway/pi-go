@@ -4,13 +4,11 @@ package session
 import (
 	"bufio"
 	"crypto/rand"
-
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-
 	"strings"
 	"time"
 
@@ -18,6 +16,8 @@ import (
 )
 
 type Log struct {
+	legacy         bool
+	newline        bool
 	ID, Path, Name string
 	entries        []Entry
 	parent         *string
@@ -109,18 +109,38 @@ func (l *Log) load() ([]agent.Message, error) {
 	scan.Buffer(nil, 64<<20)
 	entries := map[string]Entry{}
 	header := false
+	version := 0
+	if info, err := f.Stat(); err == nil && info.Size() > 0 {
+		var last [1]byte
+		if _, err = f.ReadAt(last[:], info.Size()-1); err != nil {
+			return nil, err
+		}
+		l.newline = last[0] != '\n'
+	}
 	for scan.Scan() {
+		raw := strings.TrimPrefix(strings.TrimSpace(scan.Text()), "\ufeff")
+		if raw == "" {
+			continue
+		}
 		var e Entry
-		if err := json.Unmarshal(scan.Bytes(), &e); err != nil {
+		if err := json.Unmarshal([]byte(raw), &e); err != nil {
 			return nil, fmt.Errorf("read session: %w", err)
 		}
 		if !header {
-			if e.Type != "session" || e.Version != 3 || e.ID == "" {
-				return nil, errors.New("expected Pi v3 session")
+			if e.Type != "session" || e.Version < 0 || e.Version > 3 || e.ID == "" {
+				return nil, errors.New("expected Pi v1, v2 or v3 session")
 			}
 			header = true
+			version = e.Version
+			l.legacy = version < 3
 			l.ID = e.ID
 			continue
+		}
+		e.raw = json.RawMessage(raw)
+		if l.legacy {
+			if err := l.upgrade(&e, version); err != nil {
+				return nil, err
+			}
 		}
 		if e.ID == "" || entries[e.ID].ID != "" {
 			return nil, errors.New("missing or duplicate entry ID")
@@ -132,7 +152,7 @@ func (l *Log) load() ([]agent.Message, error) {
 			return nil, errors.New("missing message")
 		}
 		entries[e.ID] = e
-		e.raw = append(json.RawMessage(nil), scan.Bytes()...)
+
 		l.remember(e)
 	}
 	if err := scan.Err(); err != nil {
@@ -150,6 +170,13 @@ func (l *Log) write(e Entry, flags int) error {
 	f, err := os.OpenFile(l.Path, flags|os.O_WRONLY, 0600)
 	if err != nil {
 		return err
+	}
+	if l.newline {
+		if _, err = f.WriteString("\n"); err != nil {
+			_ = f.Close()
+			return err
+		}
+		l.newline = false
 	}
 	err = json.NewEncoder(f).Encode(e)
 	return errors.Join(err, f.Close())

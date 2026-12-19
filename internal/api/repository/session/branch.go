@@ -112,7 +112,11 @@ func (l *Log) History() []agent.Message {
 			history = append(history, agent.Message{Role: "user", Content: agent.Text(e.Summary)})
 		}
 		if e.Message != nil {
-			history = append(history, *e.Message)
+			m := *e.Message
+			if m.Role == "custom" {
+				m.Role = "user"
+			}
+			history = append(history, m)
 		}
 	}
 	return history
@@ -127,6 +131,11 @@ func (l *Log) remember(e Entry) {
 }
 
 func (l *Log) appendEntry(e Entry) error {
+	if l.legacy {
+		if err := l.materialize(); err != nil {
+			return err
+		}
+	}
 	if e.ID == "" {
 		var b [8]byte
 		rand.Read(b[:])

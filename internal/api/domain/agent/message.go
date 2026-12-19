@@ -71,4 +71,30 @@ type Event struct {
 	IsError               bool            `json:"isError,omitempty"`
 }
 
+// UnmarshalJSON accepts both string user messages and typed Pi content blocks.
+func (m *Message) UnmarshalJSON(data []byte) error {
+	type plain Message
+	var wire struct {
+		*plain
+		Content json.RawMessage `json:"content"`
+	}
+	*m = Message{}
+	wire.plain = (*plain)(m)
+	if err := json.Unmarshal(data, &wire); err != nil {
+		return err
+	}
+	if len(wire.Content) == 0 {
+		return nil
+	}
+	if wire.Content[0] == '"' {
+		var value string
+		if err := json.Unmarshal(wire.Content, &value); err != nil {
+			return err
+		}
+		m.Content = Text(value)
+		return nil
+	}
+	return json.Unmarshal(wire.Content, &m.Content)
+}
+
 func Text(value string) []Block { return []Block{{Type: "text", Text: value}} }

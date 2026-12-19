@@ -160,6 +160,8 @@ func (s *server) handle(ctx context.Context, r request) (any, error) {
 		name := ""
 		if s.state.Log != nil {
 			name = s.state.Log.Name
+			s.state.Path = s.state.Log.Path
+			s.state.ID = s.state.Log.ID
 		}
 		return object{
 			"model":       object{"id": s.state.Model, "provider": s.state.Provider},
