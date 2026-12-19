@@ -12,6 +12,10 @@ import (
 )
 
 type settings struct {
+	HideThinkingBlock      bool
+	AutocompleteMaxVisible int
+	DoubleEscapeAction     string
+
 	ShellPath, ShellCommandPrefix string
 	Compaction                    struct {
 		Enabled *bool
@@ -152,6 +156,18 @@ func (o *Options) configure(f *flag.FlagSet, ask func(string) bool) error {
 		cfg.DefaultTools = modifiedTools(toolList(inherited), cfg.DefaultTools)
 	}
 	o.ResourceDirs = dirs
+	o.HideThinkingBlock = cfg.HideThinkingBlock
+	o.AutocompleteMaxVisible = cfg.AutocompleteMaxVisible
+	if o.AutocompleteMaxVisible <= 0 {
+		o.AutocompleteMaxVisible = 5
+	}
+	o.DoubleEscapeAction = cfg.DoubleEscapeAction
+	if o.DoubleEscapeAction == "" {
+		o.DoubleEscapeAction = "tree"
+	}
+	if !slices.Contains([]string{"tree", "fork", "none"}, o.DoubleEscapeAction) {
+		return fmt.Errorf("invalid doubleEscapeAction %q", o.DoubleEscapeAction)
+	}
 	o.ShellPath, o.ShellCommandPrefix = cfg.ShellPath, cfg.ShellCommandPrefix
 	flags := map[string]bool{}
 	f.Visit(func(v *flag.Flag) { flags[v.Name] = true })

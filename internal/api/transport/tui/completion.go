@@ -78,7 +78,7 @@ func (s *screen) suggest() tea.Cmd {
 	s.completion = c
 	if token[0] == '/' {
 		names := strings.Fields(
-			"help model thinking session resume new fork clone tree name label copy export import retry compact history theme trust reload hotkeys quit exit",
+			"help settings model thinking session resume new fork clone tree name label copy export import retry compact history theme trust reload hotkeys quit exit",
 		)
 		if s.commandNames != nil {
 			names = append(names, s.commandNames()...)
@@ -217,7 +217,7 @@ func (s *screen) transcriptView() string {
 		return view
 	}
 	lines := strings.Split(view, "\n")
-	n := min(len(lines), 5, len(c.items))
+	n := min(len(lines), s.completionRows(), len(c.items))
 	offset := max(0, c.selected-n+1)
 	for i, item := range c.items[offset : offset+n] {
 		style := s.colors.style("muted")

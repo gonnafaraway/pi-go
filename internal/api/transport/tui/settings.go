@@ -1,0 +1,138 @@
+package tui
+
+import (
+	"fmt"
+	"slices"
+	"strconv"
+	"time"
+
+	"github.com/gonnafaraway/pi-go/internal/api/repository/preferences"
+)
+
+const settingsHelp = "↑↓ select   Enter change and save   Type to filter   Esc back"
+
+func (s *screen) openSettings() {
+	p := &treePicker{command: "/settings", hint: settingsHelp}
+	steer, follow, _ := s.queue.State()
+	add := func(id, label, value string) {
+		p.rows = append(p.rows, treeRow{id, fmt.Sprintf("%-24s %s", label, value)})
+	}
+	toggle := func(id, label string, on bool) {
+		value := "off"
+		if on {
+			value = "on"
+		}
+		add(id, label, value)
+	}
+	toggle("compaction.enabled", "Auto compaction", s.chat.AutoCompact())
+	if s.model != nil {
+		toggle("retry.enabled", "Auto retry", !s.options.NoRetry)
+	}
+	toggle("hideThinkingBlock", "Show thinking", s.showThinking)
+	add("steeringMode", "Steering", steer)
+	add("followUpMode", "Follow-up", follow)
+	add("doubleEscapeAction", "Double Escape", s.escapeAction())
+	add("autocompleteMaxVisible", "Completion rows", strconv.Itoa(s.completionRows()))
+	theme := s.options.Theme
+	if theme == "" {
+		theme = "system"
+	}
+	add("theme", "Theme", safe(theme))
+	p.visible = p.rows
+	s.picker = p
+}
+
+func cycle[T comparable](value T, choices ...T) T {
+	return choices[(slices.Index(choices, value)+1)%len(choices)]
+}
+
+func (s *screen) updateSetting(key string) {
+	p := s.picker
+	var value any
+	var apply func()
+	switch key {
+	case "compaction.enabled":
+		enabled := !s.chat.AutoCompact()
+		value = enabled
+		apply = func() { s.chat.SetCompaction(0, enabled); s.options.AutoCompact = enabled }
+	case "retry.enabled":
+		enabled := s.options.NoRetry
+		value = enabled
+		apply = func() { s.model.SetRetry(enabled); s.options.NoRetry = !enabled }
+	case "hideThinkingBlock":
+		hidden := s.showThinking
+		value = hidden
+		apply = func() { s.options.HideThinkingBlock = hidden; s.showThinking = !hidden; s.restore() }
+	case "steeringMode", "followUpMode":
+		steer, follow, _ := s.queue.State()
+		isFollow := key == "followUpMode"
+		current := steer
+		if isFollow {
+			current = follow
+		}
+		next := cycle(current, "one-at-a-time", "all")
+		value = next
+		apply = func() {
+			_ = s.queue.SetMode(isFollow, next)
+			if isFollow {
+				s.options.FollowUp = next
+			} else {
+				s.options.Steering = next
+			}
+		}
+	case "theme":
+		theme := s.options.Theme
+		if theme == "" {
+			theme = "system"
+		}
+		next := cycle(theme, "system", "dark", "light", "light/dark")
+		value = next
+		apply = func() { s.changeTheme(next) }
+	case "doubleEscapeAction":
+		next := cycle(s.escapeAction(), "tree", "fork", "none")
+		value = next
+		apply = func() { s.options.DoubleEscapeAction = next }
+	case "autocompleteMaxVisible":
+		next := cycle(s.completionRows(), 3, 5, 7, 10, 15, 20)
+		value = next
+		apply = func() { s.options.AutocompleteMaxVisible = next }
+	default:
+		return
+	}
+	if err := preferences.Set(s.ctx, s.options.AgentDir, key, value); err != nil {
+		p.hint = safe(err.Error())
+		return
+	}
+	apply()
+	s.openSettings()
+	s.picker.query = p.query
+	s.picker.filter()
+	s.picker.cursor = max(0, min(p.cursor, len(s.picker.visible)-1))
+}
+
+func (s *screen) completionRows() int {
+	if s.options.AutocompleteMaxVisible <= 0 {
+		return 5
+	}
+	return s.options.AutocompleteMaxVisible
+}
+
+func (s *screen) escapeAction() string {
+	if s.options.DoubleEscapeAction == "" {
+		return "tree"
+	}
+	return s.options.DoubleEscapeAction
+}
+
+func (s *screen) emptyEscape(now time.Time) {
+	action := s.escapeAction()
+	if action == "none" {
+		return
+	}
+	if !s.lastEscape.IsZero() && now.Sub(s.lastEscape) < 500*time.Millisecond {
+		s.lastEscape = time.Time{}
+		s.openTree("/" + action)
+		return
+	}
+	s.lastEscape = now
+}

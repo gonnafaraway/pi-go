@@ -9,6 +9,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 
 	"charm.land/bubbles/v2/textarea"
@@ -35,6 +36,7 @@ type finished struct {
 }
 
 type screen struct {
+	lastEscape              time.Time
 	pendingImport           string
 	completion              *completion
 	files                   *pienv.FileSearch
@@ -107,6 +109,7 @@ func newScreen(ctx context.Context, o env.Options, c *chat.Chat, log *session.Lo
 	view.SoftWrap = true
 	view.FillHeight = true
 	s := &screen{ctx: ctx, options: o, chat: c, log: log, model: models, editor: editor, view: view}
+	s.showThinking = !o.HideThinkingBlock
 	s.dark = terminalDark()
 	colors, err := loadPalette(themeDir(o), o.Theme, s.dark, o.ThemeFiles...)
 	if err != nil {
@@ -408,6 +411,9 @@ func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return s, nil
 		}
 		action := s.keys.action(v.String(), false)
+		if action != "app.interrupt" || s.editor.Value() != "" || s.cancel != nil {
+			s.lastEscape = time.Time{}
+		}
 		if action == "tui.input.tab" {
 			return s, s.acceptCompletion()
 		}
@@ -460,6 +466,10 @@ func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				s.cancel()
 				s.queue.Clear()
 				s.status = "Cancelling…"
+				return s, nil
+			}
+			if action == "app.interrupt" && s.editor.Value() == "" {
+				s.emptyEscape(time.Now())
 				return s, nil
 			}
 			if action == "app.clear" && s.editor.Value() == "" {

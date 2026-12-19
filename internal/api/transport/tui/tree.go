@@ -14,6 +14,7 @@ type (
 	treeRow    struct{ id, text string }
 	treePicker struct {
 		command, query string
+		hint           string
 		sessions       map[string]session.Info
 		loading        bool
 		cancel         func()
@@ -89,6 +90,10 @@ func (s *screen) treeKey(key tea.KeyPressMsg) {
 			return
 		}
 		id := p.visible[p.cursor].id
+		if p.command == "/settings" {
+			s.updateSetting(id)
+			return
+		}
 		s.picker = nil
 		if p.command == "/model" || p.command == "/thinking" {
 			s.command(p.command + " " + id)
@@ -159,12 +164,16 @@ func (s *screen) treeView() tea.View {
 		}
 		lines = append(lines, s.colors.style("text").MaxWidth(s.width).MaxHeight(1).Render(row))
 	}
+	hint := p.hint
+	if hint == "" {
+		hint = "↑↓ select   Type to filter   Enter open   Esc back"
+	}
 	lines = append(
 		lines,
 		s.colors.style("muted").
 			MaxWidth(s.width).
 			MaxHeight(1).
-			Render("↑↓ select   Type to filter   Enter open   Esc back"),
+			Render(hint),
 	)
 	v := tea.NewView(strings.Join(lines, "\n"))
 	v.AltScreen = true

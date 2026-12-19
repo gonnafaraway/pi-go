@@ -47,6 +47,8 @@ pi --mode json -p "Inspect the failing tests"
 
 ## Interactive terminal
 
+Use `/settings` to change automatic compaction, retries, thinking visibility, queue modes, theme, completion rows and double Escape. Enter cycles the selected value and saves it to the active user profile. Explicit CLI flags and trusted project settings can override these defaults at startup. Double Escape in an empty editor opens the session tree by default. Choose `fork` or `none` to change this.
+
 Use `/copy` or Ctrl+X to copy the last assistant reply. Ctrl+X prefers selected editor text. Remote terminals need OSC 52 support. Set `PI_CLIPBOARD_OSC52=1` to request it explicitly.
 
 Use `/export snapshot.jsonl` to save just the current branch or `pi --export original.jsonl snapshot.jsonl` from the command line. The default export format is HTML. In another profile, use `/import snapshot.jsonl` and press Y to confirm. Import keeps the ID and recorded working directory, runs tools in the current workspace, and refuses duplicate IDs. Existing exports are never overwritten. With `--no-session` the imported conversation stays in memory.

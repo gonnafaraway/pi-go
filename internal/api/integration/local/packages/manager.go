@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/gonnafaraway/pi-go/internal/api/repository/preferences"
 )
 
 type settings struct {
@@ -37,23 +39,6 @@ func read(dir string) (settings, error) {
 		err = json.Unmarshal(v, &cfg.entries)
 	}
 	return cfg, err
-}
-
-func (cfg settings) save() error {
-	dir := filepath.Dir(cfg.path)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-	raw, err := json.Marshal(cfg.entries)
-	if err != nil {
-		return err
-	}
-	cfg.raw["packages"] = raw
-	data, err := json.MarshalIndent(cfg.raw, "", "  ")
-	if err != nil {
-		return err
-	}
-	return atomicWrite(cfg.path, append(data, '\n'))
 }
 
 type entry struct {
@@ -222,7 +207,7 @@ func manage(ctx context.Context, args []string, out io.Writer) error {
 		return nil
 	}
 	cfg.entries = kept
-	if err = cfg.save(); err != nil {
+	if err = preferences.Set(ctx, filepath.Dir(cfg.path), "packages", cfg.entries); err != nil {
 		return err
 	}
 	_, err = fmt.Fprintln(out, action, target)
