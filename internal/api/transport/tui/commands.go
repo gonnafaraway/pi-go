@@ -230,6 +230,11 @@ func (s *screen) navigate(cmd, arg string) error {
 	if err != nil {
 		return err
 	}
+	s.selectLog(log)
+	return nil
+}
+
+func (s *screen) selectLog(log *session.Log) {
 	o := &s.options
 	choice := rpc.RestoreSelection(
 		s.model,
@@ -244,5 +249,4 @@ func (s *screen) navigate(cmd, arg string) error {
 	s.queue.Clear()
 	s.restore()
 	s.status = "Session " + log.ID
-	return nil
 }

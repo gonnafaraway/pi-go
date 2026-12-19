@@ -18,6 +18,9 @@ import (
 
 // Entry retains its original JSON so cloning preserves extension-specific fields.
 type Entry struct {
+	FromID        string          `json:"fromId,omitempty"`
+	FromHook      bool            `json:"fromHook,omitempty"`
+	Details       json.RawMessage `json:"details,omitempty"`
 	Usage         *agent.Usage    `json:"usage,omitempty"`
 	Provider      string          `json:"provider,omitempty"`
 	ModelID       string          `json:"modelId,omitempty"`

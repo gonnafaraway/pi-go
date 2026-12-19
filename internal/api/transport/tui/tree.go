@@ -16,6 +16,7 @@ type (
 	treePicker struct {
 		command, query string
 		hint           string
+		branch         *branchPicker
 		scope          *modelScope
 		sessions       *sessionPicker
 		loading        bool
@@ -81,6 +82,9 @@ func (s *screen) openTree(command string) {
 
 func (s *screen) treeKey(key tea.KeyPressMsg) tea.Cmd {
 	p := s.picker
+	if p.branch != nil {
+		return s.branchKey(key)
+	}
 	if p.loading && key.String() != "esc" && key.String() != "ctrl+c" {
 		return nil
 	}
@@ -122,6 +126,10 @@ func (s *screen) treeKey(key tea.KeyPressMsg) tea.Cmd {
 			return nil
 		}
 		id := p.visible[p.cursor].id
+		if p.command == "/tree" && !s.options.BranchSummary.SkipPrompt {
+			s.chooseSummary(p, id)
+			return nil
+		}
 		if p.command == "/settings" {
 			s.updateSetting(id)
 			return nil
@@ -187,7 +195,10 @@ func (s *screen) treeView() tea.View {
 	if p.sessions != nil && p.sessions.edit != nil {
 		title = p.sessions.edit.title()
 	}
-	if p.loading {
+	if p.branch != nil {
+		title = p.command
+	}
+	if p.loading && p.branch == nil {
 		title = "Loading sessions…"
 	}
 	lines := []string{s.colors.style("accent").Bold(true).MaxWidth(s.width).MaxHeight(1).Render(title)}

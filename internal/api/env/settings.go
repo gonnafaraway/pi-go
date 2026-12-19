@@ -11,7 +11,13 @@ import (
 	"strings"
 )
 
+type BranchSummarySettings struct {
+	ReserveTokens int  `json:"reserveTokens"`
+	SkipPrompt    bool `json:"skipPrompt"`
+}
+
 type settings struct {
+	BranchSummary           BranchSummarySettings
 	SessionShareDestination string
 	ExternalEditor          string
 	HideThinkingBlock       bool
@@ -149,7 +155,7 @@ func (o *Options) configure(f *flag.FlagSet, trust *TrustPolicy) error {
 		}
 		o.AgentDir = filepath.Join(home, ".pi", "agent")
 	}
-	cfg := settings{Retry: defaultRetry()}
+	cfg := settings{Retry: defaultRetry(), BranchSummary: BranchSummarySettings{ReserveTokens: 16384}}
 	if err := readJSON(filepath.Join(o.AgentDir, "settings.json"), &cfg); err != nil {
 		return err
 	}
@@ -171,6 +177,10 @@ func (o *Options) configure(f *flag.FlagSet, trust *TrustPolicy) error {
 	} else if len(cfg.DefaultTools) > 0 && onlyModifiers(cfg.DefaultTools) && inherited != nil {
 		cfg.DefaultTools = modifiedTools(toolList(inherited), cfg.DefaultTools)
 	}
+	if cfg.BranchSummary.ReserveTokens < 0 {
+		return errors.New("branchSummary.reserveTokens cannot be negative")
+	}
+	o.BranchSummary = cfg.BranchSummary
 	o.ResourceDirs = dirs
 	o.ExternalEditor = cfg.ExternalEditor
 	o.SessionShareDestination = cfg.SessionShareDestination

@@ -285,6 +285,9 @@ func (s *screen) activity(e agent.Event) {
 
 func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch v := msg.(type) {
+	case branchResult:
+		s.completeBranch(v)
+		return s, nil
 	case shareResult:
 		s.shareDone(v)
 		return s, nil
@@ -330,6 +333,12 @@ func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return s, nil
 		}
 		if s.picker != nil {
+			if branch := s.picker.branch; branch != nil {
+				if branch.editing && !s.picker.loading {
+					branch.insert(v.Content)
+				}
+				return s, nil
+			}
 			if list := s.picker.sessions; list != nil && list.edit != nil {
 				list.edit.insert(v.Content)
 				return s, nil

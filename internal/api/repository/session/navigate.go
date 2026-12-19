@@ -26,12 +26,7 @@ func content(data json.RawMessage) ([]agent.Block, error) {
 // references to immutable log entries and copy just the edited messages.
 func (l *Log) contextBranch() ([]*Entry, string) {
 	path := l.branchRefs(l.parent)
-	edits := make(map[string]json.RawMessage)
-	for _, e := range path {
-		if e.Type == "context_edit" && len(e.Replacement) > 0 {
-			edits[e.TargetID] = e.Replacement
-		}
-	}
+	edits := contextEdits(path)
 	var summary string
 	for i := len(path) - 1; i >= 0; i-- {
 		e := path[i]
@@ -49,9 +44,24 @@ func (l *Log) contextBranch() ([]*Entry, string) {
 		path = path[start:]
 		break
 	}
+	result := projectEntries(path, edits, false)
+	return result, summary
+}
+
+func contextEdits(path []*Entry) map[string]json.RawMessage {
+	edits := make(map[string]json.RawMessage)
+	for _, e := range path {
+		if e.Type == "context_edit" && len(e.Replacement) > 0 {
+			edits[e.TargetID] = e.Replacement
+		}
+	}
+	return edits
+}
+
+func projectEntries(path []*Entry, edits map[string]json.RawMessage, includeCompaction bool) []*Entry {
 	result := path[:0]
 	for _, e := range path {
-		if e.Type == "branch_summary" {
+		if e.Type == "branch_summary" || includeCompaction && e.Type == "compaction" {
 			result = append(result, e)
 			continue
 		}
@@ -82,7 +92,7 @@ func (l *Log) contextBranch() ([]*Entry, string) {
 		}
 		result = append(result, e)
 	}
-	return result, summary
+	return result
 }
 
 func (l *Log) entry(id string) (Entry, error) {

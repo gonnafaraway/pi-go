@@ -31,6 +31,10 @@ func TestFilterAndSelectBranch(t *testing.T) {
 		t.Fatal(v.Content)
 	}
 	s.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if s.picker == nil || s.picker.branch == nil || len(c.History()) != 3 {
+		t.Fatal("moved before confirmation")
+	}
+	s.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if s.picker != nil || s.editor.Value() != "первый" || len(c.History()) != 0 {
 		t.Fatal(s.editor.Value(), c.History())
 	}

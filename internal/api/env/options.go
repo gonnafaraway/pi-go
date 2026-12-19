@@ -20,6 +20,7 @@ import (
 
 // Options holds the merged command line, profile and trusted project settings.
 type Options struct {
+	BranchSummary           BranchSummarySettings
 	SessionShareDestination string
 	Bedrock                 bedrock.Options
 	FixedEndpoint           bool
