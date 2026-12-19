@@ -12,6 +12,7 @@ import (
 )
 
 type settings struct {
+	Theme                                               string
 	EnabledModels                                       []string
 	DefaultProvider, DefaultModel, DefaultThinkingLevel string
 	DefaultTools                                        []string
@@ -139,6 +140,9 @@ func (o *Options) configure(f *flag.FlagSet, ask func(string) bool) error {
 	}
 	if !flags["thinking"] && cfg.DefaultThinkingLevel != "" {
 		o.Thinking = cfg.DefaultThinkingLevel
+	}
+	if !flags["use-theme"] {
+		o.Theme = cfg.Theme
 	}
 	if !flags["tui-mode"] && cfg.TUIMode != "" {
 		o.TUI = cfg.TUIMode

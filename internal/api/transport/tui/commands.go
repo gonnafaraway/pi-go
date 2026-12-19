@@ -20,8 +20,14 @@ func (s *screen) command(text string) (tea.Cmd, bool) {
 	switch cmd {
 	case "/quit", "/exit":
 		return tea.Quit, true
+	case "/theme":
+		if arg == "" {
+			s.note("Theme " + s.options.Theme + "  ·  system, light, dark, light/dark or a custom name")
+		} else {
+			s.changeTheme(arg)
+		}
 	case "/help":
-		s.note("/model [provider/model]   /thinking [level]   /session   /name <title>\n/new   /resume <file>   /clone   /fork <entry>   /tree   /export [file.html]\n/compact [instructions]   /history   /quit\nEnter during a turn steers. Alt+Enter queues a follow-up. Esc cancels. PgUp/PgDown scroll.")
+		s.note("/theme [name]   /model [provider/model]   /thinking [level]   /session   /name <title>\n/new   /resume <file>   /clone   /fork <entry>   /tree   /export [file.html]\n/compact [instructions]   /history   /quit\nEnter during a turn steers. Alt+Enter queues a follow-up. Esc cancels. PgUp/PgDown scroll.")
 	case "/history":
 		s.restore()
 		s.view.GotoTop()

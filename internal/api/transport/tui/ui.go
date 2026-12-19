@@ -13,7 +13,7 @@ import (
 	"charm.land/bubbles/v2/textarea"
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
+
 	"github.com/charmbracelet/x/term"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
@@ -34,6 +34,9 @@ type finished struct {
 }
 
 type screen struct {
+	colors               palette
+	dark                 bool
+	stream               strings.Builder
 	ctx                  context.Context
 	options              env.Options
 	chat                 *chat.Chat
@@ -56,6 +59,9 @@ func Run(ctx context.Context, o env.Options, in io.Reader, out io.Writer, c *cha
 	run, cancel := context.WithCancel(ctx)
 	defer cancel()
 	s := newScreen(run, o, c, log, models)
+	if s.colors == nil {
+		return errors.New(s.status)
+	}
 	p := tea.NewProgram(s, tea.WithContext(run), tea.WithInput(in), tea.WithOutput(out))
 	s.send = p.Send
 	_, err := p.Run()
@@ -76,6 +82,12 @@ func newScreen(ctx context.Context, o env.Options, c *chat.Chat, log *session.Lo
 	view.SoftWrap = true
 	view.FillHeight = true
 	s := &screen{ctx: ctx, options: o, chat: c, log: log, model: models, editor: editor, view: view}
+	s.dark = terminalDark()
+	colors, err := loadPalette(o.AgentDir, o.Theme, s.dark)
+	if err != nil {
+		s.status = err.Error()
+	}
+	s.colors = colors
 	if o.Steering != "" {
 		_ = s.queue.SetMode(false, o.Steering)
 	}
@@ -103,6 +115,9 @@ func (s *screen) restore() {
 
 func (s *screen) Init() tea.Cmd {
 	focus := s.editor.Focus()
+	if strings.Contains(s.options.Theme, "/") {
+		focus = tea.Batch(focus, tea.RequestBackgroundColor)
+	}
 	if s.options.Prompt != "" {
 		return tea.Batch(focus, s.submit(s.options.Prompt, false))
 	}
@@ -126,22 +141,23 @@ func safe(text string) string {
 	}, text)
 }
 
-func style(color string) lipgloss.Style { return lipgloss.NewStyle().Foreground(lipgloss.Color(color)) }
 func (s *screen) message(m agent.Message) {
 	switch m.Role {
 	case "user":
-		s.transcript.WriteString("\n" + style("#61CFC2").Bold(true).Render("You") + "  " + safe(session.Text(m)) + "\n")
+		s.transcript.WriteString("\n" + s.colors.style("userMessageText").Bold(true).Render("You") + "  " + safe(session.Text(m)) + "\n")
 	case "assistant":
-		s.transcript.WriteString("\n" + style("#87AFFF").Bold(true).Render("Pi") + "   " + safe(session.Text(m)) + "\n")
+		s.transcript.WriteString("\n" + s.colors.style("accent").Bold(true).Render("Pi") + "   " + s.colors.markdown(safe(session.Text(m))) + "\n")
 		if m.Usage != nil {
 			s.tokens += m.Usage.TotalTokens
 		}
 	case "toolResult":
+		role := "success"
 		label := "✓ " + m.ToolName
 		if m.IsError {
+			role = "error"
 			label = "× " + m.ToolName
 		}
-		s.transcript.WriteString(style("#DAA657").Render(safe(label)) + "\n")
+		s.transcript.WriteString(s.colors.style(role).Render(safe(label)) + "\n")
 		if s.expanded || m.IsError {
 			s.transcript.WriteString(safe(session.Text(m)) + "\n")
 		}
@@ -149,7 +165,7 @@ func (s *screen) message(m agent.Message) {
 }
 
 func (s *screen) refresh(bottom bool) {
-	s.view.SetContent(s.transcript.String())
+	s.view.SetContent(s.transcript.String() + s.stream.String())
 	if bottom {
 		s.view.GotoBottom()
 	}
@@ -161,20 +177,17 @@ func (s *screen) event(e agent.Event) {
 	case "extension_notify":
 		s.note(e.Delta)
 	case "message_update":
-		s.transcript.WriteString(safe(e.Delta))
+		s.stream.WriteString(safe(e.Delta))
 	case "message_start":
 		if e.Message.Role == "assistant" {
-			s.transcript.WriteString("\n" + style("#87AFFF").Bold(true).Render("Pi") + "   ")
+			s.stream.Reset()
+			s.stream.WriteString("\n" + s.colors.style("accent").Bold(true).Render("Pi") + "   ")
 		}
 	case "message_end":
 		if e.Message.Role == "assistant" {
-			s.transcript.WriteByte('\n')
-			if e.Message.Usage != nil {
-				s.tokens += e.Message.Usage.TotalTokens
-			}
-		} else {
-			s.message(*e.Message)
+			s.stream.Reset()
 		}
+		s.message(*e.Message)
 	case "tool_execution_start":
 		s.status = "Running " + safe(e.ToolName)
 	case "tool_execution_end":
@@ -228,6 +241,12 @@ func (s *screen) submit(text string, follow bool) tea.Cmd {
 
 func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch v := msg.(type) {
+	case tea.BackgroundColorMsg:
+		if v.Color != nil && strings.Contains(s.options.Theme, "/") {
+			s.dark = v.IsDark()
+			s.changeTheme(s.options.Theme)
+		}
+		return s, nil
 	case tea.WindowSizeMsg:
 		s.resize(v.Width, v.Height)
 		return s, nil
@@ -235,6 +254,11 @@ func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		s.event(v)
 		return s, nil
 	case finished:
+		if s.stream.Len() > 0 {
+			s.transcript.WriteString(s.stream.String() + "\n")
+			s.stream.Reset()
+			s.refresh(true)
+		}
 		s.cancel()
 		s.cancel = nil
 		s.compacting = false
@@ -343,9 +367,9 @@ func (s *screen) View() tea.View {
 	if s.cancel != nil {
 		status += fmt.Sprintf("   ·   %d queued   ·   Esc cancel", count)
 	}
-	bar := style("#87AFFF").Bold(true).MaxWidth(s.width).Render(safe(title))
-	line := style("#64748B").Render(strings.Repeat("─", s.width))
-	footer := style("#8F9DAF").MaxWidth(s.width).MaxHeight(1).Render(safe(status))
+	bar := s.colors.style("accent").Bold(true).MaxWidth(s.width).Render(safe(title))
+	line := s.colors.style("borderMuted").Render(strings.Repeat("─", s.width))
+	footer := s.colors.style("muted").MaxWidth(s.width).MaxHeight(1).Render(safe(status))
 	v := tea.NewView(strings.Join([]string{bar, s.view.View(), line, s.editor.View(), line, footer}, "\n"))
 	v.AltScreen = true
 	v.MouseMode = tea.MouseModeCellMotion

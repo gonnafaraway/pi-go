@@ -1,0 +1,149 @@
+package tui
+
+import (
+	"bytes"
+	"embed"
+	"encoding/json"
+	"fmt"
+	"math"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"charm.land/lipgloss/v2"
+)
+
+//go:embed dark.json light.json
+var builtins embed.FS
+
+func terminalDark() bool {
+	parts := strings.Split(os.Getenv("COLORFGBG"), ";")
+	bg, err := strconv.Atoi(parts[len(parts)-1])
+	return err != nil || bg < 7 || bg == 8
+}
+
+func (s *screen) changeTheme(selection string) {
+	colors, err := loadPalette(s.options.AgentDir, selection, s.dark)
+	if err != nil {
+		s.status = safe(err.Error())
+		return
+	}
+	s.options.Theme = selection
+	s.colors = colors
+	if s.cancel == nil {
+		s.restore()
+	}
+}
+
+type palette map[string]string
+
+func (p palette) style(role string) lipgloss.Style {
+	style := lipgloss.NewStyle()
+	if v := p[role]; v != "" {
+		return style.Foreground(lipgloss.Color(v))
+	}
+	return style
+}
+
+type themeFile struct {
+	Schema               string `json:"$schema"`
+	Name                 string
+	Appearance           string
+	Vars, Colors, Export map[string]any
+}
+
+var colorHex = regexp.MustCompile(`^#(?:[\da-fA-F]{3}|[\da-fA-F]{6})$`)
+
+func colorValue(value any, vars map[string]any) (string, error) {
+	for depth := 0; depth <= len(vars); depth++ {
+		if v, ok := value.(float64); ok && v >= 0 && v <= 255 && v == math.Trunc(v) {
+			return strconv.Itoa(int(v)), nil
+		}
+		str, ok := value.(string)
+		if !ok {
+			break
+		}
+		if str == "" || colorHex.MatchString(str) {
+			return str, nil
+		}
+		if next, found := vars[str]; found {
+			value = next
+			continue
+		}
+		if !strings.HasSuffix(str, ")") {
+			break
+		}
+		hsl := strings.HasPrefix(str, "okhsl(")
+		if !hsl && !strings.HasPrefix(str, "oklch(") {
+			break
+		}
+		fields := strings.Fields(str[6 : len(str)-1])
+		if len(fields) != 3 {
+			break
+		}
+		if !hsl {
+			fields[0], fields[2] = fields[2], fields[0]
+		}
+		var numbers [3]float64
+		for i, f := range fields {
+			raw, pct := strings.CutSuffix(f, "%")
+			n, err := strconv.ParseFloat(raw, 64)
+			if err != nil || math.IsNaN(n) || math.IsInf(n, 0) {
+				return "", fmt.Errorf("invalid channel %q", f)
+			}
+			if pct {
+				n /= 100
+			}
+			numbers[i] = n
+		}
+		h, s, l := numbers[0], numbers[1], numbers[2]
+		if l < 0 || l > 1 || s < 0 || hsl && s > 1 {
+			break
+		}
+		return perceptual(math.Mod(h, 360), s, l, hsl), nil
+	}
+	return "", fmt.Errorf("invalid color or cyclic reference %v", value)
+}
+
+func loadPalette(dir, selection string, dark bool) (palette, error) {
+	name, alt, pair := strings.Cut(selection, "/")
+	if pair && dark {
+		name = alt
+	}
+	if name == "" || name == "system" {
+		return palette{"accent": "5", "userMessageText": "6", "borderMuted": "8", "success": "2", "error": "1", "muted": "8", "mdHeading": "3", "mdCode": "5", "mdCodeBlock": "2", "mdQuote": "8"}, nil
+	}
+	if !filepath.IsLocal(name) || strings.ContainsAny(name, "/\\:") {
+		return nil, fmt.Errorf("invalid theme name %q", name)
+	}
+	var data []byte
+	var err error
+	if name == "dark" || name == "light" {
+		data, err = builtins.ReadFile(name + ".json")
+	} else {
+		data, err = os.ReadFile(filepath.Join(dir, "themes", name+".json"))
+	}
+	if err != nil {
+		return nil, err
+	}
+	var theme themeFile
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	if err = decoder.Decode(&theme); err != nil {
+		return nil, err
+	}
+	if theme.Name != name || len(theme.Colors) == 0 || !json.Valid(data) {
+		return nil, fmt.Errorf("invalid theme %q", name)
+	}
+	p := palette{}
+	for role, v := range theme.Colors {
+		color, err := colorValue(v, theme.Vars)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", role, err)
+		}
+		p[role] = color
+	}
+	return p, nil
+}

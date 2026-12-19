@@ -16,6 +16,7 @@ import (
 )
 
 type Options struct {
+	Theme                                                                                     string
 	Patterns                                                                                  string
 	Scope                                                                                     []Selection
 	ExplicitModel, ExplicitThinking                                                           bool
@@ -113,6 +114,7 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 	f.StringVar(&o.Fork, "fork", "", "copy an existing session into a new branch")
 	f.StringVar(&o.Name, "name", "", "name this session")
 	f.IntVar(&o.ContextWindow, "context-window", 0, "model context tokens for automatic compaction (0 disables)")
+	f.StringVar(&o.Theme, "use-theme", "", "terminal theme name or light/dark pair")
 	f.StringVar(&o.TUI, "tui-mode", "fullscreen", "fullscreen or regular interactive terminal")
 	f.StringVar(&o.API, "api", os.Getenv("PI_API"), "openai-completions, openai-responses, google-generative-ai or anthropic-messages")
 	f.StringVar(&o.Thinking, "thinking", "off", "reasoning effort (model-dependent)")
