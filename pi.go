@@ -12,6 +12,9 @@ import (
 )
 
 type (
+	InputLimits   = catalog.InputLimits
+	ImageLimits   = catalog.ImageLimits
+	Resize        = catalog.Resize
 	Input         = chat.Input
 	ModelInfo     = catalog.Model
 	Pricing       = catalog.Pricing

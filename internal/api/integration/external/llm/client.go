@@ -39,6 +39,14 @@ func (c Client) Complete(ctx context.Context, history []agent.Message, tools []a
 	if api == "" && c.Provider == "google" {
 		api = "google-generative-ai"
 	}
+	meta, known := catalog.Lookup(c.Provider, c.Model)
+	if known {
+		var err error
+		history, err = fitHistory(history, meta)
+		if err != nil {
+			return agent.Message{}, err
+		}
+	}
 	var path string
 	var body object
 	switch api {
@@ -56,6 +64,9 @@ func (c Client) Complete(ctx context.Context, history []agent.Message, tools []a
 	data, err := json.Marshal(body)
 	if err != nil {
 		return agent.Message{}, err
+	}
+	if limit := meta.InputLimits.MaxRequestBytes; limit > 0 && len(data) > limit {
+		return agent.Message{}, fmt.Errorf("request size %d exceeds %s limit of %d bytes", len(data), c.Model, limit)
 	}
 	for attempt := 0; ; attempt++ {
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(c.BaseURL, "/")+path, bytes.NewReader(data))
@@ -105,7 +116,7 @@ func (c Client) Complete(ctx context.Context, history []agent.Message, tools []a
 			m.API = "openai-completions"
 			m.Content, err = completionStream(resp.Body, delta, &m)
 		}
-		if meta, ok := catalog.Lookup(m.Provider, m.Model); ok && m.Usage != nil {
+		if known && m.Usage != nil {
 			cost := meta.Estimate(*m.Usage)
 			m.Usage.Cost = &cost
 		}

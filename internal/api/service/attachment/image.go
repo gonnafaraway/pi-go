@@ -17,11 +17,28 @@ import (
 	_ "golang.org/x/image/webp"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
+	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 )
 
 const maxEncoded = 4718592
 
 func Prepare(data []byte, mime string) (agent.Block, string, error) {
+	return Fit(data, mime, catalog.Resize{})
+}
+
+func Fit(data []byte, mime string, limits catalog.Resize) (agent.Block, string, error) {
+	if limits.MaxWidth <= 0 {
+		limits.MaxWidth = 2000
+	}
+	if limits.MaxHeight <= 0 {
+		limits.MaxHeight = 2000
+	}
+	if limits.MaxBytes <= 0 {
+		limits.MaxBytes = maxEncoded
+	}
+	if limits.JPEGQuality <= 0 || limits.JPEGQuality > 100 {
+		limits.JPEGQuality = 80
+	}
 	if http.DetectContentType(data) != mime {
 		return agent.Block{}, "", errors.New("image MIME type mismatch")
 	}
@@ -36,14 +53,14 @@ func Prepare(data []byte, mime string) (agent.Block, string, error) {
 	block := func(raw []byte, kind string) agent.Block {
 		return agent.Block{Type: "image", MIMEType: kind, Data: base64.StdEncoding.EncodeToString(raw)}
 	}
-	if max(w, h) <= 2000 && base64.StdEncoding.EncodedLen(len(data)) <= maxEncoded {
+	if w <= limits.MaxWidth && h <= limits.MaxHeight && base64.StdEncoding.EncodedLen(len(data)) <= limits.MaxBytes {
 		return block(data, mime), "", nil
 	}
 	src, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
 		return agent.Block{}, "", fmt.Errorf("decode image: %w", err)
 	}
-	scale := min(1.0, 2000/float64(max(w, h)))
+	scale := min(1.0, float64(limits.MaxWidth)/float64(w), float64(limits.MaxHeight)/float64(h))
 	for range 8 {
 		x, y := max(1, int(math.Round(float64(w)*scale))), max(1, int(math.Round(float64(h)*scale)))
 		dst := image.NewRGBA(image.Rect(0, 0, x, y))
@@ -53,14 +70,14 @@ func Prepare(data []byte, mime string) (agent.Block, string, error) {
 		if err = png.Encode(&buf, dst); err != nil {
 			return agent.Block{}, "", err
 		}
-		if base64.StdEncoding.EncodedLen(buf.Len()) > maxEncoded {
+		if base64.StdEncoding.EncodedLen(buf.Len()) > limits.MaxBytes {
 			buf.Reset()
 			kind = "image/jpeg"
-			if err = jpeg.Encode(&buf, dst, &jpeg.Options{Quality: 80}); err != nil {
+			if err = jpeg.Encode(&buf, dst, &jpeg.Options{Quality: limits.JPEGQuality}); err != nil {
 				return agent.Block{}, "", err
 			}
 		}
-		if base64.StdEncoding.EncodedLen(buf.Len()) <= maxEncoded {
+		if base64.StdEncoding.EncodedLen(buf.Len()) <= limits.MaxBytes {
 			note := fmt.Sprintf("[Image: original %dx%d, displayed at %dx%d]", w, h, x, y)
 			return block(buf.Bytes(), kind), note, nil
 		}

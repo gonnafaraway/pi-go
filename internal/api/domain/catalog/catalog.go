@@ -30,7 +30,26 @@ type Pricing struct {
 	ImageOutput *float64 `json:"imageOutput,omitempty"`
 }
 
+type Resize struct {
+	MaxWidth    int `json:"maxWidth"`
+	MaxHeight   int `json:"maxHeight"`
+	MaxBytes    int `json:"maxBytes"`
+	JPEGQuality int `json:"jpegQuality"`
+}
+
+type ImageLimits struct {
+	MaxPerMessage int    `json:"maxPerMessage,omitempty"`
+	MaxPerRequest int    `json:"maxPerRequest,omitempty"`
+	Resize        Resize `json:"resize"`
+}
+
+type InputLimits struct {
+	MaxRequestBytes int         `json:"maxRequestBytes,omitempty"`
+	Images          ImageLimits `json:"images"`
+}
+
 type Model struct {
+	InputLimits      InputLimits        `json:"inputLimits,omitzero"`
 	Compat           *Compatibility     `json:"compat,omitempty"`
 	ThinkingLevelMap map[string]*string `json:"thinkingLevelMap,omitempty"`
 	Provider         string             `json:"provider"`
