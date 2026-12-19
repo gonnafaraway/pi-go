@@ -21,11 +21,13 @@ type Tools interface {
 type Journal interface{ Append(agent.Message) error }
 
 type Chat struct {
-	expand  func(string) string
-	model   Model
-	tools   Tools
-	log     Journal
-	history []agent.Message
+	contextWindow int
+	autoCompact   bool
+	expand        func(string) string
+	model         Model
+	tools         Tools
+	log           Journal
+	history       []agent.Message
 }
 
 func New(model Model, tools Tools, log Journal, history []agent.Message) *Chat {
@@ -65,6 +67,14 @@ func (c *Chat) PromptWithImages(ctx context.Context, prompt string, images []age
 	}
 	if prompt == "" {
 		return errors.New("empty prompt")
+	}
+	if c.autoCompact && c.contextWindow > 0 && estimate(c.history) > c.contextWindow-min(16384, c.contextWindow/4) {
+		emit(agent.Event{Type: "auto_compaction_start"})
+		_, err := c.Compact(ctx, "")
+		emit(agent.Event{Type: "auto_compaction_end"})
+		if err != nil && !errors.Is(err, errTooShort) {
+			return err
+		}
 	}
 	start := len(c.history)
 	emit(agent.Event{Type: "agent_start"})

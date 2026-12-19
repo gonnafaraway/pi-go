@@ -18,10 +18,15 @@ import (
 )
 
 type State struct {
+	Models                              ModelControl
+	Commands                            []string
 	ID, Path, Provider, Model, Thinking string
 	Log                                 *session.Log
 }
 type request struct {
+	ModelID, Provider, Level                                     string
+	CustomInstructions                                           string
+	Enabled                                                      bool
 	ID, Type, Message, Mode, StreamingBehavior                   string
 	Name, SessionPath, ParentSession, EntryID, Since, OutputPath string
 	Images                                                       []agent.Block
@@ -99,6 +104,18 @@ func (s *server) send(v any) {
 
 func (s *server) handle(ctx context.Context, r request) (any, error) {
 	switch r.Type {
+	case "get_commands":
+		commands := []object{}
+		for _, cmd := range s.state.Commands {
+			source := "prompt"
+			if strings.HasPrefix(cmd, "/skill:") {
+				source = "skill"
+			}
+			commands = append(commands, object{"name": strings.TrimPrefix(cmd, "/"), "source": source, "sourceInfo": object{"source": "cli", "scope": "temporary", "origin": "top-level"}})
+		}
+		return object{"commands": commands}, nil
+	case "get_available_models", "set_model", "cycle_model", "set_thinking_level", "cycle_thinking_level", "get_available_thinking_levels", "set_auto_retry":
+		return s.modelCommand(r)
 	case "get_state":
 		steer, follow, n := s.queue.State()
 		name := ""
@@ -108,9 +125,23 @@ func (s *server) handle(ctx context.Context, r request) (any, error) {
 		return object{
 			"model":       object{"id": s.state.Model, "provider": s.state.Provider},
 			"sessionName": name, "isStreaming": s.cancel != nil, "sessionId": s.state.ID, "sessionFile": s.state.Path,
-			"isCompacting": false, "autoCompactionEnabled": false, "thinkingLevel": s.state.Thinking,
+			"isCompacting": false, "autoCompactionEnabled": s.chat.AutoCompact(), "thinkingLevel": s.state.Thinking,
 			"steeringMode": steer, "followUpMode": follow, "pendingMessageCount": n, "messageCount": len(s.history),
 		}, nil
+	case "compact", "set_auto_compaction":
+		if s.cancel != nil {
+			return nil, errors.New("agent busy")
+		}
+		if r.Type == "set_auto_compaction" {
+			s.chat.SetCompaction(0, r.Enabled)
+			return nil, nil
+		}
+		result, err := s.chat.Compact(ctx, r.CustomInstructions)
+		if err != nil {
+			return nil, err
+		}
+		s.history = s.chat.History()
+		return result, nil
 	case "get_session_stats":
 		return s.stats(), nil
 	case "get_messages":
@@ -181,6 +212,8 @@ func (s *server) run(ctx context.Context, text string, images []agent.Block) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		switch e.Type {
+		case "auto_compaction_end":
+			s.history = s.chat.History()
 		case "message_end":
 			s.history = append(s.history, *e.Message)
 		case "agent_end":

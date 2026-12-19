@@ -117,10 +117,11 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 			return err
 		}
 	}
-	c := chat.New(client, set, log, log.History())
+	c := chat.New(&client, set, log, log.History())
 	c.SetExpander(lib.Expand)
+	c.SetCompaction(o.ContextWindow, o.ContextWindow > 0)
 	if o.Mode == "rpc" {
-		return rpc.Serve(ctx, in, out, c, rpc.State{Log: log, Thinking: o.Thinking, ID: log.ID, Path: log.Path, Provider: o.Provider, Model: o.Model})
+		return rpc.Serve(ctx, in, out, c, rpc.State{Models: newController(&client), Commands: slices.Sorted(maps.Keys(lib)), Log: log, Thinking: o.Thinking, ID: log.ID, Path: log.Path, Provider: o.Provider, Model: o.Model})
 	}
 	return cli.Run(ctx, o, in, out, stderr, c, log.Path)
 }

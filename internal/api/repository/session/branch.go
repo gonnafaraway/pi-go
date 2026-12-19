@@ -143,6 +143,20 @@ func (l *Log) appendEntry(e Entry) error {
 	return nil
 }
 
+func (l *Log) SaveSummary(summary string, keep, tokens int) (string, error) {
+	path := l.branch(l.parent)
+	for i := len(path) - 1; i >= 0; i-- {
+		if path[i].Message == nil {
+			continue
+		}
+		keep--
+		if keep == 0 {
+			return path[i].ID, l.appendEntry(Entry{Type: "compaction", Summary: summary, FirstKept: path[i].ID, TokensBefore: tokens})
+		}
+	}
+	return "", errors.New("compaction boundary missing")
+}
+
 func (l *Log) Rename(name string) error {
 	name = strings.TrimSpace(name)
 	if name == "" {

@@ -36,6 +36,10 @@ pi --mode json -p "Inspect the failing tests"
 - `--prompt-template path/to/prompts` loads Markdown commands such as `/review`. `--skill path/to/skills` enables `/skill:NAME`. Place options before the prompt. Quote a complete command if its arguments contain spaces.
 - Interactive commands include `/history`, `/session` and `/quit`. Use `--mode rpc` for JSON Lines on stdin and stdout.
 
+## Context management
+
+Use `/compact` in the interactive prompt to summarize older turns. Enable automatic compaction between prompts with `--context-window 128000`, using your model's actual window size. The threshold uses a byte-based token estimate. Compaction calls the configured model and can incur charges. It appends a summary and a reference to the retained turns. All previous entries remain in the session file.
+
 ## Responses and attachments
 
 Use `--api openai-responses` for the Responses endpoint. The standard OpenAI preset defaults to Chat Completions. `--thinking medium` requests reasoning effort on models that support it. Use `@image.png` to attach an image with a prompt. JPEG, GIF and WebP are supported subject to the selected model. Images are sent to the configured endpoint and retained in the session unless `--no-session` is set.

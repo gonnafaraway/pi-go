@@ -86,8 +86,16 @@ func Run(ctx context.Context, o env.Options, in *os.File, out, stderr io.Writer,
 		switch line {
 		case "/quit", "/exit":
 			return nil
+		case "/compact":
+			result, err := c.Compact(ctx, "")
+			if err != nil {
+				_, _ = fmt.Fprintln(stderr, err)
+			} else {
+				_, _ = fmt.Fprintln(stderr, result.Summary)
+			}
+			line = ""
 		case "/help":
-			_, _ = fmt.Fprintln(stderr, "/session  /history  /quit")
+			_, _ = fmt.Fprintln(stderr, "/session  /history  /compact  /quit")
 			line = ""
 		case "/session":
 			_, _ = fmt.Fprintln(stderr, file)

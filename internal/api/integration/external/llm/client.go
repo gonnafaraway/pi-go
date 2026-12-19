@@ -17,6 +17,7 @@ import (
 )
 
 type Client struct {
+	DisableRetry                          bool
 	API, Thinking                         string
 	HTTP                                  *http.Client
 	BaseURL, Key, Provider, Model, System string
@@ -57,7 +58,7 @@ func (c Client) Complete(ctx context.Context, history []agent.Message, tools []a
 		if err != nil {
 			return agent.Message{}, err
 		}
-		if attempt < 2 && (resp.StatusCode == 429 || resp.StatusCode >= 500) {
+		if !c.DisableRetry && attempt < 2 && (resp.StatusCode == 429 || resp.StatusCode >= 500) {
 			_ = resp.Body.Close()
 			select {
 			case <-ctx.Done():

@@ -15,6 +15,7 @@ import (
 )
 
 type Options struct {
+	ContextWindow                                                                             int
 	API, Thinking                                                                             string
 	Images                                                                                    []agent.Block
 	Export, Output, Name, Fork                                                                string
@@ -55,6 +56,7 @@ func Parse(argv []string, stderr io.Writer) (Options, error) {
 	f.StringVar(&o.Export, "export", "", "export a session to HTML and exit")
 	f.StringVar(&o.Fork, "fork", "", "copy an existing session into a new branch")
 	f.StringVar(&o.Name, "name", "", "name this session")
+	f.IntVar(&o.ContextWindow, "context-window", 0, "model context tokens for automatic compaction (0 disables)")
 	f.StringVar(&o.API, "api", os.Getenv("PI_API"), "openai-completions, openai-responses or anthropic-messages")
 	f.StringVar(&o.Thinking, "thinking", "off", "OpenAI reasoning effort (model-dependent)")
 	f.StringVar(&o.Provider, "provider", os.Getenv("PI_PROVIDER"), "provider name")

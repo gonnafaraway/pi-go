@@ -11,19 +11,20 @@ import (
 )
 
 type (
-	Usage   = agent.Usage
-	Queue   = chat.Queue
-	Pending = chat.Pending
-	Update  = agent.Update
-	Block   = agent.Block
-	Message = agent.Message
-	Tool    = agent.Tool
-	Event   = agent.Event
-	Client  = llm.Client
-	Model   = chat.Model
-	Tools   = chat.Tools
-	Journal = chat.Journal
-	Chat    = chat.Chat
+	Compaction = chat.Compaction
+	Usage      = agent.Usage
+	Queue      = chat.Queue
+	Pending    = chat.Pending
+	Update     = agent.Update
+	Block      = agent.Block
+	Message    = agent.Message
+	Tool       = agent.Tool
+	Event      = agent.Event
+	Client     = llm.Client
+	Model      = chat.Model
+	Tools      = chat.Tools
+	Journal    = chat.Journal
+	Chat       = chat.Chat
 )
 
 // New creates a conversation with caller-provided dependencies.
