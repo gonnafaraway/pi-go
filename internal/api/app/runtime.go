@@ -1,0 +1,166 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
+	"github.com/gonnafaraway/pi-go/internal/api/env"
+	"github.com/gonnafaraway/pi-go/internal/api/integration/external/llm"
+	"github.com/gonnafaraway/pi-go/internal/api/integration/external/mcp"
+	"github.com/gonnafaraway/pi-go/internal/api/integration/local/codemode"
+	"github.com/gonnafaraway/pi-go/internal/api/integration/local/extensions"
+	"github.com/gonnafaraway/pi-go/internal/api/integration/local/tools"
+	"github.com/gonnafaraway/pi-go/internal/api/service/resources"
+	"github.com/gonnafaraway/pi-go/internal/api/service/toolsearch"
+	"github.com/gonnafaraway/pi-go/internal/api/usecase/chat"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+type runtimeResources struct {
+	options  env.Options
+	local    tools.Set
+	servers  *mcp.Set
+	hooks    *extensions.Set
+	active   chat.Tools
+	commands []resources.Command
+	library  *resources.Index
+}
+type sessionRuntime struct {
+	ctx     context.Context
+	base    env.Options
+	stderr  io.Writer
+	current *runtimeResources
+}
+
+func (r *sessionRuntime) notify(kind string) {
+	if r.current == nil || r.current.hooks == nil {
+		return
+	}
+	for _, note := range r.current.hooks.Observe(r.ctx, agent.Event{Type: kind}) {
+		_, _ = fmt.Fprintln(r.stderr, note)
+	}
+}
+func (r *sessionRuntime) close() {
+	if r.current != nil {
+		r.notify("session_shutdown")
+		r.current.servers.Close()
+		r.current = nil
+	}
+}
+func (r *sessionRuntime) load() error {
+	next, err := prepareRuntime(r.ctx, r.base, r.stderr)
+	if err != nil {
+		return err
+	}
+	r.close()
+	r.current = next
+	r.notify("session_start")
+	return nil
+}
+func (r *sessionRuntime) bind(c *chat.Chat, client *llm.Client) {
+	c.SetObserver(nil)
+	if r.current.hooks != nil {
+		c.SetObserver(r.current.hooks.Observe)
+	}
+	c.SetExpander(r.current.library.Expand)
+	c.SetReload(func() ([]string, error) {
+		if err := r.load(); err != nil {
+			return nil, err
+		}
+		c.SetTools(r.current.active)
+		client.System = r.current.options.System
+		r.bind(c, client)
+		return append([]string{}, r.current.options.ThemeFiles...), nil
+	})
+}
+
+func prepareRuntime(ctx context.Context, o env.Options, stderr io.Writer) (*runtimeResources, error) {
+	names, enabled := splitCodemode(o.Tools)
+	exclude, disabled := splitCodemode(o.Exclude)
+	if err := loadPackages(ctx, &o, stderr); err != nil {
+		return nil, err
+	}
+	names, search, include := splitMCP(names)
+	exclude, noSearch, omit := splitMCP(exclude)
+	disabled = disabled || o.DisabledBuiltins["codemode"]
+	noSearch = noSearch || o.DisabledBuiltins["tool-search"]
+	local, err := tools.New(names, exclude)
+	if err != nil {
+		return nil, err
+	}
+	if o.NoMCP || o.NoTools || o.DisabledBuiltins["mcp"] {
+		o.MCP = ""
+	}
+	if !o.ExplicitMCP && !o.NoMCP && !o.NoTools && !o.DisabledBuiltins["mcp"] {
+		var paths []string
+		for _, dir := range o.ResourceDirs {
+			path := filepath.Join(dir, "mcp.json")
+			if _, err := os.Stat(path); err == nil {
+				paths = append(paths, path)
+			} else if !errors.Is(err, os.ErrNotExist) {
+				return nil, err
+			}
+		}
+		o.MCP = strings.Join(paths, string(os.PathListSeparator))
+	}
+	set, err := mcp.Connect(ctx, local, o.MCP)
+	if err != nil {
+		return nil, err
+	}
+	ready := false
+	defer func() {
+		if !ready {
+			set.Close()
+		}
+	}()
+	indirect, auto, find := set.Select(include, omit)
+	if len(indirect) > 0 {
+		o.System += set.DiscoveryPrompt()
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		return nil, err
+	}
+	o.System += "\nWorking directory: " + cwd
+	if !o.NoContext {
+		instructions, err := env.ContextFiles(o.AgentDir, cwd)
+		if err != nil {
+			return nil, err
+		}
+		o.System += instructions
+	}
+	o.System += "\n" + o.Append
+	lib, err := resources.Load(o.Prompts, o.Skills, o.AgentDir)
+	if err != nil {
+		return nil, err
+	}
+	if !o.NoTools {
+		o.System += lib.SkillPrompt()
+	}
+	var active chat.Tools = set
+	var hooks *extensions.Set
+	commands := lib.Commands()
+	if len(o.Extensions) > 0 {
+		ext, err := extensions.New(ctx, set, o.Extensions, o.NoTools, o.Exclude)
+		if err != nil {
+			return nil, err
+		}
+		active = ext
+		hooks = ext
+		commands = append(ext.Commands(), commands...)
+
+	}
+	if (enabled || auto) && !disabled && !o.NoTools {
+		active = codemode.New(active)
+	}
+	if len(indirect) > 0 || search {
+		active = toolsearch.New(active, indirect, (search || find) && !noSearch && !o.NoTools)
+	}
+
+	ready = true
+	return &runtimeResources{options: o, servers: set, hooks: hooks, active: active, local: local, commands: commands, library: lib}, nil
+}

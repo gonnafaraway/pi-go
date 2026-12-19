@@ -33,8 +33,18 @@ func (s *screen) command(text string) (tea.Cmd, bool) {
 		var keys bindings
 		keys, err = loadKeys(s.options.AgentDir)
 		if err == nil {
-			s.keys = keys
-			s.changeTheme(s.options.Theme)
+			var themes []string
+			themes, err = s.chat.Reload()
+			if err == nil {
+				if themes != nil {
+					s.options.ThemeFiles = themes
+				}
+				s.keys = keys
+				s.changeTheme(s.options.Theme)
+				if s.status == "" {
+					s.status = "Reloaded resources"
+				}
+			}
 		}
 	case "/theme":
 		if arg == "" {

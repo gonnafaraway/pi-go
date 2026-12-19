@@ -17,6 +17,7 @@ import (
 )
 
 type Options struct {
+	ExplicitMCP                                                                               bool
 	DisabledBuiltins                                                                          map[string]bool
 	Token                                                                                     func(context.Context) (string, error)
 	ResourceDirs, ThemeFiles                                                                  []string
@@ -166,6 +167,7 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 		return o, nil
 	}
 	o.ExplicitModel = o.Model != ""
+	o.ExplicitMCP = o.MCP != ""
 	if err := o.configure(f, ask); err != nil {
 		return o, err
 	}

@@ -21,6 +21,7 @@ type Tools interface {
 type Journal interface{ Append(agent.Message) error }
 
 type Chat struct {
+	reload                    func() ([]string, error)
 	observe                   func(context.Context, agent.Event) []string
 	reserveTokens, keepTokens int
 	dynamicWindow             bool
@@ -41,6 +42,19 @@ func New(model Model, tools Tools, log Journal, history []agent.Message) *Chat {
 }
 
 func (c *Chat) SetObserver(observe func(context.Context, agent.Event) []string) { c.observe = observe }
+
+// SetTools changes the idle conversation's tool set and restores branch state.
+func (c *Chat) SetTools(tools Tools) {
+	c.tools = tools
+	c.Switch(c.log, c.history)
+}
+func (c *Chat) SetReload(fn func() ([]string, error)) { c.reload = fn }
+func (c *Chat) Reload() ([]string, error) {
+	if c.reload == nil {
+		return nil, nil
+	}
+	return c.reload()
+}
 
 func (c *Chat) SetSource(source string) { c.source = source }
 
