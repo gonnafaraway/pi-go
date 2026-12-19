@@ -1,0 +1,386 @@
+// Package durable runs resumable conversations. Its storage format is specific to pi-go.
+package durable
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/gofrs/flock"
+	"github.com/google/uuid"
+
+	pi "github.com/gonnafaraway/pi-go"
+)
+
+var (
+	ErrBusy     = errors.New("conversation or storage busy")
+	ErrIdle     = errors.New("conversation idle")
+	ErrClosed   = errors.New("harness closed")
+	ErrReadOnly = errors.New("read-only harness")
+	ErrNotFound = errors.New("conversation or submission not found")
+)
+
+type Options struct {
+	Model        pi.Model
+	Tools        pi.Tools
+	ReadOnly     bool
+	RestartLimit int
+	TurnLimit    int
+	ReplaySafe   func(string) bool
+}
+
+type Input struct {
+	Text       string
+	Images     []pi.Block
+	RequestID  string
+	WhenBusy   string
+	RejectIdle bool
+}
+
+type Result struct {
+	ID     string
+	Status string
+	Reason string
+	Answer *pi.Message
+}
+
+type View struct {
+	ContextStart    int
+	ID              string
+	Parent          string
+	ProviderSession string
+	Revision        uint64
+	Updated         int64
+	Messages        []pi.Message
+	Documents       map[string]json.RawMessage
+	Results         map[string]Result
+	Usage           pi.Usage
+}
+
+type request struct {
+	ID    string
+	Input Input
+}
+type checkpoint struct {
+	Format int
+	View
+	Queue    []request
+	Active   []string
+	Pending  []pi.Block
+	Phase    string
+	Attempts int
+	Turns    int
+}
+
+type Harness struct {
+	mu      sync.Mutex
+	storage backend
+	lock    *flock.Flock
+	options Options
+	rows    map[string][]byte
+	running map[string]context.CancelFunc
+	changed chan struct{}
+	ctx     context.Context
+	cancel  context.CancelFunc
+	wg      sync.WaitGroup
+	failed  error
+	closed  bool
+}
+
+type Conversation struct {
+	h  *Harness
+	id string
+}
+type Submission struct {
+	conversation Conversation
+	id           string
+}
+
+func (c Conversation) ID() string { return c.id }
+func (s Submission) ID() string   { return s.id }
+
+// Open selects memory for an empty path, append-only storage for .jsonl and SQLite otherwise.
+// Call Resume, Submit or Wait to start scheduling after opening.
+func Open(path string, opts Options) (*Harness, error) {
+	if opts.TurnLimit <= 0 {
+		opts.TurnLimit = 64
+	}
+	if opts.RestartLimit <= 0 {
+		opts.RestartLimit = 3
+	}
+	storage, lock, err := openBackend(path, opts.ReadOnly)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	h := &Harness{storage: storage, lock: lock, options: opts, ctx: ctx, cancel: cancel, changed: make(chan struct{}), running: map[string]context.CancelFunc{}}
+	h.rows, err = storage.load()
+	if err != nil {
+		_ = h.Close()
+		return nil, err
+	}
+	if _, exists := h.rows["root"]; !exists && !opts.ReadOnly {
+		if err = h.create("root", "", nil, 0); err != nil {
+			_ = h.Close()
+			return nil, err
+		}
+	}
+	return h, nil
+}
+func (h *Harness) notify() { close(h.changed); h.changed = make(chan struct{}) }
+func (h *Harness) Close() error {
+	h.mu.Lock()
+	if h.closed {
+		h.mu.Unlock()
+		return nil
+	}
+	h.closed = true
+	h.cancel()
+	h.notify()
+	h.mu.Unlock()
+	h.wg.Wait()
+	err := h.storage.close()
+	if h.lock != nil {
+		err = errors.Join(err, h.lock.Close())
+	}
+	return errors.Join(err, h.failed)
+}
+func (h *Harness) read(id string) (*checkpoint, error) {
+	if h.closed {
+		return nil, ErrClosed
+	}
+	if h.failed != nil {
+		return nil, h.failed
+	}
+	if h.options.ReadOnly {
+		rows, err := h.storage.load()
+		if err != nil {
+			return nil, err
+		}
+		h.rows = rows
+	}
+	raw, ok := h.rows[id]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	var c checkpoint
+	if err := json.Unmarshal(raw, &c); err != nil {
+		return nil, err
+	}
+	if c.ContextStart < 0 || c.ContextStart > len(c.Messages) || c.Format != 1 || c.ID != id || c.Results == nil || c.Documents == nil {
+		return nil, errors.New("invalid conversation checkpoint")
+	}
+	return &c, nil
+}
+func (h *Harness) create(id, parent string, history []pi.Message, start int) error {
+	identity, err := uuid.NewV7()
+	if err != nil {
+		return err
+	}
+	state := &checkpoint{Format: 1, View: View{ContextStart: start, ID: id, Parent: parent, ProviderSession: identity.String(), Messages: history, Documents: map[string]json.RawMessage{}, Results: map[string]Result{}}}
+	return h.commit(state)
+}
+func (h *Harness) Root() Conversation                  { return h.Conversation("root") }
+func (h *Harness) Conversation(id string) Conversation { return Conversation{h, id} }
+func (c Conversation) Submission(id string) Submission { return Submission{c, id} }
+func (c Conversation) View() (View, error) {
+	h := c.h
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	state, err := h.read(c.id)
+	if err != nil {
+		return View{}, err
+	}
+	return state.View, nil
+}
+
+// Watch waits for a new committed revision. Cancelling Watch never cancels generation.
+func (c Conversation) Watch(ctx context.Context, after uint64) (View, error) {
+	h := c.h
+	for {
+		h.mu.Lock()
+		state, err := h.read(c.id)
+		changed := h.changed
+		h.mu.Unlock()
+		if err != nil {
+			return View{}, err
+		}
+		if state.Revision > after {
+			return state.View, nil
+		}
+		var poll <-chan time.Time
+		if h.options.ReadOnly {
+			poll = time.After(100 * time.Millisecond)
+		}
+		select {
+		case <-poll:
+		case <-changed:
+		case <-ctx.Done():
+			return View{}, ctx.Err()
+		}
+	}
+}
+func (h *Harness) Conversations() ([]string, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.closed {
+		return nil, ErrClosed
+	}
+	if h.options.ReadOnly {
+		rows, err := h.storage.load()
+		if err != nil {
+			return nil, err
+		}
+		h.rows = rows
+	}
+	return slices.Sorted(maps.Keys(h.rows)), nil
+}
+
+// Reset starts a fresh model context without deleting messages or application documents.
+func (c Conversation) Reset() error {
+	h := c.h
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	state, err := h.read(c.id)
+	if err != nil {
+		return err
+	}
+	if len(state.Active)+len(state.Queue) != 0 {
+		return ErrBusy
+	}
+	state.ContextStart = len(state.Messages)
+	return h.commit(state)
+}
+
+func (c Conversation) Fork(count int) (Conversation, error) {
+	h := c.h
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	state, err := h.read(c.id)
+	if err != nil {
+		return Conversation{}, err
+	}
+	if count < 0 || count > len(state.Messages) {
+		return Conversation{}, errors.New("invalid fork boundary")
+	}
+	if count < len(state.Messages) && state.Messages[count].Role == "toolResult" || count == len(state.Messages) && len(state.Pending) > 0 {
+		return Conversation{}, errors.New("fork would split a tool group")
+	}
+	id := uuid.NewString()
+	return h.Conversation(id), h.create(id, c.id, state.Messages[:count], min(count, state.ContextStart))
+}
+
+// Commit runs a document transaction on an isolated snapshot. Callbacks must not re-enter the harness.
+func (c Conversation) Commit(fn func(map[string]json.RawMessage) error) error {
+	h := c.h
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.options.ReadOnly {
+		return ErrReadOnly
+	}
+	state, err := h.read(c.id)
+	if err != nil {
+		return err
+	}
+	if err = fn(state.Documents); err != nil {
+		return err
+	}
+	return h.commit(state)
+}
+
+func (c Conversation) Submit(input Input) (Submission, error) {
+	h := c.h
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.options.ReadOnly {
+		return Submission{}, ErrReadOnly
+	}
+	state, err := h.read(c.id)
+	if err != nil {
+		return Submission{}, err
+	}
+	if input.Text == "" && len(input.Images) == 0 {
+		return Submission{}, errors.New("empty submission")
+	}
+	if !slices.Contains([]string{"", "steer", "followUp", "reject"}, input.WhenBusy) {
+		return Submission{}, fmt.Errorf("unknown queue mode %q", input.WhenBusy)
+	}
+	id := input.RequestID
+	if id == "" {
+		id = uuid.NewString()
+	}
+	submission := c.Submission(id)
+	if _, ok := state.Results[id]; ok {
+		h.start(state)
+		return submission, nil
+	}
+	busy := len(state.Active)+len(state.Queue) > 0
+	if busy && input.WhenBusy == "reject" {
+		return Submission{}, ErrBusy
+	}
+	if !busy && input.RejectIdle {
+		return Submission{}, ErrIdle
+	}
+	state.Results[id] = Result{ID: id, Status: "pending"}
+	state.Queue = append(state.Queue, request{id, input})
+	if err = h.commit(state); err != nil {
+		return Submission{}, err
+	}
+	h.start(state)
+	return submission, nil
+}
+
+func (s Submission) Wait(ctx context.Context) (Result, error) {
+	h := s.conversation.h
+	h.mu.Lock()
+	if h.options.ReadOnly {
+		h.mu.Unlock()
+		return Result{}, ErrReadOnly
+	}
+	state, err := h.read(s.conversation.id)
+	if err == nil {
+		h.start(state)
+	}
+	h.mu.Unlock()
+	if err != nil {
+		return Result{}, err
+	}
+	view := state.View
+	for {
+		result, ok := view.Results[s.id]
+		if !ok {
+			return Result{}, ErrNotFound
+		}
+		if result.Status != "pending" {
+			return result, nil
+		}
+		view, err = s.conversation.Watch(ctx, view.Revision)
+		if err != nil {
+			return Result{}, err
+		}
+	}
+}
+
+func (h *Harness) Resume() error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.closed {
+		return ErrClosed
+	}
+	if h.options.ReadOnly {
+		return ErrReadOnly
+	}
+	for id := range h.rows {
+		state, err := h.read(id)
+		if err != nil {
+			return err
+		}
+		h.start(state)
+	}
+	return nil
+}

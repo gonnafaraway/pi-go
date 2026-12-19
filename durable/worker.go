@@ -1,0 +1,264 @@
+package durable
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+
+	pi "github.com/gonnafaraway/pi-go"
+)
+
+// start and the idle transition both hold h.mu. A submission cannot slip
+// between an empty inbox check and the last worker leaving a conversation.
+func (h *Harness) start(s *checkpoint) {
+	if h.running[s.ID] != nil || len(s.Queue)+len(s.Active) == 0 {
+		return
+	}
+	ctx, cancel := context.WithCancel(h.ctx)
+	h.running[s.ID] = cancel
+	h.wg.Go(func() { h.work(ctx, s.ID) })
+}
+
+func (c Conversation) Abort() error {
+	h := c.h
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.options.ReadOnly {
+		return ErrReadOnly
+	}
+	if h.closed {
+		return ErrClosed
+	}
+	if cancel := h.running[c.id]; cancel != nil {
+		cancel()
+		return nil
+	}
+	return ErrIdle
+}
+
+func (s *checkpoint) admit(req request) {
+	blocks := []pi.Block{{Type: "text", Text: req.Input.Text}}
+	blocks = append(blocks, req.Input.Images...)
+	s.Messages = append(s.Messages, pi.Message{Role: "user", Content: blocks, Timestamp: time.Now().UnixMilli()})
+	s.Active = append(s.Active, req.ID)
+}
+func (s *checkpoint) finish(answer *pi.Message, reason string) {
+	status := "done"
+	if answer == nil {
+		status = "unanswered"
+	}
+	for _, id := range s.Active {
+		s.Results[id] = Result{ID: id, Status: status, Answer: answer, Reason: reason}
+	}
+	s.Active = nil
+	s.Pending = nil
+	s.Turns = 0
+	s.Attempts = 0
+	s.Phase = ""
+}
+func (s *checkpoint) result(blocks []pi.Block, err error) {
+	b := s.Pending[0]
+	if err != nil {
+		blocks = []pi.Block{{Type: "text", Text: err.Error()}}
+	}
+	s.Messages = append(s.Messages, pi.Message{Role: "toolResult", ToolCallID: b.ID, ToolName: b.Name, Content: blocks, IsError: err != nil, Timestamp: time.Now().UnixMilli()})
+	s.Pending = s.Pending[1:]
+	s.Phase = ""
+	s.Attempts = 0
+}
+
+func (s *checkpoint) response(m pi.Message, err error) {
+	if err != nil {
+		s.finish(nil, err.Error())
+		return
+	}
+	if len(m.Content) == 0 {
+		s.finish(nil, "empty model response")
+		return
+	}
+	m.Role = "assistant"
+	m.Timestamp = time.Now().UnixMilli()
+	m.StopReason = "stop"
+	for _, b := range m.Content {
+		if b.Type == "toolCall" {
+			s.Pending = append(s.Pending, b)
+			m.StopReason = "toolUse"
+		}
+	}
+	s.Messages = append(s.Messages, m)
+	if u := m.Usage; u != nil {
+		s.Usage.Input += u.Input
+		s.Usage.Output += u.Output
+		s.Usage.TotalTokens += u.TotalTokens
+		s.Usage.CacheRead += u.CacheRead
+		s.Usage.CacheWrite += u.CacheWrite
+		s.Usage.CacheWrite1h += u.CacheWrite1h
+		if u.Cost != nil {
+			if s.Usage.Cost == nil {
+				s.Usage.Cost = new(pi.Cost)
+			}
+			s.Usage.Cost.Input += u.Cost.Input
+			s.Usage.Cost.Output += u.Cost.Output
+			s.Usage.Cost.CacheRead += u.Cost.CacheRead
+			s.Usage.Cost.CacheWrite += u.Cost.CacheWrite
+			s.Usage.Cost.Total += u.Cost.Total
+		}
+	}
+	s.Turns++
+	s.Phase = ""
+	s.Attempts = 0
+	if len(s.Pending) == 0 {
+		s.finish(&m, "")
+	}
+}
+
+func (h *Harness) work(ctx context.Context, id string) {
+	h.mu.Lock()
+	defer func() {
+		h.running[id]()
+		delete(h.running, id)
+		h.mu.Unlock()
+	}()
+	for {
+		s, err := h.read(id)
+		if err != nil {
+			return
+		}
+		if len(s.Active) == 0 {
+			if len(s.Queue) == 0 {
+				return
+			}
+			s.admit(s.Queue[0])
+			s.Queue = s.Queue[1:]
+		}
+		if ctx.Err() != nil {
+			for len(s.Pending) > 0 {
+				s.result(nil, context.Canceled)
+			}
+			s.finish(nil, "aborted")
+			if h.commit(s) == nil && len(s.Queue) > 0 {
+				h.running[id]()
+				ctx, h.running[id] = context.WithCancel(h.ctx)
+				continue
+			}
+			return
+		}
+		if len(s.Pending) > 0 {
+			call := s.Pending[0]
+			if s.Phase == "tool" && (h.options.ReplaySafe == nil || !h.options.ReplaySafe(call.Name) || s.Attempts >= h.options.RestartLimit) {
+				reason := "interrupted"
+				if s.Attempts >= h.options.RestartLimit {
+					reason = "restart_limit"
+				}
+				s.result(nil, errors.New(reason))
+				if h.commit(s) != nil {
+					return
+				}
+				continue
+			}
+			s.Phase = "tool"
+			s.Attempts++
+			if h.commit(s) != nil {
+				return
+			}
+			h.mu.Unlock()
+			blocks, callErr := h.invoke(ctx, call)
+			h.mu.Lock()
+			if h.closed || h.failed != nil {
+				return
+			}
+			s, err = h.read(id)
+			if err != nil {
+				return
+			}
+			s.result(blocks, callErr)
+		} else {
+			if s.Turns >= h.options.TurnLimit || s.Attempts >= h.options.RestartLimit {
+				reason := "turn_limit"
+				if s.Attempts >= h.options.RestartLimit {
+					reason = "restart_limit"
+				}
+				s.finish(nil, reason)
+				if h.commit(s) != nil {
+					return
+				}
+				continue
+			}
+			if s.Turns > 0 && s.Phase == "" {
+				s.Queue = slices.DeleteFunc(s.Queue, func(r request) bool {
+					if r.Input.WhenBusy != "steer" {
+						return false
+					}
+					s.admit(r)
+					return true
+				})
+			}
+			s.Phase = "model"
+			s.Attempts++
+			if h.commit(s) != nil {
+				return
+			}
+			h.mu.Unlock()
+			answer, modelErr := h.generate(ctx, s.Messages[s.ContextStart:])
+			h.mu.Lock()
+			if h.closed || h.failed != nil {
+				return
+			}
+			s, err = h.read(id)
+			if err != nil {
+				return
+			}
+			if ctx.Err() != nil {
+				modelErr = errors.New("aborted")
+			}
+			s.response(answer, modelErr)
+			if ctx.Err() != nil {
+				h.running[id]()
+				ctx, h.running[id] = context.WithCancel(h.ctx)
+			}
+		}
+		if h.commit(s) != nil {
+			return
+		}
+	}
+}
+
+func (h *Harness) generate(ctx context.Context, messages []pi.Message) (answer pi.Message, err error) {
+	defer func() {
+		if recover() != nil {
+			err = errors.New("model panicked")
+		}
+	}()
+	if h.options.Model == nil {
+		return answer, errors.New("missing model")
+	}
+	var defs []pi.Tool
+	if h.options.Tools != nil {
+		defs = h.options.Tools.Definitions()
+	}
+	return h.options.Model.Complete(ctx, messages, defs, func(string) {})
+}
+
+func (h *Harness) invoke(ctx context.Context, b pi.Block) (blocks []pi.Block, err error) {
+	defer func() {
+		if recover() != nil {
+			err = errors.New("tool panicked")
+		}
+	}()
+	tools := h.options.Tools
+	if tools == nil || !slices.ContainsFunc(tools.Definitions(), func(def pi.Tool) bool { return def.Name == b.Name }) {
+		return nil, fmt.Errorf("tool %q unavailable", b.Name)
+	}
+	if rich, ok := tools.(interface {
+		ExecuteCall(context.Context, pi.Block) ([]pi.Block, error)
+	}); ok {
+		return rich.ExecuteCall(ctx, b)
+	}
+	if rich, ok := tools.(pi.ContentTools); ok {
+		return rich.ExecuteContent(ctx, b.Name, b.Arguments)
+	}
+	text, err := tools.Execute(ctx, b.Name, b.Arguments)
+	return []pi.Block{{Type: "text", Text: text}}, err
+}

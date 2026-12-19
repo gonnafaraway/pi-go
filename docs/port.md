@@ -13,7 +13,8 @@ Source baseline [earendil-works/pi b26feb7](https://github.com/earendil-works/pi
 | MCP | Stdio and Streamable HTTP, JSON/SSE replies, session negotiation, 2026-07-28 stateless discovery and calls, paginated tool and resource discovery, direct calls, embedded images, resource links, text and image resources | Stateless subscriptions, input requests, schema-bound headers, progress timeout resets, OAuth, audio and arbitrary binary attachments, reconnection, dynamic tool discovery |
 | Codemode | Opt-in QuickJS via WebAssembly, tool dispatch, text and image output, branch-local store entries, timeouts | Parallel nested calls, raw provider-specific script transport, non-chat model invocation, BM25 discovery, exact output formatting and spill files |
 | Package manager | Local, npm and HTTPS Git sources, pinned refs, install, list, remove, update, offline cache, project trust, manifests, globs and filters | Interactive config, self-update, package changelogs, cache pruning, full dependency and refresh semantics |
-| Other packages | CLI options, Go types and integration tests cover parts of env, schema and eval needs | Durable workflows, telemetry, upstream evaluation framework and desktop applications |
+| Durable SDK | Memory, JSONL and SQLite checkpoints, resume, replay policy, request deduplication, steering, waiting, abort, fork, reset, read-only views, JSON documents and usage | Upstream wire format, Chord transactions, subagent graphs, arbitrary task registration, live tool output and hooks |
+| Other packages | CLI options, Go types and integration tests cover parts of env, schema and eval needs | Telemetry, upstream evaluation framework and desktop applications |
 
 Additional providers use compatibility endpoints. Presets are examples. Tests exercise local HTTP fixtures and files without paid API calls. External model availability and behavior vary.
 

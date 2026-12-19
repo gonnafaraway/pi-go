@@ -107,6 +107,12 @@ Use `models.json` in the agent directory for additional chat endpoints. For exam
 
 An explicit API key takes precedence over an `api_key` entry in the agent directory's `auth.json`, then the provider's `apiKey` and finally its standard environment variable on its built-in URL. The client supports literal keys, environment interpolation and provider headers. Command-based secrets and OAuth entries are not executed. An explicit `--base-url` bypasses stored keys and provider headers.
 
+## Durable Go SDK
+
+Import `github.com/gonnafaraway/pi-go/durable` and call `durable.Open(path, durable.Options{Model: model, Tools: tools})`. An empty path selects memory, a `.jsonl` suffix selects a synced append-only journal and other paths select SQLite. Use a separate file from CLI sessions and TypeScript Pi storage. The Go checkpoint format is independent. JSONL appends complete snapshots and can grow quickly.
+
+Use `h.Root().Submit(durable.Input{Text: prompt, RequestID: id})` and `submission.Wait(ctx)`. Call `h.Resume()` on reopen, or wait on `h.Root().Submission(id)`. Closing interrupts work and leaves pending checkpoints on disk. A cancelled wait only detaches its caller. Tools interrupted after their intent was committed return an error on recovery unless `ReplaySafe` explicitly allows repetition. A repeated model attempt can incur another charge. Use concurrency-safe model and tool adapters when multiple conversations share one harness.
+
 ## Authentication
 
 `pi auth login openrouter` prints a sign-in URL and listens on a random loopback callback path for up to five minutes. `pi auth login kimi-coding` displays a device code. Open the link in your browser. The CLI does not launch a browser automatically. Use `pi auth login <provider> --api-key` for a hidden terminal prompt. Credentials are stored in the agent directory's `auth.json`. Kimi tokens refresh on demand. OAuth tokens are restricted to the built-in provider endpoint.
