@@ -15,16 +15,22 @@ func (c Client) anthropic(history []agent.Message, tools []agent.Tool) (string, 
 		role := m.Role
 		var blocks []object
 		for _, b := range m.Content {
-			switch {
-			case m.Role == "toolResult":
-				role = "user"
-				blocks = append(blocks, object{"type": "tool_result", "tool_use_id": m.ToolCallID, "content": b.Text, "is_error": m.IsError})
-			case b.Type == "image":
+			switch b.Type {
+			case "image":
 				blocks = append(blocks, object{"type": "image", "source": object{"type": "base64", "media_type": b.MIMEType, "data": b.Data}})
-			case b.Type == "text":
+			case "text":
 				blocks = append(blocks, object{"type": "text", "text": b.Text})
-			case b.Type == "toolCall":
+			case "toolCall":
 				blocks = append(blocks, object{"type": "tool_use", "id": b.ID, "name": b.Name, "input": b.Arguments})
+			}
+		}
+		if role == "toolResult" {
+			role = "user"
+			blocks = []object{{"type": "tool_result", "tool_use_id": m.ToolCallID, "content": blocks, "is_error": m.IsError}}
+			if n := len(messages); n > 0 && messages[n-1]["role"] == "user" {
+				existing, _ := messages[n-1]["content"].([]object)
+				messages[n-1]["content"] = append(existing, blocks...)
+				continue
 			}
 		}
 		messages = append(messages, object{"role": role, "content": blocks})

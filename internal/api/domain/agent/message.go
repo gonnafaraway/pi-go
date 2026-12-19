@@ -48,6 +48,7 @@ type Update struct {
 }
 
 type Event struct {
+	ToolResults           []Message       `json:"toolResults,omitempty"`
 	AssistantMessageEvent *Update         `json:"assistantMessageEvent,omitempty"`
 	Type                  string          `json:"type"`
 	Message               *Message        `json:"message,omitempty"`

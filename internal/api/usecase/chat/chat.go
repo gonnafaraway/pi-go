@@ -119,22 +119,11 @@ func (c *Chat) PromptWithImages(ctx context.Context, prompt string, images []age
 		if err := c.record(m, emit); err != nil {
 			return err
 		}
-		for _, b := range m.Content {
-			if b.Type != "toolCall" {
-				continue
-			}
-			emit(agent.Event{Type: "tool_execution_start", ToolCallID: b.ID, ToolName: b.Name, Args: b.Arguments})
-			out, err := c.tools.Execute(ctx, b.Name, b.Arguments)
-			if err != nil {
-				out = err.Error()
-			}
-			result := agent.Message{Role: "toolResult", ToolCallID: b.ID, ToolName: b.Name, Content: agent.Text(out), IsError: err != nil}
-			emit(agent.Event{Type: "tool_execution_end", ToolCallID: b.ID, ToolName: b.Name, Result: &result, IsError: result.IsError})
-			if err := c.record(result, emit); err != nil {
-				return err
-			}
+		results, err := c.execute(ctx, m.Content, emit)
+		if err != nil {
+			return err
 		}
-		emit(agent.Event{Type: "turn_end", Message: &m})
+		emit(agent.Event{Type: "turn_end", Message: &m, ToolResults: results})
 		if err := ctx.Err(); err != nil {
 			return err
 		}

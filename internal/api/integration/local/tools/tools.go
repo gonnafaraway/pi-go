@@ -41,7 +41,7 @@ type Set struct{ defs []agent.Tool }
 
 func New(names, exclude string) (Set, error) {
 	all := map[string]agent.Tool{
-		"read":       {Name: "read", Description: "Read a text file. Offset starts at line 1. Limit counts lines.", Parameters: fields([]string{"path"}, "offset", "limit")},
+		"read":       {Name: "read", Description: "Read a text file or an image. Offset starts at line 1. Limit counts lines.", Parameters: fields([]string{"path"}, "offset", "limit")},
 		"write":      {Name: "write", Description: "Create or overwrite a text file, creating parent directories.", Parameters: fields([]string{"path", "content"})},
 		"edit":       {Name: "edit", Description: "Apply exact, unique, non-overlapping replacements against the original text.", Parameters: fields([]string{"path", "edits"})},
 		"bash":       {Name: "bash", Description: "Execute a bash command. Optional timeout in seconds.", Parameters: fields([]string{"command"}, "timeout")},

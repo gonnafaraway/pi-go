@@ -82,7 +82,11 @@ func (c Client) responses(history []agent.Message, tools []agent.Tool) (string, 
 			for _, b := range m.Content {
 				text.WriteString(b.Text)
 			}
-			input = append(input, object{"type": "function_call_output", "call_id": m.ToolCallID, "output": text.String()})
+			var output any = text.String()
+			if hasImages(m.Content) {
+				output = userParts(m.Content, true)
+			}
+			input = append(input, object{"type": "function_call_output", "call_id": m.ToolCallID, "output": output})
 		}
 	}
 	body := object{"model": c.Model, "input": input, "instructions": c.System, "stream": true, "store": false}

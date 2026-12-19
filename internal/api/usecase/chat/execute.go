@@ -1,0 +1,83 @@
+package chat
+
+import (
+	"context"
+	"encoding/json"
+	"sync"
+
+	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
+)
+
+// ContentTools can return images and text together.
+type ContentTools interface {
+	ExecuteContent(context.Context, string, json.RawMessage) ([]agent.Block, error)
+}
+
+// ParallelTools explicitly opts side-effect-free operations into concurrent use.
+type ParallelTools interface{ Parallel(string) bool }
+
+func (c *Chat) invoke(ctx context.Context, b agent.Block) agent.Message {
+	var content []agent.Block
+	err := ctx.Err()
+	if err == nil {
+		if multi, ok := c.tools.(ContentTools); ok {
+			content, err = multi.ExecuteContent(ctx, b.Name, b.Arguments)
+		} else {
+			var text string
+			text, err = c.tools.Execute(ctx, b.Name, b.Arguments)
+			content = agent.Text(text)
+		}
+	}
+	if err != nil {
+		content = agent.Text(err.Error())
+	}
+	return agent.Message{Role: "toolResult", ToolCallID: b.ID, ToolName: b.Name, Content: content, IsError: err != nil}
+}
+
+func (c *Chat) execute(ctx context.Context, blocks []agent.Block, emit func(agent.Event)) ([]agent.Message, error) {
+	var calls []agent.Block
+	policy, parallel := c.tools.(ParallelTools)
+	for _, b := range blocks {
+		if b.Type != "toolCall" {
+			continue
+		}
+		calls = append(calls, b)
+		parallel = parallel && policy.Parallel(b.Name)
+	}
+	results := make([]agent.Message, len(calls))
+	start := func(b agent.Block) {
+		emit(agent.Event{Type: "tool_execution_start", ToolCallID: b.ID, ToolName: b.Name, Args: b.Arguments})
+	}
+	finish := func(result agent.Message) error {
+		emit(agent.Event{Type: "tool_execution_end", ToolCallID: result.ToolCallID, ToolName: result.ToolName, Result: &result, IsError: result.IsError})
+		return c.record(result, emit)
+	}
+	if !parallel || len(calls) < 2 {
+		for i, b := range calls {
+			start(b)
+			results[i] = c.invoke(ctx, b)
+			if err := finish(results[i]); err != nil {
+				return nil, err
+			}
+		}
+		return results, nil
+	}
+	// Keep output and persistence deterministic regardless of completion order.
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, 8)
+	for i, b := range calls {
+		start(b)
+		slots <- struct{}{}
+		wg.Go(func() {
+			defer func() { <-slots }()
+			results[i] = c.invoke(ctx, b)
+		})
+	}
+	wg.Wait()
+	for _, m := range results {
+		if err := finish(m); err != nil {
+			return nil, err
+		}
+	}
+	return results, nil
+}

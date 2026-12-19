@@ -11,7 +11,12 @@ import (
 
 func (c Client) openAI(history []agent.Message, tools []agent.Tool) (string, object) {
 	messages := []object{{"role": "system", "content": c.System}}
+	var images []agent.Block
 	for _, m := range history {
+		if m.Role != "toolResult" && len(images) > 0 {
+			messages = append(messages, object{"role": "user", "content": userParts(images, false)})
+			images = nil
+		}
 		item := object{"role": m.Role}
 		var calls []object
 		var text strings.Builder
@@ -31,10 +36,18 @@ func (c Client) openAI(history []agent.Message, tools []agent.Tool) (string, obj
 			item["tool_calls"] = calls
 		}
 		if m.Role == "toolResult" {
+			for _, b := range m.Content {
+				if b.Type == "image" {
+					images = append(images, b)
+				}
+			}
 			item["role"] = "tool"
 			item["tool_call_id"] = m.ToolCallID
 		}
 		messages = append(messages, item)
+	}
+	if len(images) > 0 {
+		messages = append(messages, object{"role": "user", "content": userParts(images, false)})
 	}
 	body := object{"model": c.Model, "messages": messages, "stream": true}
 	if c.Provider == "openai" {
