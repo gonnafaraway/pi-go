@@ -1,0 +1,330 @@
+// Package tui renders an interactive, full-screen Pi conversation.
+package tui
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+	"unicode"
+
+	"charm.land/bubbles/v2/textarea"
+	"charm.land/bubbles/v2/viewport"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/term"
+
+	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
+	"github.com/gonnafaraway/pi-go/internal/api/env"
+	"github.com/gonnafaraway/pi-go/internal/api/repository/session"
+	"github.com/gonnafaraway/pi-go/internal/api/transport/rpc"
+	"github.com/gonnafaraway/pi-go/internal/api/usecase/chat"
+)
+
+func Interactive(in *os.File, out io.Writer) bool {
+	f, ok := out.(*os.File)
+	return ok && term.IsTerminal(in.Fd()) && term.IsTerminal(f.Fd()) && os.Getenv("TERM") != "dumb"
+}
+
+type finished struct {
+	err     error
+	summary string
+}
+
+type screen struct {
+	ctx                  context.Context
+	options              env.Options
+	chat                 *chat.Chat
+	log                  *session.Log
+	model                rpc.ModelControl
+	send                 func(tea.Msg)
+	editor               textarea.Model
+	view                 viewport.Model
+	transcript           strings.Builder
+	history              []string
+	index, width         int
+	status, draft        string
+	queue                chat.Queue
+	cancel               context.CancelFunc
+	compacting, expanded bool
+	tokens               int
+}
+
+func Run(ctx context.Context, o env.Options, in io.Reader, out io.Writer, c *chat.Chat, log *session.Log, models rpc.ModelControl) error {
+	run, cancel := context.WithCancel(ctx)
+	defer cancel()
+	s := newScreen(run, o, c, log, models)
+	p := tea.NewProgram(s, tea.WithContext(run), tea.WithInput(in), tea.WithOutput(out))
+	s.send = p.Send
+	_, err := p.Run()
+	return err
+}
+
+func newScreen(ctx context.Context, o env.Options, c *chat.Chat, log *session.Log, models rpc.ModelControl) *screen {
+	editor := textarea.New()
+	editor.Prompt = "› "
+	editor.Placeholder = "Ask Pi or type /help"
+	editor.ShowLineNumbers = false
+	editor.CharLimit = 0
+	editor.MaxWidth = 0
+	editor.MaxHeight = 0
+	editor.SetVirtualCursor(true)
+	editor.SetHeight(3)
+	view := viewport.New()
+	view.SoftWrap = true
+	view.FillHeight = true
+	s := &screen{ctx: ctx, options: o, chat: c, log: log, model: models, editor: editor, view: view}
+	s.resize(80, 24)
+	s.restore()
+	return s
+}
+
+func (s *screen) restore() {
+	s.transcript.Reset()
+	s.history = nil
+	s.tokens = 0
+	for _, m := range s.chat.History() {
+		if m.Role == "user" {
+			s.history = append(s.history, session.Text(m))
+		}
+		s.message(m)
+	}
+	s.index = len(s.history)
+	s.refresh(true)
+}
+
+func (s *screen) Init() tea.Cmd {
+	focus := s.editor.Focus()
+	if s.options.Prompt != "" {
+		return tea.Batch(focus, s.submit(s.options.Prompt, false))
+	}
+	return focus
+}
+
+func (s *screen) resize(w, h int) {
+	s.width = max(12, w)
+	s.view.SetWidth(s.width)
+	s.view.SetHeight(max(1, h-7))
+	s.editor.SetWidth(s.width)
+	s.refresh(true)
+}
+
+func safe(text string) string {
+	return strings.Map(func(r rune) rune {
+		if r != '\n' && r != '\t' && unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, text)
+}
+
+func style(color string) lipgloss.Style { return lipgloss.NewStyle().Foreground(lipgloss.Color(color)) }
+func (s *screen) message(m agent.Message) {
+	switch m.Role {
+	case "user":
+		s.transcript.WriteString("\n" + style("#61CFC2").Bold(true).Render("You") + "  " + safe(session.Text(m)) + "\n")
+	case "assistant":
+		s.transcript.WriteString("\n" + style("#87AFFF").Bold(true).Render("Pi") + "   " + safe(session.Text(m)) + "\n")
+		if m.Usage != nil {
+			s.tokens += m.Usage.TotalTokens
+		}
+	case "toolResult":
+		label := "✓ " + m.ToolName
+		if m.IsError {
+			label = "× " + m.ToolName
+		}
+		s.transcript.WriteString(style("#DAA657").Render(safe(label)) + "\n")
+		if s.expanded || m.IsError {
+			s.transcript.WriteString(safe(session.Text(m)) + "\n")
+		}
+	}
+}
+
+func (s *screen) refresh(bottom bool) {
+	s.view.SetContent(s.transcript.String())
+	if bottom {
+		s.view.GotoBottom()
+	}
+}
+
+func (s *screen) event(e agent.Event) {
+	bottom := s.view.AtBottom()
+	switch e.Type {
+	case "message_update":
+		s.transcript.WriteString(safe(e.Delta))
+	case "message_start":
+		if e.Message.Role == "assistant" {
+			s.transcript.WriteString("\n" + style("#87AFFF").Bold(true).Render("Pi") + "   ")
+		}
+	case "message_end":
+		if e.Message.Role == "assistant" {
+			s.transcript.WriteByte('\n')
+			if e.Message.Usage != nil {
+				s.tokens += e.Message.Usage.TotalTokens
+			}
+		} else {
+			s.message(*e.Message)
+		}
+	case "tool_execution_start":
+		s.status = "Running " + safe(e.ToolName)
+	case "tool_execution_end":
+		s.status = "Working…"
+	case "auto_compaction_start":
+		s.status = "Summarizing…"
+	case "auto_compaction_end":
+		s.status = "Working…"
+	default:
+		return
+	}
+	s.refresh(bottom)
+}
+
+func (s *screen) submit(text string, follow bool) tea.Cmd {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return nil
+	}
+	if s.cancel != nil {
+		if s.compacting {
+			s.status = "Wait for compaction or press Esc"
+			return nil
+		}
+		if err := s.queue.Add(text, follow); err != nil {
+			s.status = err.Error()
+			return nil
+		}
+		s.editor.Reset()
+		s.history = append(s.history, text)
+		s.index = len(s.history)
+		return nil
+	}
+	s.editor.Reset()
+	if cmd, handled := s.command(text); handled {
+		return cmd
+	}
+	s.history = append(s.history, text)
+	s.index = len(s.history)
+	ctx, cancel := context.WithCancel(s.ctx)
+	s.cancel = cancel
+	s.status = "Working…"
+	s.view.GotoBottom()
+	images := s.options.Images
+	s.options.Images = nil
+	return func() tea.Msg {
+		err := s.chat.PromptWithImages(ctx, text, images, func(e agent.Event) { s.send(e) }, s.queue.Next)
+		return finished{err: err}
+	}
+}
+
+func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch v := msg.(type) {
+	case tea.WindowSizeMsg:
+		s.resize(v.Width, v.Height)
+		return s, nil
+	case agent.Event:
+		s.event(v)
+		return s, nil
+	case finished:
+		s.cancel()
+		s.cancel = nil
+		s.compacting = false
+		s.status = ""
+		if v.err != nil {
+			s.status = safe(v.err.Error())
+			if errors.Is(v.err, context.Canceled) {
+				s.status = "Cancelled"
+			}
+		} else if v.summary != "" {
+			s.restore()
+			s.status = "Context compacted"
+		}
+		if v.err == nil {
+			if batch := s.queue.Next(true); len(batch) > 0 {
+				return s, s.submit(strings.Join(batch, "\n"), false)
+			}
+		}
+		return s, nil
+	case tea.KeyPressMsg:
+		switch v.String() {
+		case "ctrl+c", "esc":
+			if s.cancel != nil {
+				s.cancel()
+				s.queue.Clear()
+				s.status = "Cancelling…"
+				return s, nil
+			}
+			if v.String() == "ctrl+c" && s.editor.Value() == "" {
+				return s, tea.Quit
+			}
+			s.editor.Reset()
+			return s, nil
+		case "ctrl+d":
+			if s.editor.Value() == "" && s.cancel == nil {
+				return s, tea.Quit
+			}
+		case "enter", "alt+enter":
+			return s, s.submit(s.editor.Value(), v.String() == "alt+enter")
+		case "shift+enter", "ctrl+j":
+			s.editor.InsertString("\n")
+			return s, nil
+		case "pgup":
+			s.view.ScrollUp(s.view.Height())
+			return s, nil
+		case "pgdown":
+			s.view.ScrollDown(s.view.Height())
+			return s, nil
+		case "ctrl+o":
+			if s.cancel == nil {
+				s.expanded = !s.expanded
+				s.restore()
+			}
+			return s, nil
+		case "up", "down":
+			if s.editor.LineCount() <= 1 && len(s.history) > 0 {
+				if s.index == len(s.history) {
+					s.draft = s.editor.Value()
+				}
+				if v.String() == "up" {
+					s.index = max(0, s.index-1)
+				} else {
+					s.index = min(len(s.history), s.index+1)
+				}
+				value := s.draft
+				if s.index < len(s.history) {
+					value = s.history[s.index]
+				}
+				s.editor.SetValue(value)
+				s.editor.CursorEnd()
+				return s, nil
+			}
+		}
+	case tea.MouseWheelMsg:
+		var cmd tea.Cmd
+		s.view, cmd = s.view.Update(v)
+		return s, cmd
+	}
+	var cmd tea.Cmd
+	s.editor, cmd = s.editor.Update(msg)
+	return s, cmd
+}
+
+func (s *screen) View() tea.View {
+	_, _, count := s.queue.State()
+	title := fmt.Sprintf(" π  %s / %s   ·   %d tokens   %s", s.options.Provider, s.options.Model, s.tokens, s.log.Name)
+	status := s.status
+	if status == "" {
+		status = "Enter send   Shift+Enter newline   ↑↓ history   Ctrl+O tools   /help"
+	}
+	if s.cancel != nil {
+		status += fmt.Sprintf("   ·   %d queued   ·   Esc cancel", count)
+	}
+	bar := style("#87AFFF").Bold(true).MaxWidth(s.width).Render(safe(title))
+	line := style("#64748B").Render(strings.Repeat("─", s.width))
+	footer := style("#8F9DAF").MaxWidth(s.width).MaxHeight(1).Render(safe(status))
+	v := tea.NewView(strings.Join([]string{bar, s.view.View(), line, s.editor.View(), line, footer}, "\n"))
+	v.AltScreen = true
+	v.MouseMode = tea.MouseModeCellMotion
+	return v
+}

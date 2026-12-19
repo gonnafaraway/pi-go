@@ -21,6 +21,7 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/api/service/resources"
 	"github.com/gonnafaraway/pi-go/internal/api/transport/cli"
 	"github.com/gonnafaraway/pi-go/internal/api/transport/rpc"
+	"github.com/gonnafaraway/pi-go/internal/api/transport/tui"
 	"github.com/gonnafaraway/pi-go/internal/api/usecase/chat"
 )
 
@@ -122,6 +123,9 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 	c.SetCompaction(o.ContextWindow, o.ContextWindow > 0)
 	if o.Mode == "rpc" {
 		return rpc.Serve(ctx, in, out, c, rpc.State{Models: newController(&client), Commands: slices.Sorted(maps.Keys(lib)), Log: log, Thinking: o.Thinking, ID: log.ID, Path: log.Path, Provider: o.Provider, Model: o.Model})
+	}
+	if o.TUI == "fullscreen" && o.Mode == "text" && !o.Print && tui.Interactive(in, out) {
+		return tui.Run(ctx, o, in, out, c, log, newController(&client))
 	}
 	return cli.Run(ctx, o, in, out, stderr, c, log.Path)
 }

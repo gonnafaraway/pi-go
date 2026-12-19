@@ -1,0 +1,129 @@
+package tui
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/gonnafaraway/pi-go/internal/api/repository/session"
+)
+
+func (s *screen) command(text string) (tea.Cmd, bool) {
+	cmd, arg, _ := strings.Cut(text, " ")
+	arg = strings.TrimSpace(arg)
+	var err error
+	s.status = ""
+	switch cmd {
+	case "/quit", "/exit":
+		return tea.Quit, true
+	case "/help":
+		s.note("/model [provider/model]   /thinking [level]   /session   /name <title>\n/new   /resume <file>   /clone   /fork <entry>   /tree   /export [file.html]\n/compact [instructions]   /history   /quit\nEnter during a turn steers. Alt+Enter queues a follow-up. Esc cancels. PgUp/PgDown scroll.")
+	case "/history":
+		s.restore()
+		s.view.GotoTop()
+	case "/session":
+		s.note(s.log.ID + "  " + s.log.Path)
+	case "/name":
+		err = s.log.Rename(arg)
+	case "/tree", "/fork", "/clone", "/resume", "/new":
+		err = s.navigate(cmd, arg)
+	case "/export":
+		s.status, err = s.log.Export(arg)
+	case "/model":
+		if arg == "" {
+			var names []string
+			for _, m := range s.model.Available() {
+				names = append(names, m.Provider+"/"+m.ID)
+			}
+			s.note(strings.Join(names, "\n"))
+			break
+		}
+		provider, id, ok := strings.Cut(arg, "/")
+		if !ok {
+			provider, id = s.options.Provider, arg
+		}
+		if _, err = s.model.Select(provider, id); err == nil {
+			s.options.Provider, s.options.Model = provider, id
+			if !slices.Contains(s.model.Levels(), s.options.Thinking) {
+				s.model.SetLevel("off")
+				s.options.Thinking = "off"
+			}
+		}
+	case "/thinking":
+		if arg == "" {
+			s.note(s.options.Thinking + " · " + strings.Join(s.model.Levels(), " "))
+			break
+		}
+		if !slices.Contains(s.model.Levels(), arg) {
+			s.status = "Unsupported level"
+			break
+		}
+		s.model.SetLevel(arg)
+		s.options.Thinking = arg
+		s.status = "Thinking: " + arg
+	case "/compact":
+		ctx, cancel := context.WithCancel(s.ctx)
+		s.cancel = cancel
+		s.compacting = true
+		s.status = "Summarizing…"
+		return func() tea.Msg {
+			result, err := s.chat.Compact(ctx, arg)
+			return finished{summary: result.Summary, err: err}
+		}, true
+	default:
+		return nil, false
+	}
+	if err != nil {
+		s.status = safe(err.Error())
+	}
+	return nil, true
+}
+
+func (s *screen) note(text string) {
+	s.transcript.WriteString("\n" + safe(text) + "\n")
+	s.refresh(true)
+}
+
+func (s *screen) navigate(cmd, arg string) error {
+	var log *session.Log
+	var err error
+	switch cmd {
+	case "/new":
+		log, err = s.log.New("")
+	case "/resume":
+		log, err = session.Load(arg)
+	case "/tree":
+		var lines []string
+		entries, _ := s.log.Entries("")
+		for _, e := range entries {
+			if e.Message == nil || e.Message.Role != "user" {
+				continue
+			}
+			parent := "root"
+			if e.Parent != nil {
+				parent = *e.Parent
+			}
+			lines = append(lines, fmt.Sprintf("%s ← %s  %.90s", e.ID, parent, session.Text(*e.Message)))
+		}
+		s.note(strings.Join(lines, "\n"))
+		return nil
+	case "/fork", "/clone":
+		var draft string
+		log, draft, err = s.log.Fork(arg, cmd == "/clone")
+		if err == nil {
+			s.editor.SetValue(draft)
+		}
+	}
+	if err != nil {
+		return err
+	}
+	s.log = log
+	s.chat.Switch(log, log.History())
+	s.queue.Clear()
+	s.restore()
+	s.status = "Session " + log.ID
+	return nil
+}

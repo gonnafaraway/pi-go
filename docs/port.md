@@ -9,7 +9,7 @@ Source baseline [earendil-works/pi b26feb7](https://github.com/earendil-works/pi
 | Coding agent | Text REPL, print, JSON events, RPC subset, explicit Markdown commands and skills, local AGENTS.md, standalone HTML export | Full extension API, package manager, project trust prompts, settings UI |
 | Tools | Text read/write, exact multi-edit, Bash, PowerShell, ls, find, grep | Fuzzy edits, image reads, gitignore parity, output spill files |
 | Sessions | Append-only JSONL, v3-style headers and parent links, tree inspection, incremental entries, names, switching, fork and clone, replay of summary entries | Full interchange, migration, interactive branch selection, extension metadata projection |
-| TUI | Line-based terminal interaction | Component library, rich editor, keyboard chords, themes, inline rendering |
+| TUI | Full-screen multiline editor, scrolling, history, steering, cancellation, model and session commands, tool toggle, regular fallback | Original component API, configurable chords, themes, inline Markdown and image rendering |
 | MCP | Stdio and Streamable HTTP, JSON/SSE replies, session negotiation, paginated tool and resource discovery, direct calls and text resources | Stateless protocol, OAuth, binary resources, reconnection, dynamic tool discovery |
 | Other packages | CLI options, Go types and integration tests cover parts of env, schema and eval needs | Codemode, durable workflows, telemetry, upstream evaluation framework and desktop applications |
 

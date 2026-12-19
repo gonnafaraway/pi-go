@@ -15,6 +15,7 @@ import (
 )
 
 type Options struct {
+	TUI                                                                                       string
 	ContextWindow                                                                             int
 	API, Thinking                                                                             string
 	Images                                                                                    []agent.Block
@@ -57,6 +58,7 @@ func Parse(argv []string, stderr io.Writer) (Options, error) {
 	f.StringVar(&o.Fork, "fork", "", "copy an existing session into a new branch")
 	f.StringVar(&o.Name, "name", "", "name this session")
 	f.IntVar(&o.ContextWindow, "context-window", 0, "model context tokens for automatic compaction (0 disables)")
+	f.StringVar(&o.TUI, "tui-mode", "fullscreen", "fullscreen or regular interactive terminal")
 	f.StringVar(&o.API, "api", os.Getenv("PI_API"), "openai-completions, openai-responses or anthropic-messages")
 	f.StringVar(&o.Thinking, "thinking", "off", "OpenAI reasoning effort (model-dependent)")
 	f.StringVar(&o.Provider, "provider", os.Getenv("PI_PROVIDER"), "provider name")
@@ -91,6 +93,9 @@ func Parse(argv []string, stderr io.Writer) (Options, error) {
 		}
 		o.Output = f.Arg(0)
 		return o, nil
+	}
+	if o.TUI != "regular" && o.TUI != "fullscreen" {
+		return o, fmt.Errorf("unknown tui mode %q", o.TUI)
 	}
 	if o.Mode != "text" && o.Mode != "json" && o.Mode != "rpc" {
 		return o, fmt.Errorf("invalid mode %q", o.Mode)

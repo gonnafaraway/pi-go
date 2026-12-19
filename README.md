@@ -1,6 +1,6 @@
 # pi-go
 
-Native Go coding agent and embeddable agent loop. Early, partial port of [Pi](https://github.com/earendil-works/pi/tree/b26feb748c83e678aecd1945bf9706cde0b2b278). Uses the Go standard library. See [coverage and limitations](docs/port.md) before migrating a workflow.
+Native Go coding agent and embeddable agent loop. Early, partial port of [Pi](https://github.com/earendil-works/pi/tree/b26feb748c83e678aecd1945bf9706cde0b2b278). Uses Bubble Tea v2 for the full-screen terminal and the Go standard library for the agent and HTTP adapters. See [coverage and limitations](docs/port.md) before migrating a workflow.
 
 ## Quick start
 
@@ -35,6 +35,23 @@ pi --mode json -p "Inspect the failing tests"
 - `--session-dir` or `PI_SESSION_DIR` overrides the default `~/.pi-go/sessions/<project>`. `-c` continues the most recently modified JSONL in that directory. Session files contain prompts, replies and tool results in plaintext.
 - `--prompt-template path/to/prompts` loads Markdown commands such as `/review`. `--skill path/to/skills` enables `/skill:NAME`. Place options before the prompt. Quote a complete command if its arguments contain spaces.
 - Interactive commands include `/history`, `/session` and `/quit`. Use `--mode rpc` for JSON Lines on stdin and stdout.
+
+## Interactive terminal
+
+Run `pi` in a terminal to start the full-screen editor. Use `--tui-mode regular` for a line-oriented prompt. Piped input, print, JSON and RPC modes bypass the full-screen interface.
+
+| Key | Action |
+|---|---|
+| Enter | Submit, or steer an active turn |
+| Alt+Enter | Send a follow-up after the current task |
+| Shift+Enter or Ctrl+J | New line |
+| Esc | Cancel generation or clear the editor |
+| Up / Down | Recall single-line history |
+| Page Up / Page Down | Scroll the conversation |
+| Ctrl+O | Toggle tool output while idle |
+| Ctrl+D | Exit when idle with an empty editor |
+
+Use `/help` for commands. `/model` lists configured presets, `/model provider/id` selects a model. `/new`, `/resume FILE`, `/clone`, `/tree` and `/fork ENTRY_ID` manage sessions. `/export FILE.html` writes a self-contained HTML transcript.
 
 ## Context management
 
