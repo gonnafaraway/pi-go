@@ -34,11 +34,14 @@ These historical results compare Go revisions around each optimization ([version
 | Buffer 4,096 streamed fragments instead of copying the prefix each time | 36.79 ms | 1.13 ms | 146.04 MB → 1.93 MB |
 | [Search a 5 MB log for a single literal match](benchmarks/README.md#sparse-file-search) | 7.77 ms | 2.34 ms | 6.48 MB → 806 B |
 | Index a JSONL session with 2,048 messages for `/resume` | 37.21 ms | 34.49 ms | 30.83 MB → 10.46 MB |
+| [Encode 1,024 JSON updates for 16 KiB of text](benchmarks/README.md#streaming-json-updates) | 7.71 ms | 0.69 ms | 297 kB → 246 kB |
 | [Open the session tree for 4,096 messages](benchmarks/README.md#opening-the-session-tree) | 6.01 ms | 1.20 ms | 5.94 MB → 0.52 MB |
 | Follow parent links to restore 4,096 messages in memory | 4.26 ms | 0.23 ms | 8.84 MB → 0.95 MB |
 | Combine adjacent appends during immutable replay | 2,000.24 µs | 16.06 µs | 19.06 MB → 75.57 kB |
 | Resolve eight model patterns against a warm catalog (679 matches) | 12.16 ms | 0.569 ms | 10.65 MB → 0.239 MB |
 | Reuse normalized labels when searching the chat catalog | 346.89 µs | 71.59 µs | — |
+
+For the 16 KiB [JSON stream](benchmarks/README.md#streaming-json-updates), encoding was **11.22× faster** and the updates shrank from 17.11 MB to 267 kB. JSON and RPC clients now read each fragment from `assistantMessageEvent.delta` and the complete answer from `message_end`. Go callbacks still receive partial messages.
 
 The [terminal burst tests](benchmarks/README.md#full-screen-streaming) improved by **242×** for short lines and **9,057×** for one unusually long line. The previous Go viewport reprocessed the entire line for every fragment. The new implementation batches text updates and wraps each line in one pass. These figures describe an extreme case within pi-go. They do not measure performance against the original Pi or time spent waiting for a model.
 

@@ -138,6 +138,17 @@ Run `go test -run '^$' -bench '^BenchmarkSessionList$' -benchmem -count=5 -bench
 
 The main gain here was 66% fewer bytes allocated. The indexer discards decoded v3 entries after extracting searchable text, and joins the messages once. Legacy logs still need their preceding entries for migration.
 
+## Streaming JSON updates
+
+Run `go test -run '^$' -bench '^BenchmarkWireStream$' -count=5 -benchmem -benchtime=400ms ./internal/api/domain/agent` on `ab5bfa4`. For the baseline, copy only `internal/api/domain/agent/wire_benchmark_test.go` to a worktree at `375637f`. Each iteration encodes 1,024 prebuilt 16-byte text deltas into a counting writer. The final text is 16 KiB. This isolates serialization of `message_update`. It excludes the separate start and end events, model latency, network I/O and terminal rendering.
+
+| Windows amd64 | Samples (ms) | Median (ms) | JSON bytes | Median B/op | Median allocs/op |
+|---|---|---:|---:|---:|---:|
+| `375637f` | 7.712328, 7.836714, 7.800846, 7.608446, 7.554642 | 7.712 | 17,110,016 | 297,440 | 1,024 |
+| `ab5bfa4` | 0.517606, 0.582200, 0.687475, 0.785304, 0.720962 | 0.687 | 267,264 | 246,122 | 1,024 |
+
+Encoding ran **11.22× faster** and produced **98.44% fewer bytes**. Previously, every update repeated the accumulated text in two fields. Each update now carries the current fragment and usage counters. The standalone `message_end` event still delivers the complete answer. The output size depends on fragment size and count.
+
 ## Opening the session tree
 
 Run `go test -run '^$' -bench '^BenchmarkOpenTree$' -count=5 -benchmem -benchtime=400ms ./internal/api/transport/tui` on each revision. The benchmark opens `/tree` on 4,096 in-memory messages without forks, builds the rows, and verifies the row count and selected leaf. File reads and terminal rendering are outside the timer.
