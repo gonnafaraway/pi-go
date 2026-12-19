@@ -22,33 +22,67 @@ func content(data json.RawMessage) ([]agent.Block, error) {
 	return blocks, err
 }
 
-// project applies context edits only to the active branch and leaves the log intact.
-func project(path []Entry) []Entry {
-	edits := map[string]json.RawMessage{}
+// contextBranch selects only entries contributing to model history. Retain
+// references to immutable log entries and copy just the edited messages.
+func (l *Log) contextBranch() ([]*Entry, string) {
+	path := l.branchRefs(l.parent)
+	edits := make(map[string]json.RawMessage)
 	for _, e := range path {
 		if e.Type == "context_edit" && len(e.Replacement) > 0 {
 			edits[e.TargetID] = e.Replacement
 		}
 	}
-	for i, e := range path {
-		if e.Type == "custom_message" && e.Message == nil {
-			if blocks, err := content(e.Content); err == nil {
-				path[i].Message = &agent.Message{Role: "custom", Content: blocks}
+	var summary string
+	for i := len(path) - 1; i >= 0; i-- {
+		e := path[i]
+		if e.Type != "compaction" {
+			continue
+		}
+		summary = "Summary of previous conversation:\n" + e.Summary
+		start := i
+		for j := 0; j < i; j++ {
+			if path[j].ID == e.FirstKept {
+				start = j
+				break
 			}
 		}
-		if raw, ok := edits[e.ID]; ok && path[i].Message != nil {
+		path = path[start:]
+		break
+	}
+	result := path[:0]
+	for _, e := range path {
+		if e.Type == "branch_summary" {
+			result = append(result, e)
+			continue
+		}
+		if e.Type == "custom_message" && e.Message == nil {
+			if blocks, err := content(e.Content); err == nil {
+				copyEntry := *e
+				copyEntry.Message = &agent.Message{Role: "custom", Content: blocks}
+				e = &copyEntry
+			}
+		}
+		if e.Message == nil {
+			continue
+		}
+		if e.Message.Role == "bashExecution" && (e.Message.ExcludeFromContext || e.Message.ShellResult == nil) {
+			continue
+		}
+		if raw, ok := edits[e.ID]; ok {
 			if string(raw) == "null" {
-				path[i].Message = nil
 				continue
 			}
 			if blocks, err := content(raw); err == nil {
-				m := *path[i].Message
+				m := *e.Message
 				m.Content = blocks
-				path[i].Message = &m
+				updated := *e
+				updated.Message = &m
+				e = &updated
 			}
 		}
+		result = append(result, e)
 	}
-	return path
+	return result, summary
 }
 
 func (l *Log) entry(id string) (Entry, error) {

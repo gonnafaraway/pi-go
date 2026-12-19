@@ -91,6 +91,7 @@ func completionStream(r io.Reader, delta func(string), m *agent.Message, listene
 	}
 	var text strings.Builder
 	calls := make(map[int]fragment)
+	arguments := make(textStreams)
 	err := stream(r, func(data []byte) error {
 		var event struct {
 			Usage   *tokenUsage
@@ -132,7 +133,7 @@ func completionStream(r io.Reader, delta func(string), m *agent.Message, listene
 			f := calls[part.Index]
 			f.ID += part.ID
 			f.Function.Name += part.Function.Name
-			f.Function.Arguments += part.Function.Arguments
+			f.Function.Arguments = arguments.write(part.Index, part.Function.Arguments)
 			calls[part.Index] = f
 			u.push(part.Index, "toolcall", part.Function.Arguments, f.ID, f.Function.Name)
 		}

@@ -25,4 +25,15 @@ Windows amd64, Ryzen 9 7900X, Go 1.26.2, Node 22.23.2. Medians of three timed sa
 - Replay appends 256 four-character fragments to one nested 64 KiB ASCII string and checks both lengths. The original uses `applyImmutable` from the pinned checkout. Go bytes allocated per replay fell from about 19,061,000 to 75,568. Other operation mixes can behave differently.
 - Catalog search uses `google gemini flash` over the same bundled catalog in both Go runs. This comparison covers the Go implementation only.
 
+## Streaming and session projection
+
+Run `make bench` or `go test -run '^$' -bench 'Benchmark(StreamSnapshots|SessionHistory)$' -benchmem -count=3 -benchtime=400ms ./internal/api/integration/external/llm ./internal/api/repository/session`. A second local run compared d3c2205 plus these benchmarks against the buffer and projection changes.
+
+| Go operation | Before | After | Allocated before → after |
+|---|---:|---:|---:|
+| Snapshots from 4,096 text fragments of 16 bytes | 36.79 ms | 1.13 ms | 146.04 MB → 1.93 MB |
+| Restore 4,096 in-memory messages | 4.26 ms | 0.23 ms | 8.84 MB → 0.95 MB |
+
+These figures cover the in-memory stages only. Reading JSONL from disk, decoding network events and rendering the terminal take additional time.
+
 The Node benchmark uses the published agent SDK for the loop and the source checkout for Chord. Results are per operation. They do not establish an end-to-end speedup.

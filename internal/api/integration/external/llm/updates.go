@@ -14,7 +14,30 @@ type streamKey struct {
 	kind  string
 	index int
 }
+
+// textStreams keeps independent append-only buffers for interleaved output.
+// Builder.String lets a previously published snapshot keep its original prefix.
+type textStreams map[int]*strings.Builder
+
+func (s textStreams) write(index int, part string) string {
+	b := s[index]
+	if b == nil {
+		b = new(strings.Builder)
+		s[index] = b
+	}
+	b.WriteString(part)
+	return b.String()
+}
+
+func (s textStreams) value(index int) string {
+	if b := s[index]; b != nil {
+		return b.String()
+	}
+	return ""
+}
+
 type updates struct {
+	text      textStreams
 	emit      func(agent.Update)
 	partial   agent.Message
 	indices   map[streamKey]int
@@ -99,10 +122,16 @@ func (u *updates) push(index int, kind, text, id, name string) {
 		return
 	}
 	switch kind {
-	case "text":
-		b.Text += text
-	case "thinking":
-		b.Thinking += text
+	case "text", "thinking":
+		if u.text == nil {
+			u.text = make(textStreams)
+		}
+		value := u.text.write(pos, text)
+		if kind == "text" {
+			b.Text = value
+		} else {
+			b.Thinking = value
+		}
 	case "toolcall":
 		if u.fragments == nil {
 			u.fragments = map[int][]byte{}

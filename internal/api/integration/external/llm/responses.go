@@ -176,9 +176,9 @@ func responsesStream(r io.Reader, delta func(string), m *agent.Message, listener
 		u = listeners[0]
 	}
 	items := map[int]outputItem{}
-	partial := map[int]string{}
-	thoughts := map[int]string{}
-	args := map[int]*strings.Builder{}
+	partial := make(textStreams)
+	thoughts := make(textStreams)
+	args := make(textStreams)
 	byID := map[string]int{}
 	merge := func(index int, item outputItem) error {
 		if item.ID != "" {
@@ -241,7 +241,7 @@ func responsesStream(r io.Reader, delta func(string), m *agent.Message, listener
 		switch e.Type {
 		case "response.output_text.delta", "response.refusal.delta":
 			u.push(e.Index, "text", e.Delta, "", "")
-			partial[e.Index] += e.Delta
+			partial.write(e.Index, e.Delta)
 			delta(e.Delta)
 		case "response.reasoning_summary_text.delta",
 			"response.reasoning_text.delta",
@@ -249,7 +249,7 @@ func responsesStream(r io.Reader, delta func(string), m *agent.Message, listener
 			if e.Type == "response.reasoning_summary_part.done" {
 				e.Delta = "\n\n"
 			}
-			thoughts[e.Index] += e.Delta
+			thoughts.write(e.Index, e.Delta)
 			u.push(e.Index, "thinking", e.Delta, "", "")
 		case "response.output_item.added":
 			if err := merge(e.Index, e.Item); err != nil {
@@ -262,16 +262,10 @@ func responsesStream(r io.Reader, delta func(string), m *agent.Message, listener
 				u.push(e.Index, "toolcall", "", e.Item.CallID, e.Item.Name)
 			}
 		case "response.function_call_arguments.delta":
-			if args[e.Index] == nil {
-				args[e.Index] = new(strings.Builder)
-			}
-			args[e.Index].WriteString(e.Delta)
+			args.write(e.Index, e.Delta)
 			u.push(e.Index, "toolcall", e.Delta, "", "")
 		case "response.function_call_arguments.done":
-			var before string
-			if parts := args[e.Index]; parts != nil {
-				before = parts.String()
-			}
+			before := args.value(e.Index)
 			if suffix, ok := strings.CutPrefix(e.Arguments, before); ok && suffix != "" {
 				u.push(e.Index, "toolcall", suffix, "", "")
 			}
@@ -341,9 +335,9 @@ func responsesStream(r io.Reader, delta func(string), m *agent.Message, listener
 			}
 			value := strings.Join(texts, "\n\n")
 			if value == "" {
-				value = thoughts[i]
+				value = thoughts.value(i)
 			}
-			if thoughts[i] == "" {
+			if thoughts.value(i) == "" {
 				u.push(i, "thinking", value, "", "")
 			}
 			sig, err := json.Marshal(item.reasoningItem)
@@ -377,10 +371,10 @@ func responsesStream(r io.Reader, delta func(string), m *agent.Message, listener
 			}
 			value := text.String()
 			if value == "" {
-				value = partial[i]
+				value = partial.value(i)
 			}
 			if value != "" {
-				if partial[i] == "" {
+				if partial.value(i) == "" {
 					u.push(i, "text", value, "", "")
 					delta(value)
 				}

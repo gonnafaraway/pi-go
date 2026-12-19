@@ -41,6 +41,14 @@ func (c Client) google(history []agent.Message, tools []agent.Tool) (string, obj
 				if b.TextSignature != "" && m.Model == c.Model && m.Provider == c.Provider {
 					part["thoughtSignature"] = b.TextSignature
 				}
+			case "thinking":
+				if b.Redacted || m.Provider != c.Provider || m.Model != c.Model {
+					continue
+				}
+				part = object{"thought": true, "text": b.Thinking}
+				if b.ThinkingSignature != "" {
+					part["thoughtSignature"] = b.ThinkingSignature
+				}
 			case "image":
 				part = object{"inlineData": object{"mimeType": b.MIMEType, "data": b.Data}}
 			case "toolCall":
@@ -82,7 +90,7 @@ func (c Client) google(history []agent.Message, tools []agent.Tool) (string, obj
 		body["tools"] = []object{{"functionDeclarations": functions}}
 	}
 	if c.Thinking != "" && c.Thinking != "off" {
-		thinking := object{}
+		thinking := object{"includeThoughts": true}
 		if strings.Contains(c.Model, "gemini-2.5") {
 			budgets := map[string]int{
 				"minimal": 128,
@@ -107,6 +115,7 @@ func googleStream(r io.Reader, delta func(string), m *agent.Message, listeners .
 		u = listeners[0]
 	}
 	var blocks []agent.Block
+	var current strings.Builder
 	complete := false
 	err := stream(r, func(data []byte) error {
 		var e struct {
@@ -140,6 +149,7 @@ func googleStream(r io.Reader, delta func(string), m *agent.Message, listeners .
 			m.Usage = &agent.Usage{
 				Input:       max(0, u.PromptTokenCount-u.CachedContentTokenCount),
 				Output:      u.CandidatesTokenCount + u.ThoughtsTokenCount,
+				Reasoning:   u.ThoughtsTokenCount,
 				CacheRead:   u.CachedContentTokenCount,
 				TotalTokens: u.TotalTokenCount,
 			}
@@ -149,9 +159,6 @@ func googleStream(r io.Reader, delta func(string), m *agent.Message, listeners .
 		}
 		first := e.Candidates[0]
 		for _, p := range first.Content.Parts {
-			if p.Thought {
-				continue
-			}
 			if fn := p.FunctionCall; fn != nil {
 				if fn.ID == "" {
 					fn.ID = "pi_generated_" + rand.Text()
@@ -163,15 +170,31 @@ func googleStream(r io.Reader, delta func(string), m *agent.Message, listeners .
 				b.ThoughtSignature = p.ThoughtSignature
 				u.push(len(blocks), "toolcall", string(fn.Args), fn.ID, fn.Name)
 				blocks = append(blocks, b)
-			} else if p.Text != "" {
-				delta(p.Text)
-				if n := len(blocks); n > 0 && blocks[n-1].Type == "text" && blocks[n-1].TextSignature == "" {
-					u.push(n-1, "text", p.Text, "", "")
-					blocks[n-1].Text += p.Text
-					blocks[n-1].TextSignature = p.ThoughtSignature
+			} else if p.Text != "" || p.ThoughtSignature != "" {
+				kind := "text"
+				if p.Thought {
+					kind = "thinking"
 				} else {
-					u.push(len(blocks), "text", p.Text, "", "")
-					blocks = append(blocks, agent.Block{Type: "text", Text: p.Text, TextSignature: p.ThoughtSignature})
+					delta(p.Text)
+				}
+				if len(blocks) == 0 || blocks[len(blocks)-1].Type != kind {
+					current.Reset()
+					blocks = append(blocks, agent.Block{Type: kind})
+				}
+				pos := len(blocks) - 1
+				b := &blocks[pos]
+				current.WriteString(p.Text)
+				u.push(pos, kind, p.Text, "", "")
+				if p.Thought {
+					b.Thinking = current.String()
+					if p.ThoughtSignature != "" {
+						b.ThinkingSignature = p.ThoughtSignature
+					}
+				} else {
+					b.Text = current.String()
+					if p.ThoughtSignature != "" {
+						b.TextSignature = p.ThoughtSignature
+					}
 				}
 			}
 		}

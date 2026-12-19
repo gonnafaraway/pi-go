@@ -85,10 +85,11 @@ func (l *Log) Tree() []*Node {
 	return roots
 }
 
-func (l *Log) branch(id *string) []Entry {
-	var path []Entry
+// branchRefs returns a private slice of read-only entries in chronological order.
+func (l *Log) branchRefs(id *string) []*Entry {
+	var path []*Entry
 	for i := len(l.entries) - 1; i >= 0 && id != nil; i-- {
-		e := l.entries[i]
+		e := &l.entries[i]
 		if e.ID == *id {
 			path = append(path, e)
 			id = e.Parent
@@ -98,8 +99,17 @@ func (l *Log) branch(id *string) []Entry {
 	return path
 }
 
+func (l *Log) branch(id *string) []Entry {
+	refs := l.branchRefs(id)
+	path := make([]Entry, len(refs))
+	for i, e := range refs {
+		path[i] = *e
+	}
+	return path
+}
+
 func (l *Log) LoadedTools() []string {
-	for _, e := range slices.Backward(l.branch(l.parent)) {
+	for _, e := range slices.Backward(l.branchRefs(l.parent)) {
 		if e.Type == "custom" && e.CustomType == "tool-search" {
 			var names []string
 			if json.Unmarshal(e.Data, &names) == nil {
@@ -120,7 +130,7 @@ func (l *Log) SaveTools(names []string) error {
 
 func (l *Log) LoadCode() json.RawMessage {
 	values := make(map[string]json.RawMessage)
-	for _, e := range l.branch(l.parent) {
+	for _, e := range l.branchRefs(l.parent) {
 		if e.Type != "custom" || e.CustomType != "codemode-store" {
 			continue
 		}
@@ -147,44 +157,29 @@ func (l *Log) SaveCode(data json.RawMessage) error {
 }
 
 func (l *Log) History() []agent.Message {
-	path := project(l.branch(l.parent))
+	path, summary := l.contextBranch()
 	var history []agent.Message
-	for i := len(path) - 1; i >= 0; i-- {
-		e := path[i]
-		if e.Type != "compaction" {
-			continue
-		}
-		history = append(
-			history,
-			agent.Message{Role: "user", Content: agent.Text("Summary of previous conversation:\n" + e.Summary)},
-		)
-		start := i
-		for j := 0; j < i; j++ {
-			if path[j].ID == e.FirstKept {
-				start = j
-				break
-			}
-		}
-		path = path[start:]
-		break
+	if len(path) > 0 {
+		history = make([]agent.Message, 0, len(path)+1)
+	}
+	if summary != "" {
+		history = append(history, agent.Message{Role: "user", Content: agent.Text(summary)})
 	}
 	for _, e := range path {
 		if e.Type == "branch_summary" {
 			history = append(history, agent.Message{Role: "user", Content: agent.Text(e.Summary)})
 		}
-		if e.Message != nil {
-			m := *e.Message
-			if m.Role == "bashExecution" {
-				if m.ExcludeFromContext || m.ShellResult == nil {
-					continue
-				}
-				m = agent.Message{Role: "user", Timestamp: m.Timestamp, Content: agent.Text(m.Transcript(m.Command))}
-			}
-			if m.Role == "custom" {
-				m.Role = "user"
-			}
-			history = append(history, m)
+		if e.Message == nil {
+			continue
 		}
+		m := *e.Message
+		if m.Role == "bashExecution" {
+			m = agent.Message{Role: "user", Timestamp: m.Timestamp, Content: agent.Text(m.Transcript(m.Command))}
+		}
+		if m.Role == "custom" {
+			m.Role = "user"
+		}
+		history = append(history, m)
 	}
 	return history
 }
@@ -220,11 +215,8 @@ func (l *Log) appendEntry(e Entry) error {
 }
 
 func (l *Log) SaveSummary(summary string, keep, tokens int, usage *agent.Usage) (string, error) {
-	path := l.branch(l.parent)
+	path, _ := l.contextBranch()
 	for i := len(path) - 1; i >= 0; i-- {
-		if path[i].Message == nil {
-			continue
-		}
 		keep--
 		if keep == 0 {
 			return path[i].ID, l.appendEntry(
