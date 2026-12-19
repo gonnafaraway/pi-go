@@ -155,6 +155,9 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 	}
 	c := chat.New(&client, runtime.current.active, log, log.History())
 	runtime.bind(c, &client)
+	if err = c.SetTurnLimit(o.MaxTurns); err != nil {
+		return err
+	}
 	if o.Mode == "rpc" {
 		c.SetSource("rpc")
 	}

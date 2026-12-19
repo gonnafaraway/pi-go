@@ -98,6 +98,11 @@ func Run(ctx context.Context, o env.Options, in *os.File, out, stderr io.Writer,
 		switch line {
 		case "/quit", "/exit":
 			return nil
+		case "/retry":
+			if err := c.Continue(ctx, emit, nil); err != nil {
+				_, _ = fmt.Fprintln(stderr, err)
+			}
+			line = ""
 		case "/reload":
 			if _, err := c.Reload(); err != nil {
 				_, _ = fmt.Fprintln(stderr, err)
@@ -114,7 +119,7 @@ func Run(ctx context.Context, o env.Options, in *os.File, out, stderr io.Writer,
 			}
 			line = ""
 		case "/help":
-			_, _ = fmt.Fprintln(stderr, "/reload  /trust  /session  /history  /compact  /quit")
+			_, _ = fmt.Fprintln(stderr, "/retry  /reload  /trust  /session  /history  /compact  /quit")
 			line = ""
 		case "/session":
 			_, _ = fmt.Fprintln(stderr, file)

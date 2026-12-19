@@ -22,6 +22,7 @@ type Tools interface {
 type Journal interface{ Append(agent.Message) error }
 
 type Chat struct {
+	maxTurns                  int
 	validators                validator.Calls
 	tokenLimits               func() (int, int)
 	reload                    func() ([]string, error)
@@ -103,11 +104,42 @@ func (c *Chat) PromptWithImages(ctx context.Context, prompt string, images []age
 
 // RunInput preserves images alongside each steering and follow-up message.
 func (c *Chat) RunInput(ctx context.Context, prompt Input, emit func(agent.Event), next func(bool) []Input) error {
+	if prompt.Text == "" {
+		return errors.New("empty prompt")
+	}
+	return c.loop(ctx, []Input{prompt}, emit, next)
+}
+
+// SetTurnLimit sets an optional per-run budget. Zero removes the limit.
+func (c *Chat) SetTurnLimit(limit int) error {
+	if limit < 0 {
+		return errors.New("turn limit cannot be negative")
+	}
+	c.maxTurns = limit
+	return nil
+}
+
+// Continue retries an interrupted model turn without duplicating any input or tool call.
+func (c *Chat) Continue(ctx context.Context, emit func(agent.Event), next func(bool) []Input) error {
+	if len(c.history) == 0 {
+		return errors.New("cannot continue an empty conversation")
+	}
+	role := c.history[len(c.history)-1].Role
+	if role != "user" && role != "toolResult" {
+		return fmt.Errorf("cannot continue from message role %q", role)
+	}
+	return c.loop(ctx, nil, emit, next)
+}
+
+func (c *Chat) loop(ctx context.Context, pending []Input, emit func(agent.Event), next func(bool) []Input) error {
 	if next == nil {
 		next = new(Queue).NextInputs
 	}
-	if prompt.Text == "" {
-		return errors.New("empty prompt")
+	if emit == nil {
+		emit = func(agent.Event) {}
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	var emitted []agent.Message
 	send := emit
@@ -124,8 +156,8 @@ func (c *Chat) RunInput(ctx context.Context, prompt Input, emit func(agent.Event
 	}
 	emit(agent.Event{Type: "agent_start"})
 	defer func() { emit(agent.Event{Type: "agent_end", Messages: emitted}) }()
-	pending := append([]Input{prompt}, next(false)...)
-	for turn := range 64 {
+	pending = append(pending, next(false)...)
+	for turn := 0; ; turn++ {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -200,15 +232,17 @@ func (c *Chat) RunInput(ctx context.Context, prompt Input, emit func(agent.Event
 				return err
 			}
 		}
-		if turn == 63 && m.StopReason != "stop" {
-			break
+		if c.maxTurns > 0 && turn+1 >= c.maxTurns {
+			if m.StopReason == "stop" {
+				return nil
+			}
+			return fmt.Errorf("turn limit reached (%d)", c.maxTurns)
 		}
 		pending = next(m.StopReason == "stop")
 		if len(pending) == 0 && m.StopReason == "stop" {
 			return nil
 		}
 	}
-	return errors.New("turn limit reached (64)")
 }
 
 // Switch replaces history and its journal while the conversation is idle.

@@ -3,6 +3,7 @@ package env
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -17,6 +18,7 @@ import (
 )
 
 type Options struct {
+	MaxTurns                                                                                  int
 	ModelThinkingLevels                                                                       map[string]string
 	limits                                                                                    TokenLimits
 	overrides                                                                                 modelLimits
@@ -127,6 +129,7 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 	f.StringVar(&o.Export, "export", "", "export a session to HTML and exit")
 	f.StringVar(&o.Fork, "fork", "", "copy an existing session into a new branch")
 	f.StringVar(&o.Name, "name", "", "name this session")
+	f.IntVar(&o.MaxTurns, "max-turns", 0, "optional agent turn limit (0 for unlimited)")
 	f.IntVar(&o.ContextWindow, "context-window", 0, "context window override (defaults to catalog, explicit 0 disables)")
 	f.StringVar(&o.Theme, "use-theme", "", "terminal theme name or light/dark pair")
 	f.StringVar(&o.TUI, "tui-mode", "fullscreen", "fullscreen or regular interactive terminal")
@@ -169,6 +172,9 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 	if o.List || o.Version {
 		o.Query = strings.Join(f.Args(), " ")
 		return o, nil
+	}
+	if o.MaxTurns < 0 {
+		return o, errors.New("max-turns cannot be negative")
 	}
 	o.ExplicitModel = o.Model != ""
 	o.ExplicitMCP = o.MCP != ""

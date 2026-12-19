@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 	"github.com/gonnafaraway/pi-go/internal/api/env"
 	"github.com/gonnafaraway/pi-go/internal/api/repository/session"
@@ -53,7 +54,7 @@ func (s *screen) command(text string) (tea.Cmd, bool) {
 			s.changeTheme(arg)
 		}
 	case "/help":
-		s.note("/trust   /hotkeys   /reload   /theme [name]   /model [provider/model]   /thinking [level]   /session   /name <title>\n/new   /resume <file>   /clone   /fork <entry>   /tree   /export [file.html]\n/compact [instructions]   /history   /quit\nEnter during a turn steers. Alt+Enter queues a follow-up. Esc cancels. PgUp/PgDown scroll.")
+		s.note("/trust   /hotkeys   /reload   /theme [name]   /model [provider/model]   /thinking [level]   /session   /name <title>\n/new   /resume <file>   /clone   /fork <entry>   /tree   /export [file.html]\n/retry   /compact [instructions]   /history   /quit\nEnter during a turn steers. Alt+Enter queues a follow-up. Esc cancels. PgUp/PgDown scroll.")
 	case "/history":
 		s.restore()
 		s.view.GotoTop()
@@ -97,6 +98,13 @@ func (s *screen) command(text string) (tea.Cmd, bool) {
 		s.model.SetLevel(arg)
 		s.options.Thinking = arg
 		s.status = "Thinking: " + arg
+	case "/retry":
+		ctx, cancel := context.WithCancel(s.ctx)
+		s.cancel = cancel
+		s.status = "Retrying…"
+		return func() tea.Msg {
+			return finished{err: s.chat.Continue(ctx, func(e agent.Event) { s.send(e) }, s.queue.NextInputs)}
+		}, true
 	case "/compact":
 		ctx, cancel := context.WithCancel(s.ctx)
 		s.cancel = cancel
