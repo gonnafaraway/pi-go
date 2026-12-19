@@ -103,7 +103,14 @@ func (s *screen) command(text string) (tea.Cmd, bool) {
 			}
 		}
 	case "/name":
-		err = s.log.Rename(arg)
+		switch {
+		case arg != "":
+			err = s.log.Rename(arg)
+		case s.log.Name != "":
+			s.note("Session name: " + s.log.Name)
+		default:
+			s.status = "Usage: /name <name>"
+		}
 	case "/label":
 		id, label, _ := strings.Cut(arg, " ")
 		err = s.log.LabelEntry(id, strings.TrimSpace(label))

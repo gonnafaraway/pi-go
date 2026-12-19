@@ -86,6 +86,8 @@ Use `/settings` to change automatic compaction, retries, thinking visibility, qu
 
 Use `/resume` to browse saved sessions. By default forks appear beneath their parent, with the most recently active thread first. Ctrl+S cycles between threads, recent activity and search relevance. Ctrl+N filters to named sessions and Ctrl+P shows log paths. Search names, IDs, working directories and messages using words, quoted phrases or `re:pattern`.
 
+In the default session store, Tab switches between the current project and all projects. Opening another project's history keeps tools in the current working directory. Ctrl+R renames a session. Ctrl+D requests **permanent deletion** of the selected JSONL file. Enter confirms and Esc cancels. The active session and files that changed after listing are protected.
+
 Use `/copy` or Ctrl+X to copy the last assistant reply. Ctrl+X prefers selected editor text. Remote terminals need OSC 52 support. Set `PI_CLIPBOARD_OSC52=1` to request it explicitly.
 
 Use `/export snapshot.jsonl` to save just the current branch or `pi --export original.jsonl snapshot.jsonl` from the command line. The default export format is HTML. In another profile, use `/import snapshot.jsonl` and press Y to confirm. Import keeps the ID and recorded working directory, runs tools in the current workspace, and refuses duplicate IDs. Existing exports are never overwritten. With `--no-session` the imported conversation stays in memory.

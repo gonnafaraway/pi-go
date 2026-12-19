@@ -300,7 +300,7 @@ func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return s, nil
 		}
 		v.picker.cancel()
-		if v.err != nil || len(v.items) == 0 {
+		if v.err != nil || len(v.items) == 0 && v.picker.sessions == nil && s.options.Dir != "" {
 			s.picker = nil
 			s.status = "No saved sessions"
 			if v.err != nil {
@@ -319,6 +319,10 @@ func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return s, nil
 		}
 		if s.picker != nil {
+			if list := s.picker.sessions; list != nil && list.edit != nil {
+				list.edit.insert(v.Content)
+				return s, nil
+			}
 			s.picker.query += safe(v.Content)
 			s.picker.filter()
 			return s, nil

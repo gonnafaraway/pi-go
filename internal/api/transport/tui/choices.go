@@ -69,15 +69,26 @@ type sessionsLoaded struct {
 	err    error
 }
 
-func (s *screen) openSessions() tea.Cmd {
+func (s *screen) openSessions() tea.Cmd { return s.loadSessions(false) }
+
+func (s *screen) loadSessions(all bool) tea.Cmd {
 	dir := s.options.Dir
 	if s.log.Path != "" {
 		dir = filepath.Dir(s.log.Path)
 	}
 	ctx, cancel := context.WithCancel(s.ctx)
-	p := &treePicker{command: "/resume", loading: true, cancel: cancel}
+	p := &treePicker{command: "/resume", loading: true, cancel: cancel, allProjects: all}
+	if current := s.picker; current != nil && current.sessions != nil {
+		p.query = current.query
+		p.sessions = current.sessions
+		p.sessions.items = nil
+	}
 	s.picker = p
 	return func() tea.Msg {
+		if all {
+			items, err := session.ListAll(ctx)
+			return sessionsLoaded{p, items, err}
+		}
 		items, err := session.List(ctx, dir)
 		return sessionsLoaded{p, items, err}
 	}

@@ -107,7 +107,7 @@ These are burst tests of two Go implementations. A slowly streaming provider can
 
 ## Session list
 
-Run `go test -run '^$' -bench '^BenchmarkSessionList$' -benchmem -count=5 -benchtime=500ms ./internal/api/repository/session`. Compare `3041c03` plus `list_bench_test.go` with the revision that introduces the benchmark. Each iteration reads a temporary v3 log from disk, validates the parent chain and builds a searchable index for 2,048 messages with 1 KiB of text each. The benchmark verifies message count and text length. It excludes fixture creation, search and rendering.
+Run `go test -run '^$' -bench '^BenchmarkSessionList$' -benchmem -count=5 -benchtime=500ms ./internal/api/repository/session`. Compare `3041c03` plus `list_bench_test.go` with `55db7eb`. Each iteration reads a temporary v3 log from disk, validates the parent chain and builds a searchable index for 2,048 messages with 1 KiB of text each. The benchmark verifies message count and text length. It excludes fixture creation, search and rendering.
 
 | Windows amd64 | Samples (ms) | Median | Bytes allocated per operation (median) |
 |---|---|---:|---:|

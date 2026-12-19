@@ -19,6 +19,7 @@ type (
 		scope          *modelScope
 		sessions       *sessionPicker
 		loading        bool
+		allProjects    bool
 		cancel         func()
 		rows, visible  []treeRow
 		cursor         int
@@ -80,6 +81,19 @@ func (s *screen) openTree(command string) {
 
 func (s *screen) treeKey(key tea.KeyPressMsg) tea.Cmd {
 	p := s.picker
+	if p.loading && key.String() != "esc" && key.String() != "ctrl+c" {
+		return nil
+	}
+	if p.sessions != nil && p.sessions.edit != nil {
+		return s.editSession(key)
+	}
+	if p.sessions != nil && slices.Contains(s.keys["tui.input.tab"], normalizeKey(key.String())) {
+		if s.options.Dir != "" {
+			p.hint = "Using a custom session directory"
+			return nil
+		}
+		return s.loadSessions(!p.allProjects)
+	}
 	if p.sessions != nil && s.sessionKey(key) {
 		return nil
 	}
@@ -167,6 +181,12 @@ func (s *screen) treeView() tea.View {
 	height := s.view.Height() + 4
 	first := max(0, min(len(p.visible)-height, p.cursor-height/2))
 	title := fmt.Sprintf("%s  ·  %d matches  ·  %s", p.command, len(p.visible), p.query)
+	if p.allProjects {
+		title = "All projects   " + title
+	}
+	if p.sessions != nil && p.sessions.edit != nil {
+		title = p.sessions.edit.title()
+	}
 	if p.loading {
 		title = "Loading sessions…"
 	}

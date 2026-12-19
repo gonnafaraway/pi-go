@@ -12,6 +12,7 @@ import (
 )
 
 type sessionPicker struct {
+	edit         *sessionEdit
 	items        []*sessionChoice
 	shortcuts    string
 	sort         string
@@ -21,9 +22,12 @@ type sessionPicker struct {
 func (s *screen) showSessions(items []session.Info) {
 	p := s.picker
 	p.loading = false
-	p.sessions = &sessionPicker{sort: "threaded"}
+	if p.sessions == nil {
+		p.sessions = &sessionPicker{sort: "threaded"}
+	}
+	p.sessions.shortcuts = ""
 	for _, shortcut := range []struct{ action, label string }{
-		{"toggleSort", "sort"}, {"toggleNamedFilter", "named"}, {"togglePath", "paths"},
+		{"rename", "rename"}, {"delete", "delete"}, {"toggleSort", "sort"}, {"toggleNamedFilter", "named"}, {"togglePath", "paths"},
 	} {
 		if keys := s.keys["app.session."+shortcut.action]; len(keys) > 0 {
 			p.sessions.shortcuts += "   " + strings.Join(keys, "/") + " " + shortcut.label
@@ -33,6 +37,9 @@ func (s *screen) showSessions(items []session.Info) {
 		name := item.Name
 		if strings.TrimSpace(name) == "" {
 			name = item.First
+		}
+		if p.allProjects {
+			name = item.CWD + "  " + name
 		}
 		mark := " "
 		if item.ID == s.log.ID {
@@ -87,6 +94,10 @@ func (p *treePicker) filterSessions() {
 		}
 	}
 	p.hint = list.sort
+	if len(list.items) == 0 {
+		p.hint = "No saved sessions · Tab projects · Esc back"
+		return
+	}
 	if list.named {
 		p.hint += " · named only"
 	}
@@ -105,6 +116,24 @@ func (s *screen) sessionKey(key tea.KeyPressMsg) bool {
 	name := normalizeKey(key.String())
 	matches := func(action string) bool { return slices.Contains(s.keys["app.session."+action], name) }
 	switch {
+	case matches("rename"):
+		p.beginEdit(selection, true, s.log)
+		return true
+	case matches("delete"):
+		p.beginEdit(selection, false, s.log)
+		return true
+	case matches("deleteNoninvasive"):
+		if p.query == "" {
+			p.beginEdit(selection, false, s.log)
+		} else {
+			words := strings.Fields(p.query)
+			if len(words) > 0 {
+				words = words[:len(words)-1]
+			}
+			p.query = strings.Join(words, " ")
+			p.filter()
+		}
+		return true
 	case matches("toggleNamedFilter"):
 		p.sessions.named = !p.sessions.named
 	case matches("togglePath"):
