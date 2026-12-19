@@ -41,6 +41,7 @@ func (c Client) openAI(history []agent.Message, tools []agent.Tool) (string, obj
 					images = append(images, b)
 				}
 			}
+			item["content"] = toolText(m.Content)
 			item["role"] = "tool"
 			item["tool_call_id"] = m.ToolCallID
 		}

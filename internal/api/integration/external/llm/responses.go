@@ -39,6 +39,16 @@ func (u tokenUsage) normalized() *agent.Usage {
 	return v
 }
 
+func toolText(blocks []agent.Block) string {
+	var parts []string
+	for _, b := range blocks {
+		if b.Type == "text" {
+			parts = append(parts, b.Text)
+		}
+	}
+	return strings.Join(parts, "\n")
+}
+
 func hasImages(blocks []agent.Block) bool {
 	return slices.ContainsFunc(blocks, func(b agent.Block) bool { return b.Type == "image" })
 }
@@ -81,11 +91,7 @@ func (c Client) responses(history []agent.Message, tools []agent.Tool) (string, 
 				}
 			}
 		case "toolResult":
-			var text strings.Builder
-			for _, b := range m.Content {
-				text.WriteString(b.Text)
-			}
-			var output any = text.String()
+			var output any = toolText(m.Content)
 			if hasImages(m.Content) {
 				output = userParts(m.Content, true)
 			}

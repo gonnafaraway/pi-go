@@ -24,11 +24,7 @@ func (c Client) google(history []agent.Message, tools []agent.Tool) (string, obj
 			if m.IsError {
 				key = "error"
 			}
-			var text strings.Builder
-			for _, b := range m.Content {
-				text.WriteString(b.Text)
-			}
-			response := object{"name": m.ToolName, "response": object{key: text.String()}}
+			response := object{"name": m.ToolName, "response": object{key: toolText(m.Content)}}
 			if m.ToolCallID != "" && !strings.HasPrefix(m.ToolCallID, "pi_generated_") {
 				response["id"] = m.ToolCallID
 			}
