@@ -85,6 +85,16 @@ func Run(ctx context.Context, o env.Options, in *os.File, out, stderr io.Writer,
 			return scan.Err()
 		}
 		line = strings.TrimSpace(scan.Text())
+		if cmd, arg, _ := strings.Cut(line, " "); cmd == "/trust" {
+			result, err := env.TrustCommand(ctx, o.AgentDir, strings.TrimSpace(arg))
+			if err != nil {
+				_, _ = fmt.Fprintln(stderr, err)
+			} else {
+				_, _ = fmt.Fprintln(stderr, result)
+			}
+			line = ""
+			continue
+		}
 		switch line {
 		case "/quit", "/exit":
 			return nil
@@ -97,7 +107,7 @@ func Run(ctx context.Context, o env.Options, in *os.File, out, stderr io.Writer,
 			}
 			line = ""
 		case "/help":
-			_, _ = fmt.Fprintln(stderr, "/session  /history  /compact  /quit")
+			_, _ = fmt.Fprintln(stderr, "/trust  /session  /history  /compact  /quit")
 			line = ""
 		case "/session":
 			_, _ = fmt.Fprintln(stderr, file)

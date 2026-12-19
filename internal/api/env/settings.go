@@ -66,14 +66,12 @@ func (o Options) trusted(policy string, ask func(string) bool) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	decisions := map[string]*bool{}
-	if err = readJSON(filepath.Join(o.AgentDir, "trust.json"), &decisions); err != nil {
+	decisions, err := loadTrust(filepath.Join(o.AgentDir, "trust.json"))
+	if err != nil {
 		return false, err
 	}
-	for _, dir := range ancestors(cwd) {
-		if decision := decisions[dir]; decision != nil {
-			return *decision, nil
-		}
+	if _, decision := nearest(decisions, cwd); decision != nil {
+		return *decision, nil
 	}
 	if policy == "always" {
 		return true, nil
@@ -81,7 +79,7 @@ func (o Options) trusted(policy string, ask func(string) bool) (bool, error) {
 	if policy == "never" || ask == nil || o.Mode != "text" || o.Print {
 		return false, nil
 	}
-	for _, name := range []string{"settings.json", "mcp.json", "prompts", "skills", "SYSTEM.md", "APPEND_SYSTEM.md"} {
+	for _, name := range []string{"settings.json", "mcp.json", "extensions", "themes", "prompts", "skills", "SYSTEM.md", "APPEND_SYSTEM.md"} {
 		if _, err := os.Stat(filepath.Join(".pi", name)); err == nil {
 			return ask(cwd), nil
 		}

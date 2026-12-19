@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
+	"github.com/gonnafaraway/pi-go/internal/api/env"
 	"github.com/gonnafaraway/pi-go/internal/api/repository/session"
 )
 
@@ -20,6 +21,12 @@ func (s *screen) command(text string) (tea.Cmd, bool) {
 	switch cmd {
 	case "/quit", "/exit":
 		return tea.Quit, true
+	case "/trust":
+		var result string
+		result, err = env.TrustCommand(s.ctx, s.options.AgentDir, arg)
+		if err == nil {
+			s.note(result)
+		}
 	case "/hotkeys":
 		s.note(s.keys.help())
 	case "/reload":
@@ -36,7 +43,7 @@ func (s *screen) command(text string) (tea.Cmd, bool) {
 			s.changeTheme(arg)
 		}
 	case "/help":
-		s.note("/hotkeys   /reload   /theme [name]   /model [provider/model]   /thinking [level]   /session   /name <title>\n/new   /resume <file>   /clone   /fork <entry>   /tree   /export [file.html]\n/compact [instructions]   /history   /quit\nEnter during a turn steers. Alt+Enter queues a follow-up. Esc cancels. PgUp/PgDown scroll.")
+		s.note("/trust   /hotkeys   /reload   /theme [name]   /model [provider/model]   /thinking [level]   /session   /name <title>\n/new   /resume <file>   /clone   /fork <entry>   /tree   /export [file.html]\n/compact [instructions]   /history   /quit\nEnter during a turn steers. Alt+Enter queues a follow-up. Esc cancels. PgUp/PgDown scroll.")
 	case "/history":
 		s.restore()
 		s.view.GotoTop()
