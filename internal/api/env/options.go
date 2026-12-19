@@ -255,12 +255,7 @@ func ParseWithPolicy(argv []string, stderr io.Writer, trust *TrustPolicy) (Optio
 	if err := o.resolveScope(stderr); err != nil {
 		return o, err
 	}
-	if o.Provider == "" {
-		o.Provider = "openai"
-		if !registry.Authenticated("openai") && registry.Authenticated("anthropic") && o.BaseURL == "" {
-			o.Provider = "anthropic"
-		}
-	}
+	o.chooseInitialProvider()
 	p := providerPresets[o.Provider]
 	o.ExplicitAccess = o.BaseURL != "" || o.Key != ""
 	o.FixedEndpoint = o.BaseURL != "" || o.API != ""

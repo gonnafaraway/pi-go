@@ -117,7 +117,7 @@ var providerPresets = map[string]Provider{
 	"github-copilot": {
 		"https://api.individual.githubcopilot.com",
 		"COPILOT_GITHUB_TOKEN",
-		"gpt-5.3-codex",
+		"gpt-6.1-sol",
 	},
 	"kimi-coding":   {"https://api.kimi.com/coding/v1", "KIMI_API_KEY", "kimi-for-coding"},
 	"meta":          {"https://api.meta.ai/v1", "META_API_KEY", "muse-spark-1.3"},

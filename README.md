@@ -75,6 +75,7 @@ pi --mode json -p "Inspect the failing tests"
 ## Configuration
 
 - `PI_PROVIDER` and `PI_MODEL` set defaults. Flags override them. `--list-models [search]` filters the pinned offline catalog. A catalog entry does not imply live availability. The last column indicates whether the provider has a configured adapter or only metadata.
+- With no selected provider, model, key, API or endpoint, pi-go checks configured accounts in [Pi's provider order](internal/api/env/initial_model.go). If several accounts are configured, set `--provider` to choose which service receives your prompts. A bare `--api-key` or `--base-url` keeps the OpenAI-compatible default.
 - For an OpenAI-compatible endpoint use `--provider custom --base-url http://localhost:8000/v1 --model NAME`. Only `PI_API_KEY` or explicit `--api-key` is used for a custom URL. Prefer environment variables over command-line secrets.
 - `--session-dir` or `PI_SESSION_DIR` overrides the default `~/.pi-go/sessions/<project>`. `-c` continues the most recently modified JSONL in that directory. Session files contain prompts, replies and tool results in plaintext. Opening v1 or v2 logs for export leaves them unchanged. Continuing a legacy file writes to a new v3 sibling.
 - `--prompt-template path/to/prompts` loads Markdown commands such as `/review`. `--skill path/to/skills` enables `/skill:NAME`. Place options before the prompt. Quote a complete command if its arguments contain spaces.
