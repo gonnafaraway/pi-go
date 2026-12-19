@@ -14,7 +14,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
@@ -252,38 +251,3 @@ func (p *server) request(ctx context.Context, method string, params object, dst 
 }
 
 func (s *Set) Definitions() []agent.Tool { return s.defs }
-func (s *Set) Execute(ctx context.Context, name string, args json.RawMessage) (string, error) {
-	if len(s.resources) > 0 && (name == "list_mcp_resources" || name == "list_mcp_resource_templates" || name == "read_mcp_resource") {
-		ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-		defer cancel()
-		return s.resource(ctx, name, args)
-	}
-	b, ok := s.bindings[name]
-	if !ok {
-		return s.local.Execute(ctx, name, args)
-	}
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-	defer cancel()
-	var result struct {
-		Content           []struct{ Type, Text string }
-		StructuredContent json.RawMessage
-		IsError           bool
-	}
-	if err := b.server.request(ctx, "tools/call", object{"name": b.name, "arguments": args}, &result); err != nil {
-		return "", err
-	}
-	var parts []string
-	for _, block := range result.Content {
-		if block.Type == "text" {
-			parts = append(parts, block.Text)
-		}
-	}
-	if len(parts) == 0 {
-		parts = append(parts, string(result.StructuredContent))
-	}
-	value := strings.Join(parts, "\n")
-	if result.IsError {
-		return "", fmt.Errorf("%s: %s", name, value)
-	}
-	return value, nil
-}

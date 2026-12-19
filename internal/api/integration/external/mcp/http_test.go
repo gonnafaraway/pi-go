@@ -60,6 +60,9 @@ func TestHTTPServer(t *testing.T) {
 			result = page
 		case "resources/read":
 			result = object{"contents": []object{{"text": req.Params.URI}}}
+			if req.Params.URI == "test://image" {
+				result = object{"contents": []object{{"text": "caption"}, {"mimeType": "image/png", "blob": sampleImage}}}
+			}
 		default:
 			t.Error(req.Method)
 		}
@@ -91,6 +94,10 @@ func TestHTTPServer(t *testing.T) {
 		if err != nil || !strings.Contains(got, tt.want) {
 			t.Errorf("%s: %s %v", tt.name, got, err)
 		}
+	}
+	blocks, err := set.ExecuteContent(t.Context(), "read_mcp_resource", json.RawMessage(`{"server":"docs","uri":"test://image"}`))
+	if err != nil || len(blocks) != 2 || blocks[0].Text != "caption" || blocks[1].Type != "image" {
+		t.Fatal(blocks, err)
 	}
 	set.Close()
 	if !closed.Load() {

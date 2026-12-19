@@ -41,23 +41,6 @@ func (s *Set) resource(ctx context.Context, name string, args json.RawMessage) (
 		}
 		names = []string{a.Server}
 	}
-	if name == "read_mcp_resource" {
-		if a.Server == "" || a.URI == "" {
-			return "", errors.New("server and uri required")
-		}
-		var result struct{ Contents []struct{ Text string } }
-		if err := s.resources[a.Server].request(ctx, "resources/read", object{"uri": a.URI}, &result); err != nil {
-			return "", err
-		}
-		var text string
-		for _, part := range result.Contents {
-			text += part.Text
-		}
-		if text == "" {
-			return "", errors.New("resource contains no readable text")
-		}
-		return text, nil
-	}
 	if a.Cursor != "" && a.Server == "" {
 		return "", errors.New("cursor requires a server")
 	}

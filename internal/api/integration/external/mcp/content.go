@@ -2,9 +2,16 @@ package mcp
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
+	"github.com/gonnafaraway/pi-go/internal/api/service/attachment"
 	"github.com/gonnafaraway/pi-go/internal/api/usecase/chat"
 )
 
@@ -13,12 +20,121 @@ func (s *Set) Parallel(name string) bool {
 	return ok && p.Parallel(name)
 }
 
-func (s *Set) ExecuteContent(ctx context.Context, name string, data json.RawMessage) ([]agent.Block, error) {
-	if name == "read" {
-		if local, ok := s.local.(chat.ContentTools); ok {
-			return local.ExecuteContent(ctx, name, data)
+type part struct {
+	Type, Text, Data, MIMEType, URI, Blob, Name string
+	Resource                                    *part
+}
+
+func decodeParts(parts []part) ([]agent.Block, error) {
+	var blocks []agent.Block
+	for _, p := range parts {
+		if p.Type == "resource" && p.Resource != nil {
+			p = *p.Resource
+		}
+		switch {
+		case p.Type == "resource_link":
+			blocks = append(blocks, agent.Text(strings.TrimSpace(p.Name+" "+p.URI))...)
+		case p.Type == "text" || p.Text != "":
+			blocks = append(blocks, agent.Text(p.Text)...)
+		case p.Type == "image" || p.Blob != "":
+			raw := p.Data
+			if p.Blob != "" {
+				raw = p.Blob
+			}
+			data, err := base64.StdEncoding.DecodeString(raw)
+			if err != nil {
+				return nil, fmt.Errorf("MCP attachment: %w", err)
+			}
+			if p.MIMEType == "" {
+				p.MIMEType = http.DetectContentType(data)
+			}
+			if !strings.HasPrefix(p.MIMEType, "image/") {
+				blocks = append(blocks, agent.Text(fmt.Sprintf("[Binary resource %s, %s, %d bytes]", p.URI, p.MIMEType, len(data)))...)
+				continue
+			}
+			b, note, err := attachment.Prepare(data, p.MIMEType)
+			if err != nil {
+				return nil, fmt.Errorf("MCP image: %w", err)
+			}
+			if note != "" {
+				blocks = append(blocks, agent.Text(note)...)
+			}
+			blocks = append(blocks, b)
+		case p.Type == "audio":
+			blocks = append(blocks, agent.Text("[Audio omitted: "+p.MIMEType+"]")...)
 		}
 	}
-	text, err := s.Execute(ctx, name, data)
-	return agent.Text(text), err
+	return blocks, nil
+}
+func textParts(blocks []agent.Block) string {
+	var text []string
+	for _, b := range blocks {
+		switch b.Type {
+		case "text":
+			text = append(text, b.Text)
+		case "image":
+			text = append(text, "[Image: "+b.MIMEType+"]")
+		}
+	}
+	return strings.Join(text, "\n")
+}
+
+func (s *Set) Execute(ctx context.Context, name string, args json.RawMessage) (string, error) {
+	blocks, err := s.ExecuteContent(ctx, name, args)
+	return textParts(blocks), err
+}
+
+func (s *Set) ExecuteContent(ctx context.Context, name string, args json.RawMessage) ([]agent.Block, error) {
+	if len(s.resources) > 0 && (name == "list_mcp_resources" || name == "list_mcp_resource_templates" || name == "read_mcp_resource") {
+		ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+		defer cancel()
+		if name != "read_mcp_resource" {
+			text, err := s.resource(ctx, name, args)
+			return agent.Text(text), err
+		}
+		var a struct{ Server, URI string }
+		if err := json.Unmarshal(args, &a); err != nil {
+			return nil, err
+		}
+		server := s.resources[a.Server]
+		if server == nil || a.URI == "" {
+			return nil, errors.New("known server and uri required")
+		}
+		var result struct{ Contents []part }
+		if err := server.request(ctx, "resources/read", object{"uri": a.URI}, &result); err != nil {
+			return nil, err
+		}
+		return decodeParts(result.Contents)
+	}
+	b, ok := s.bindings[name]
+	if !ok {
+		if name == "read" {
+			if local, ok := s.local.(chat.ContentTools); ok {
+				return local.ExecuteContent(ctx, name, args)
+			}
+		}
+		text, err := s.local.Execute(ctx, name, args)
+		return agent.Text(text), err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	var result struct {
+		Content           []part
+		StructuredContent json.RawMessage
+		IsError           bool
+	}
+	if err := b.server.request(ctx, "tools/call", object{"name": b.name, "arguments": args}, &result); err != nil {
+		return nil, err
+	}
+	blocks, err := decodeParts(result.Content)
+	if err != nil {
+		return nil, err
+	}
+	if len(blocks) == 0 {
+		blocks = agent.Text(string(result.StructuredContent))
+	}
+	if result.IsError {
+		return nil, fmt.Errorf("%s: %s", name, textParts(blocks))
+	}
+	return blocks, nil
 }
