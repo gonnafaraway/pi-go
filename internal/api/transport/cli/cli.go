@@ -44,6 +44,8 @@ func Run(ctx context.Context, o env.Options, in *os.File, out, stderr io.Writer,
 			return
 		}
 		switch e.Type {
+		case "extension_notify":
+			_, writeErr = fmt.Fprintln(out, e.Delta)
 		case "message_update":
 			_, writeErr = fmt.Fprint(out, e.Delta)
 		case "tool_execution_start":

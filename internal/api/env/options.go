@@ -15,6 +15,8 @@ import (
 )
 
 type Options struct {
+	Extensions                                                                                []string
+	NoExtensions                                                                              bool
 	Registry                                                                                  Registry
 	Headers                                                                                   map[string]string
 	Query                                                                                     string
@@ -87,6 +89,11 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 		_, _ = fmt.Fprintln(stderr, "Usage: pi [options] [@file ...] [prompt]\nTrusted directories only. Default tools can run shell commands and modify files.")
 		f.PrintDefaults()
 	}
+	addExtension := func(file string) error { o.Extensions = append(o.Extensions, file); return nil }
+	f.Func("extension", "load an explicit JavaScript or TypeScript extension", addExtension)
+	f.Func("e", "alias for --extension", addExtension)
+	f.BoolVar(&o.NoExtensions, "no-extensions", false, "disable extensions")
+	f.BoolVar(&o.NoExtensions, "ne", false, "alias for --no-extensions")
 	f.StringVar(&o.AgentDir, "agent-dir", os.Getenv("PI_CODING_AGENT_DIR"), "user configuration directory")
 	f.BoolVar(&o.Approve, "approve", false, "load project settings and resources for this run")
 	f.BoolVar(&o.Approve, "a", false, "alias for --approve")

@@ -1,0 +1,160 @@
+// Package extensions loads explicitly requested Pi modules in a Go-hosted JS VM.
+package extensions
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"time"
+
+	"github.com/dop251/goja"
+	"github.com/evanw/esbuild/pkg/api"
+
+	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
+)
+
+// The bridge only exchanges JSON with Go. No Node globals or host filesystem
+// objects are installed in the VM.
+const prelude = `(function(){
+ const hooks={input:[],tool_call:[],tool_result:[]},tools=new Map(),notes=[];
+ const primitive=type=>(opts={})=>({...opts,type});
+ const Type={
+  String:primitive("string"),Boolean:primitive("boolean"),Number:primitive("number"),Integer:primitive("integer"),
+  Literal:value=>({const:value}),Union:items=>({anyOf:items}),
+  Optional:item=>({...item,__optional:true}),
+  Array:(items,opts={})=>({...opts,type:"array",items}),
+  Object:(fields,opts={})=>{
+   const properties={},required=[];
+   for(const [key,field] of Object.entries(fields)){
+    const {__optional,...schema}=field;
+    properties[key]=schema;
+    if(!__optional)required.push(key);
+   }
+   return {...opts,type:"object",properties,required};
+  }
+ };
+ const api={Type,defineTool:tool=>tool};
+ const require=name=>{
+  if(["@earendil-works/pi-ai","@earendil-works/pi-coding-agent","@mariozechner/pi-ai","@mariozechner/pi-coding-agent","@sinclair/typebox","typebox"].includes(name))return api;
+  throw Error("Unsupported extension import: "+name);
+ };
+ const module={exports:{}},exports=module.exports;
+ const pi={
+  registerTool(tool){
+   if(!tool.name||!tool.parameters||typeof tool.execute!=="function"||tools.has(tool.name))throw Error("Invalid or duplicate extension tool");
+   tools.set(tool.name,tool);
+  },
+  on(name,fn){if(!Object.hasOwn(hooks,name))throw Error("Unsupported extension event: "+name);hooks[name].push(fn)}
+ };
+ const ctx={hasUI:false,ui:{notify(text){notes.push(String(text))}}};
+ `
+const postlude = `
+ const factory=module.exports.default||module.exports;
+ return async function(raw){
+  const e=JSON.parse(raw);
+  ctx.cwd=e.cwd;
+  notes.length=0;
+  let result;
+  if(e.type==="init"){
+   await factory(pi);
+   result=Array.from(tools.values(),({name,description,parameters})=>({name,description,parameters}));
+  }else if(e.type==="execute"){
+   result=await tools.get(e.toolName).execute(e.toolCallId,e.input,{aborted:false},()=>{},ctx);
+  }else{
+   for(const hook of hooks[e.type]){
+    const value=await hook(e,ctx);
+    if(!value)continue;
+    if(value.block||value.action==="handled"){result=value;break}
+    if(value.action==="transform"){e.text=value.text;result=value}
+    if(value.content){e.content=value.content;result=value}
+   }
+  }
+  return JSON.stringify({result,notes});
+ };
+})()`
+
+type runtime struct {
+	vm       *goja.Runtime
+	dispatch goja.Callable
+	cwd      string
+}
+
+func load(ctx context.Context, file string) (*runtime, []agent.Tool, error) {
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return nil, nil, err
+	}
+	code := api.Transform(string(data), api.TransformOptions{Loader: api.LoaderTS, Format: api.FormatCommonJS, Target: api.ES2020, Sourcefile: file})
+	if len(code.Errors) > 0 {
+		return nil, nil, errors.New(code.Errors[0].Text)
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		return nil, nil, err
+	}
+	rt := &runtime{vm: goja.New(), cwd: cwd}
+	rt.vm.SetMaxCallStackSize(2048)
+	stop := rt.interrupt(ctx)
+	v, err := rt.vm.RunString(prelude + "\n" + string(code.Code) + "\n" + postlude)
+	stop()
+	if err != nil {
+		return nil, nil, err
+	}
+	fn, ok := goja.AssertFunction(v)
+	if !ok {
+		return nil, nil, errors.New("invalid extension module")
+	}
+	rt.dispatch = fn
+	var defs []agent.Tool
+	_, err = rt.call(ctx, object{"type": "init"}, &defs)
+	return rt, defs, err
+}
+
+func (r *runtime) interrupt(ctx context.Context) func() {
+	timed, cancel := context.WithTimeout(ctx, 5*time.Second)
+	done := make(chan struct{})
+	stop := context.AfterFunc(timed, func() { r.vm.Interrupt(timed.Err()); close(done) })
+	return func() {
+		if !stop() {
+			<-done
+		}
+		cancel()
+		r.vm.ClearInterrupt()
+	}
+}
+
+func (r *runtime) call(ctx context.Context, event object, dst any) ([]string, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	event["cwd"] = r.cwd
+	raw, err := json.Marshal(event)
+	if err != nil {
+		return nil, err
+	}
+	defer r.interrupt(ctx)()
+	v, err := r.dispatch(goja.Undefined(), r.vm.ToValue(string(raw)))
+	if err != nil {
+		return nil, err
+	}
+	promise, ok := v.Export().(*goja.Promise)
+	if !ok || promise.State() == goja.PromiseStatePending {
+		return nil, errors.New("extension did not settle synchronously")
+	}
+	if promise.State() == goja.PromiseStateRejected {
+		return nil, fmt.Errorf("extension rejected: %s", promise.Result().String())
+	}
+	var reply struct {
+		Result json.RawMessage
+		Notes  []string
+	}
+	if err := json.Unmarshal([]byte(promise.Result().String()), &reply); err != nil {
+		return nil, err
+	}
+	if len(reply.Result) > 0 {
+		err = json.Unmarshal(reply.Result, dst)
+	}
+	return reply.Notes, err
+}

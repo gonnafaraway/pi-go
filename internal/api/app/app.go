@@ -19,6 +19,7 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/api/env"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/external/llm"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/external/mcp"
+	"github.com/gonnafaraway/pi-go/internal/api/integration/local/extensions"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/local/tools"
 	"github.com/gonnafaraway/pi-go/internal/api/repository/session"
 	"github.com/gonnafaraway/pi-go/internal/api/service/resources"
@@ -144,7 +145,18 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 			return err
 		}
 	}
-	c := chat.New(&client, set, log, log.History())
+	var active chat.Tools = set
+	if !o.NoExtensions && len(o.Extensions) > 0 {
+		ext, err := extensions.New(ctx, set, o.Extensions, o.NoTools, o.Exclude)
+		if err != nil {
+			return err
+		}
+		active = ext
+	}
+	c := chat.New(&client, active, log, log.History())
+	if o.Mode == "rpc" {
+		c.SetSource("rpc")
+	}
 	c.SetExpander(lib.Expand)
 	control := newController(&client)
 	control.registry = o.Registry

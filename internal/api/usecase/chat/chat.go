@@ -21,6 +21,7 @@ type Tools interface {
 type Journal interface{ Append(agent.Message) error }
 
 type Chat struct {
+	source        string
 	contextWindow int
 	autoCompact   bool
 	expand        func(string) string
@@ -33,6 +34,8 @@ type Chat struct {
 func New(model Model, tools Tools, log Journal, history []agent.Message) *Chat {
 	return &Chat{model: model, tools: tools, log: log, history: history}
 }
+
+func (c *Chat) SetSource(source string) { c.source = source }
 
 func (c *Chat) SetExpander(expand func(string) string) { c.expand = expand }
 
@@ -99,8 +102,29 @@ func (c *Chat) RunInput(ctx context.Context, prompt Input, emit func(agent.Event
 			return err
 		}
 		emit(agent.Event{Type: "turn_start"})
+		handled := 0
 		for _, input := range pending {
 			text := input.Text
+			if hooks, ok := c.tools.(interface {
+				Input(context.Context, string, string) (string, bool, []string, error)
+			}); ok {
+				source := c.source
+				if source == "" {
+					source = "interactive"
+				}
+				transformed, skip, notes, err := hooks.Input(ctx, text, source)
+				if err != nil {
+					return err
+				}
+				for _, note := range notes {
+					emit(agent.Event{Type: "extension_notify", Delta: note})
+				}
+				if skip {
+					handled++
+					continue
+				}
+				text = transformed
+			}
 			if c.expand != nil {
 				text = c.expand(text)
 			}
@@ -111,6 +135,9 @@ func (c *Chat) RunInput(ctx context.Context, prompt Input, emit func(agent.Event
 			if err := c.record(agent.Message{Role: "user", Content: content}, emit); err != nil {
 				return err
 			}
+		}
+		if handled > 0 && handled == len(pending) && turn == 0 {
+			return nil
 		}
 		partial := agent.Message{Role: "assistant", Content: []agent.Block{}, Timestamp: time.Now().UnixMilli()}
 		emit(agent.Event{Type: "message_start", Message: &partial})

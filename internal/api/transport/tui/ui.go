@@ -158,6 +158,8 @@ func (s *screen) refresh(bottom bool) {
 func (s *screen) event(e agent.Event) {
 	bottom := s.view.AtBottom()
 	switch e.Type {
+	case "extension_notify":
+		s.note(e.Delta)
 	case "message_update":
 		s.transcript.WriteString(safe(e.Delta))
 	case "message_start":

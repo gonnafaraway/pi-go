@@ -1,6 +1,6 @@
 # pi-go
 
-Native Go coding agent and embeddable agent loop. Early, partial port of [Pi](https://github.com/earendil-works/pi/tree/b26feb748c83e678aecd1945bf9706cde0b2b278). Uses Bubble Tea v2 for the full-screen terminal and the Go standard library for the agent and HTTP adapters. See [coverage and limitations](docs/port.md) before migrating a workflow.
+Native Go coding agent and embeddable agent loop. Early, partial port of [Pi](https://github.com/earendil-works/pi/tree/b26feb748c83e678aecd1945bf9706cde0b2b278). Uses Bubble Tea v2 for the terminal, esbuild and goja for optional extensions and the Go standard library for HTTP adapters. See [coverage and limitations](docs/port.md) before migrating a workflow.
 
 ## Quick start
 
@@ -96,6 +96,12 @@ Use `models.json` in the agent directory for additional chat endpoints. For exam
 ```
 
 An explicit API key takes precedence over an `api_key` entry in the agent directory's `auth.json`, then the provider's `apiKey` and finally its standard environment variable on its built-in URL. The client supports literal keys, environment interpolation and provider headers. Command-based secrets and OAuth entries are not executed. An explicit `--base-url` bypasses stored keys and provider headers.
+
+## Explicit extensions
+
+Pass `-e path/to/extension.ts` or `--extension path/to/extension.js` once per module. The Go-hosted runtime supports a subset of Pi's TypeScript extension API. Tests run the upstream `hello.ts`, `protected-paths.ts` and `input-transform.ts` examples unchanged. Use `--no-extensions` to disable loading.
+
+Supported operations include `registerTool`, `defineTool`, basic Type schemas, `input` transformations, `tool_call` blocking, `tool_result` content transforms and immediate promises. Hooks run serially. The bridge has no Node built-ins, external module resolution, interactive extension UI or asynchronous I/O event loop. Load trusted modules only. Hooks can see prompts and tool data, and are not an operating-system security boundary. RPC user Bash execution is separate from model tool hooks.
 
 ## MCP tools
 

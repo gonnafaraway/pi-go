@@ -20,7 +20,11 @@ func (c *Chat) invoke(ctx context.Context, b agent.Block) agent.Message {
 	var content []agent.Block
 	err := ctx.Err()
 	if err == nil {
-		if multi, ok := c.tools.(ContentTools); ok {
+		if handler, ok := c.tools.(interface {
+			ExecuteCall(context.Context, agent.Block) ([]agent.Block, error)
+		}); ok {
+			content, err = handler.ExecuteCall(ctx, b)
+		} else if multi, ok := c.tools.(ContentTools); ok {
 			content, err = multi.ExecuteContent(ctx, b.Name, b.Arguments)
 		} else {
 			var text string
