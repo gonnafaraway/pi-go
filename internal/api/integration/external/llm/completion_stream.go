@@ -173,6 +173,7 @@ func (c Client) readCompletion(
 		if event.Usage != nil {
 			m.Usage = event.Usage.normalized()
 			c.applyRouterCost(data, m.Usage, meta)
+			c.updates.setUsage(m.Usage)
 		}
 		return state.accept(event, m, delta, c.updates)
 	})

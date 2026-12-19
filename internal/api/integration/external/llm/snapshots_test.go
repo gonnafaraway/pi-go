@@ -27,6 +27,27 @@ func TestImmutableStreamPrefixes(t *testing.T) {
 	}
 }
 
+func TestImmutableStreamUsage(t *testing.T) {
+	var snapshots []*agent.Usage
+	u := updates{indices: map[streamKey]int{}, emit: func(e agent.Update) {
+		if e.Type == "text_delta" {
+			snapshots = append(snapshots, e.Partial.Usage)
+		}
+	}}
+	usage := &agent.Usage{Input: 20, Cost: &agent.Cost{}}
+	for i := 1; i <= 3; i++ {
+		usage.Output = i
+		usage.Cost.Total = float64(i)
+		u.setUsage(usage)
+		u.push(0, "text", "a", "", "")
+	}
+	for i, snapshot := range snapshots {
+		if snapshot.Output != i+1 || snapshot.Cost.Total != float64(i+1) {
+			t.Fatalf("usage changed after delta %d: %+v", i, snapshot)
+		}
+	}
+}
+
 func TestGoogleThinking(t *testing.T) {
 	input := `data: {"candidates":[{"content":{"parts":[{"thought":true,"text":"plan","thoughtSignature":"YWJj"}]}}]}
 data: {"candidates":[{"content":{"parts":[{"thought":true,"text":" more"},{"text":"yes","thoughtSignature":"ZGVm"},{"text":"!"}]},"finishReason":"STOP"}],"usageMetadata":{"thoughtsTokenCount":3,"candidatesTokenCount":1}}`

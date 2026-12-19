@@ -191,6 +191,7 @@ func (s *mistralStream) accept(chunk mistralChunk, m *agent.Message) error {
 	}
 	if chunk.Usage != nil {
 		m.Usage = chunk.Usage.normalized()
+		s.updates.setUsage(m.Usage)
 	}
 	if len(chunk.Choices) == 0 {
 		return nil

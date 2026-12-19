@@ -150,6 +150,9 @@ func googleStream(r io.Reader, delta func(string), m *agent.Message, listeners .
 				TotalTokens: u.TotalTokenCount,
 			}
 		}
+		if e.UsageMetadata != nil {
+			u.setUsage(m.Usage)
+		}
 		if len(e.Candidates) == 0 {
 			return nil
 		}

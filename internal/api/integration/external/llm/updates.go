@@ -154,7 +154,21 @@ func (u *updates) end(i int, b agent.Block) {
 	u.send(i, strings.ToLower(b.Type), "end", "")
 }
 
+// setUsage snapshots mutable counters so earlier deltas retain their totals.
+func (u *updates) setUsage(usage *agent.Usage) {
+	if u == nil || usage == nil {
+		return
+	}
+	snapshot := *usage
+	if usage.Cost != nil {
+		cost := *usage.Cost
+		snapshot.Cost = &cost
+	}
+	u.partial.Usage = &snapshot
+}
+
 func (u *updates) finish(m agent.Message) {
+	u.setUsage(m.Usage)
 	used := map[int]bool{}
 	for _, b := range m.Content {
 		kind := strings.ToLower(b.Type)

@@ -9,7 +9,7 @@ type Cost struct {
 	Output            float64 `json:"output"`
 	CacheRead         float64 `json:"cacheRead"`
 	CacheWrite        float64 `json:"cacheWrite"`
-	Total             float64 `json:"total,omitempty"`
+	Total             float64 `json:"total"`
 }
 type Usage struct {
 	Reasoning    int   `json:"reasoning,omitempty"`

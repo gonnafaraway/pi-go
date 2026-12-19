@@ -112,6 +112,7 @@ func (s *bedrockStream) frame(f eventstream.Message) error {
 				}
 			}
 			s.message.Usage = u
+			s.updates.setUsage(u)
 		}
 	default:
 		return fmt.Errorf("unsupported Bedrock event %q", kind.String())

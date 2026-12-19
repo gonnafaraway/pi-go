@@ -302,6 +302,7 @@ func responsesStream(r io.Reader, delta func(string), m *agent.Message, listener
 			}
 			if e.Response.Usage != nil {
 				m.Usage = e.Response.Usage.normalized()
+				u.setUsage(m.Usage)
 			}
 			for i, b := range e.Response.Output {
 				if err := merge(i, b); err != nil {

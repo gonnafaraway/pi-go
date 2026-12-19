@@ -149,6 +149,9 @@ func anthropicStream(r io.Reader, delta func(string), m *agent.Message, listener
 			m.Usage.Output = e.Usage.Output
 			m.Usage.TotalTokens = m.Usage.Input + m.Usage.Output + m.Usage.CacheRead + m.Usage.CacheWrite
 		}
+		if e.Usage != nil || e.Message.Usage != nil {
+			u.setUsage(m.Usage)
+		}
 		switch e.Type {
 		case "error":
 			return fmt.Errorf("provider: %s", e.Error.Message)

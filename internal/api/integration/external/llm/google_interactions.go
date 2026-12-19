@@ -239,6 +239,7 @@ func (s *indexedBlocks) completeInteraction(e interactionEvent) error {
 			Reasoning:   u.Thoughts,
 			TotalTokens: u.Total,
 		}
+		s.updates.setUsage(m.Usage)
 	}
 	switch raw.Status {
 	case "completed":
