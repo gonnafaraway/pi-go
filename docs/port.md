@@ -18,7 +18,7 @@ Source baseline [earendil-works/pi b26feb7](https://github.com/earendil-works/pi
 | Evals | Case discovery parsing, paired planning, callback runner, schema v3 report with operational totals, incomplete pairs, flaky flags and lift | Docker runner, Vitest adapter and original suites |
 | Schema | Go builders, Draft 7 and 2020-12 validation via jsonschema/v6, pointer diagnostics, numeric and boolean conversion, arrays, optional nulls, local references | TypeBox conversion edge cases, unresolved reference handling, bytes and bigint extensions, full conformance suite |
 | Execution environment | Protocol v1 framing, caller-supplied duplex client, stdio file service, handles, binary transfers, file metadata, directory pages, bounded listFiles, client cancellation, exec with process groups and output events | SSH deployment, output pacing and spill files, interactive processes, PTY, search, watch, file identity, reconnect, complete filesystem and timeout semantics |
-| Chord | Atomic SQLite schema migrations for durable checkpoints | Host and facet runtime, replicated state, links, stores, jobs and client surfaces |
+| Chord | Atomic SQLite schema migrations for durable checkpoints, JSON diff, revision tracking, immutable replay and path dictionary encoding | Host and facet runtime, incremental drafts, replicated state, links, stores, jobs and client surfaces |
 | Other packages | CLI options, Go types and integration tests cover parts of env, schema and eval needs | Desktop applications |
 
 Additional providers use compatibility endpoints. Presets are examples. Tests exercise local HTTP fixtures and files without paid API calls. External model availability and behavior vary.
