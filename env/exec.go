@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/gonnafaraway/pi-go/internal/api/integration/local/tools"
 	"github.com/gonnafaraway/pi-go/internal/processgroup"
 )
 
@@ -59,9 +60,7 @@ func (o *output) emit(p []byte) error {
 
 func shellArgs(shell, command string) []string {
 	if runtime.GOOS == "windows" {
-		if shell == "" {
-			shell = "powershell.exe"
-		}
+
 		name := strings.ToLower(filepath.Base(shell))
 		if strings.HasPrefix(name, "powershell") || strings.HasPrefix(name, "pwsh") {
 			return []string{shell, "-NoProfile", "-NonInteractive", "-Command", command}
@@ -70,10 +69,7 @@ func shellArgs(shell, command string) []string {
 			return []string{shell, "/d", "/c", command}
 		}
 	}
-	if shell == "" {
-		shell = "/bin/sh"
-	}
-	return []string{shell, "-c", command}
+	return nil
 }
 
 func execFrame(parent context.Context, id uint32, q operation, send func(Frame) error) Frame {
@@ -100,18 +96,28 @@ func execFrame(parent context.Context, id uint32, q operation, send func(Frame) 
 		ctx, cancel = context.WithTimeout(parent, time.Duration(min(*q.TimeoutMS, 2147483647))*time.Millisecond)
 		defer cancel()
 	}
-	cmd := exec.Command(args[0], args[1:]...)
-	cmd.Dir = q.CWD
-	cmd.Env = []string{}
+	environ := []string{}
 	if q.InheritEnv == nil || *q.InheritEnv {
-		cmd.Env = os.Environ()
+		environ = os.Environ()
 	}
 	for k, v := range q.Env {
 		if k == "" || strings.ContainsAny(k, "=\x00") {
 			return fail("EINVAL", "invalid environment variable")
 		}
-		cmd.Env = append(cmd.Env, k+"="+v)
+		environ = append(environ, k+"="+v)
 	}
+	var cmd *exec.Cmd
+	if len(args) == 0 {
+		var err error
+		cmd, err = tools.BashCommand(q.ShellPath, *q.Command, environ)
+		if err != nil {
+			return fail("shell_unavailable", err.Error())
+		}
+	} else {
+		cmd = exec.Command(args[0], args[1:]...)
+		cmd.Env = environ
+	}
+	cmd.Dir = q.CWD
 	stdout := &output{id: id, send: send, stream: "stdout"}
 	stderr := &output{id: id, send: send, stream: "stderr"}
 	cmd.Stdout = stdout

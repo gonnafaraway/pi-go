@@ -25,7 +25,7 @@ func TestPipeProcess(t *testing.T) {
 }
 func TestAgentEnvironment(t *testing.T) {
 	t.Setenv("PI_ENV_PIPE_HELPER", "yes")
-	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
 	defer cancel()
 	exe, err := os.Executable()
 	if err != nil {
@@ -42,7 +42,7 @@ func TestAgentEnvironment(t *testing.T) {
 		shell = "powershell"
 		cmd = "Get-Content demo.txt"
 	}
-	remote, err := c.Tools(dir, "read", "edit", "write", shell)
+	remote, err := c.Tools(dir, "read", "edit", "write", "bash", shell)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,6 +67,11 @@ func TestAgentEnvironment(t *testing.T) {
 	raw, _ := json.Marshal(map[string]string{"command": cmd})
 	if got := run(shell, string(raw)); !strings.Contains(got, "fixed") {
 		t.Fatal(got)
+	}
+	if runtime.GOOS == "windows" {
+		if got := run("bash", `{"command":"cat demo.txt"}`); !strings.Contains(got, "fixed") {
+			t.Fatal(got)
+		}
 	}
 	if _, err = tools.Execute(ctx, "grep", nil); err == nil {
 		t.Fatal("disabled tool ran")

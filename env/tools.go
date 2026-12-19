@@ -145,15 +145,16 @@ func (t *Tools) shell(ctx context.Context, name, command string, seconds *float6
 	if err != nil {
 		return "", err
 	}
-	argv := []string{"bash", "-c", command}
+	fields := object{"cwd": t.cwd, "inheritEnv": true, "env": object{}}
 	if name == "powershell" {
 		binary := "pwsh"
 		if t.connection.Hello.OS == "windows" {
 			binary = "powershell.exe"
 		}
-		argv = []string{binary, "-NoProfile", "-NonInteractive", "-Command", command}
+		fields["argv"] = []string{binary, "-NoProfile", "-NonInteractive", "-Command", command}
+	} else {
+		fields["command"] = command
 	}
-	fields := object{"argv": argv, "cwd": t.cwd, "inheritEnv": true, "env": object{}}
 	if timeout > 0 {
 		fields["timeoutMs"] = timeout.Milliseconds()
 	}

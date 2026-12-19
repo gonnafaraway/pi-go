@@ -81,30 +81,41 @@ func (s Set) shellCommand(name, command string) (*exec.Cmd, error) {
 		}
 		return exec.Command(binary, "-NoProfile", "-NonInteractive", "-Command", command), nil
 	}
-	path, err := bashPath(s.shellPath)
-	if err != nil {
-		return nil, err
-	}
 	if s.prefix != "" {
 		command = s.prefix + "\n" + command
 	}
+	return BashCommand(s.shellPath, command, os.Environ())
+}
+
+// BashCommand prepares the platform transport with the caller's environment.
+// A non-nil empty slice isolates the command from inherited variables.
+func BashCommand(custom, command string, environ []string) (*exec.Cmd, error) {
+	path, err := bashPath(custom)
+	if err != nil {
+		return nil, err
+	}
+	newCommand := func(args ...string) *exec.Cmd {
+		cmd := exec.Command(path, args...)
+		cmd.Env = environ
+		return cmd
+	}
 	if runtime.GOOS != "windows" || !strings.EqualFold(filepath.Base(path), "bash.exe") {
-		return exec.Command(path, "-c", command), nil
+		return newCommand("-c", command), nil
 	}
 	root := os.Getenv("SystemRoot")
 	for _, dir := range []string{"System32", "Sysnative"} {
 		if strings.EqualFold(path, filepath.Join(root, dir, "bash.exe")) {
-			cmd := exec.Command(path, "-s")
+			cmd := newCommand("-s")
 			cmd.Stdin = strings.NewReader(command + "\n")
 			return cmd, nil
 		}
 	}
 	if strings.Contains(strings.ToLower(path), "\\windowsapps\\") {
-		return exec.Command(path, "-c", command), nil
+		return newCommand("-c", command), nil
 	}
 	// MSYS may truncate long quoted argv values. Expand once inside Bash and
 	// clear the transport variable before running the first command.
 	cmd := exec.Command(path, "-c", `: "${PI_BASH_COMMAND?missing command}"; eval -- "unset PI_BASH_COMMAND; $PI_BASH_COMMAND"`)
-	cmd.Env = append(os.Environ(), "PI_BASH_COMMAND="+command)
+	cmd.Env = append(environ, "PI_BASH_COMMAND="+command)
 	return cmd, nil
 }
