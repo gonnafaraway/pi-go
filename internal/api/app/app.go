@@ -32,6 +32,18 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 	if err != nil {
 		return err
 	}
+	if o.Export != "" {
+		log, err := session.Load(o.Export)
+		if err != nil {
+			return err
+		}
+		path, err := log.Export(o.Output)
+		if err != nil {
+			return err
+		}
+		_, err = fmt.Fprintln(out, path)
+		return err
+	}
 	if o.Version {
 		_, _ = fmt.Fprintln(out, "pi-go 0.1.0")
 		return nil
@@ -83,14 +95,31 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 	if err != nil {
 		return err
 	}
-	log, history, err := session.Open(o.Dir, o.Session, o.Continue, o.NoSession)
+	var log *session.Log
+	if o.Fork != "" {
+		if o.Session != "" || o.NoSession || o.Continue {
+			return errors.New("--fork conflicts with other session selectors")
+		}
+		source, loadErr := session.Load(o.Fork)
+		if loadErr != nil {
+			return loadErr
+		}
+		log, _, err = source.Fork("", true)
+	} else {
+		log, _, err = session.Open(o.Dir, o.Session, o.Continue, o.NoSession)
+	}
 	if err != nil {
 		return err
 	}
-	c := chat.New(client, set, log, history)
+	if o.Name != "" {
+		if err := log.Rename(o.Name); err != nil {
+			return err
+		}
+	}
+	c := chat.New(client, set, log, log.History())
 	c.SetExpander(lib.Expand)
 	if o.Mode == "rpc" {
-		return rpc.Serve(ctx, in, out, c, rpc.State{ID: log.ID, Path: log.Path, Provider: o.Provider, Model: o.Model})
+		return rpc.Serve(ctx, in, out, c, rpc.State{Log: log, ID: log.ID, Path: log.Path, Provider: o.Provider, Model: o.Model})
 	}
 	return cli.Run(ctx, o, in, out, stderr, c, log.Path)
 }

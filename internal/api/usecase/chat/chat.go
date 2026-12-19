@@ -128,3 +128,6 @@ func (c *Chat) PromptQueued(ctx context.Context, prompt string, emit func(agent.
 	}
 	return errors.New("turn limit reached (64)")
 }
+
+// Switch replaces history and its journal while the conversation is idle.
+func (c *Chat) Switch(log Journal, history []agent.Message) { c.log = log; c.history = history }

@@ -4,13 +4,13 @@ package session
 import (
 	"bufio"
 	"crypto/rand"
-	"encoding/hex"
+
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
+
 	"strings"
 	"time"
 
@@ -18,17 +18,9 @@ import (
 )
 
 type Log struct {
-	ID, Path string
-	parent   *string
-}
-type entry struct {
-	Type      string         `json:"type"`
-	ID        string         `json:"id"`
-	Parent    *string        `json:"parentId"`
-	Timestamp string         `json:"timestamp"`
-	Message   *agent.Message `json:"message,omitempty"`
-	Version   int            `json:"version,omitempty"`
-	CWD       string         `json:"cwd,omitempty"`
+	ID, Path, Name string
+	entries        []Entry
+	parent         *string
 }
 
 func uuid() string {
@@ -66,6 +58,9 @@ func latest(dir string) (string, error) {
 }
 
 func Open(dir, file string, resume, disabled bool) (*Log, []agent.Message, error) {
+	return open(dir, file, resume, disabled, "")
+}
+func open(dir, file string, resume, disabled bool, parent string) (*Log, []agent.Message, error) {
 	l := &Log{ID: uuid()}
 	if disabled {
 		return l, nil, nil
@@ -100,7 +95,7 @@ func Open(dir, file string, resume, disabled bool) (*Log, []agent.Message, error
 	if err := os.MkdirAll(filepath.Dir(l.Path), 0700); err != nil {
 		return nil, nil, err
 	}
-	err = l.write(entry{Type: "session", ID: l.ID, Version: 3, CWD: cwd}, os.O_CREATE|os.O_EXCL)
+	err = l.write(Entry{ParentSession: parent, Type: "session", ID: l.ID, Version: 3, CWD: cwd}, os.O_CREATE|os.O_EXCL)
 	return l, nil, err
 }
 
@@ -112,10 +107,10 @@ func (l *Log) load() ([]agent.Message, error) {
 	defer func() { _ = f.Close() }()
 	scan := bufio.NewScanner(f)
 	scan.Buffer(nil, 64<<20)
-	entries := map[string]entry{}
+	entries := map[string]Entry{}
 	header := false
 	for scan.Scan() {
-		var e entry
+		var e Entry
 		if err := json.Unmarshal(scan.Bytes(), &e); err != nil {
 			return nil, fmt.Errorf("read session: %w", err)
 		}
@@ -133,14 +128,12 @@ func (l *Log) load() ([]agent.Message, error) {
 		if e.Parent != nil && entries[*e.Parent].ID == "" {
 			return nil, errors.New("unknown session parent")
 		}
-		if e.Type == "compaction" || e.Type == "branch_summary" {
-			return nil, fmt.Errorf("unsupported session entry %s", e.Type)
-		}
 		if e.Type == "message" && e.Message == nil {
 			return nil, errors.New("missing message")
 		}
 		entries[e.ID] = e
-		l.parent = &e.ID
+		e.raw = append(json.RawMessage(nil), scan.Bytes()...)
+		l.remember(e)
 	}
 	if err := scan.Err(); err != nil {
 		return nil, err
@@ -148,20 +141,12 @@ func (l *Log) load() ([]agent.Message, error) {
 	if !header {
 		return nil, errors.New("empty session file")
 	}
-	var history []agent.Message
-	for id := l.parent; id != nil; {
-		e := entries[*id]
-		if e.Message != nil {
-			history = append(history, *e.Message)
-		}
-		id = e.Parent
-	}
-	slices.Reverse(history)
-	return history, nil
+	return l.History(), nil
 }
-
-func (l *Log) write(e entry, flags int) error {
-	e.Timestamp = time.Now().UTC().Format(time.RFC3339Nano)
+func (l *Log) write(e Entry, flags int) error {
+	if e.Timestamp == "" {
+		e.Timestamp = time.Now().UTC().Format(time.RFC3339Nano)
+	}
 	f, err := os.OpenFile(l.Path, flags|os.O_WRONLY, 0600)
 	if err != nil {
 		return err
@@ -171,15 +156,5 @@ func (l *Log) write(e entry, flags int) error {
 }
 
 func (l *Log) Append(m agent.Message) error {
-	if l.Path == "" {
-		return nil
-	}
-	var b [8]byte
-	rand.Read(b[:])
-	id := hex.EncodeToString(b[:])
-	if err := l.write(entry{Type: "message", ID: id, Parent: l.parent, Message: &m}, os.O_APPEND); err != nil {
-		return err
-	}
-	l.parent = &id
-	return nil
+	return l.appendEntry(Entry{Type: "message", Message: &m})
 }

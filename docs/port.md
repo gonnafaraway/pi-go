@@ -6,9 +6,9 @@ Source baseline [earendil-works/pi b26feb7](https://github.com/earendil-works/pi
 |---|---|---|
 | AI | Streaming Chat Completions and Anthropic Messages, tool argument assembly, limited retries for 429 and 5xx | Responses API, OAuth, native adapters for other providers, usage and pricing, thinking, images, full model catalog |
 | Agent | Steering and follow-up queues, context cancellation, sequential tools, result feedback and events, injectable Go interfaces | Parallel scheduling, context compaction |
-| Coding agent | Text REPL, print, JSON events, RPC subset, explicit Markdown commands and skills, local AGENTS.md | Full extension API, package manager, project trust prompts, settings UI, HTML export |
+| Coding agent | Text REPL, print, JSON events, RPC subset, explicit Markdown commands and skills, local AGENTS.md, standalone HTML export | Full extension API, package manager, project trust prompts, settings UI |
 | Tools | Text read/write, exact multi-edit, Bash, PowerShell, ls, find, grep | Fuzzy edits, image reads, gitignore parity, output spill files |
-| Sessions | Append-only JSONL, v3-style headers and parent links, latest branch replay | Full interchange, branch selection, migration, compaction entries and summaries |
+| Sessions | Append-only JSONL, v3-style headers and parent links, tree inspection, incremental entries, names, switching, fork and clone, replay of summary entries | Full interchange, migration, interactive branch selection, extension metadata projection |
 | TUI | Line-based terminal interaction | Component library, rich editor, keyboard chords, themes, inline rendering |
 | MCP | Explicit stdio servers, initialization, paginated discovery, direct tool calls | HTTP, stateless protocol, OAuth, resources, reconnection, dynamic tool discovery |
 | Other packages | CLI options, Go types and integration tests cover parts of env, schema and eval needs | Codemode, durable workflows, telemetry, upstream evaluation framework and desktop applications |
@@ -17,7 +17,7 @@ Additional providers use compatibility endpoints. Presets are examples. Tests ex
 
 ## Protocol boundaries
 
-RPC commands are `prompt`, `steer`, `follow_up`, `set_steering_mode`, `set_follow_up_mode`, `clear_queue`, `abort`, `get_state`, `get_messages` and `get_last_assistant_text`. Each request is one JSON object with `type` and optional string `id`. A prompt also needs `message`. During streaming, pass streamingBehavior steer or followUp to queue a prompt. One active turn per process. JSON events are Go-specific and do not implement every field of the TypeScript protocol. Tool argument fragments are collected before executing any calls. A conversation stops after 64 model requests per prompt.
+RPC commands are `prompt`, `steer`, `follow_up`, `set_steering_mode`, `set_follow_up_mode`, `clear_queue`, `abort`, `get_state`, `get_messages` and `get_last_assistant_text`. Session commands include `get_entries`, `get_tree`, `get_fork_messages`, `fork`, `clone`, `new_session`, `switch_session`, `set_session_name` and `export_html`. Each request is one JSON object with `type` and optional string `id`. A prompt also needs `message`. During streaming, pass streamingBehavior steer or followUp to queue a prompt. One active turn per process. JSON events are Go-specific and do not implement every field of the TypeScript protocol. Tool argument fragments are collected before executing any calls. A conversation stops after 64 model requests per prompt.
 
 Use separate session files from upstream Pi. This implementation writes its own message subset. Existing Pi entries can contain unsupported content. Never share a log between concurrent writers.
 

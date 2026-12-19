@@ -20,6 +20,8 @@ pi --provider openai --tools read,grep,ls,find -p "Summarize this repository"
 pi --provider anthropic --no-tools @README.md "Review the documentation"
 pi --provider openai --session review.jsonl
 pi --provider openai --session review.jsonl -p "What did we decide?"
+pi --fork review.jsonl --name experiment -p "Explore another approach"
+pi --export review.jsonl review.html
 git diff | pi --no-tools --no-session -p "Review the patch"
 pi --mode json -p "Inspect the failing tests"
 ```

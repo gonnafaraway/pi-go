@@ -10,6 +10,7 @@ import (
 )
 
 type Options struct {
+	Export, Output, Name, Fork                                                                string
 	MCP                                                                                       string
 	NoMCP                                                                                     bool
 	Prompts, Skills                                                                           string
@@ -44,6 +45,9 @@ func Parse(argv []string, stderr io.Writer) (Options, error) {
 	f.StringVar(&o.Skills, "skill", "", "SKILL.md file or skills directory")
 	f.StringVar(&o.MCP, "mcp-config", "", "trusted stdio MCP configuration file")
 	f.BoolVar(&o.NoMCP, "no-mcp", false, "disable MCP servers")
+	f.StringVar(&o.Export, "export", "", "export a session to HTML and exit")
+	f.StringVar(&o.Fork, "fork", "", "copy an existing session into a new branch")
+	f.StringVar(&o.Name, "name", "", "name this session")
 	f.StringVar(&o.Provider, "provider", os.Getenv("PI_PROVIDER"), "provider name")
 	f.StringVar(&o.Model, "model", os.Getenv("PI_MODEL"), "model ID or provider/model")
 	f.StringVar(&o.BaseURL, "base-url", os.Getenv("PI_BASE_URL"), "custom API root (supply a key explicitly)")
@@ -69,6 +73,13 @@ func Parse(argv []string, stderr io.Writer) (Options, error) {
 	f.BoolVar(&o.List, "list-models", false, "list provider presets")
 	if err := f.Parse(argv); err != nil {
 		return o, err
+	}
+	if o.Export != "" {
+		if f.NArg() > 1 {
+			return o, fmt.Errorf("expected one output path")
+		}
+		o.Output = f.Arg(0)
+		return o, nil
 	}
 	if o.Mode != "text" && o.Mode != "json" && o.Mode != "rpc" {
 		return o, fmt.Errorf("invalid mode %q", o.Mode)

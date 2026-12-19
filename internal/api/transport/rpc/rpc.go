@@ -6,16 +6,19 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"strings"
 	"sync"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
+	"github.com/gonnafaraway/pi-go/internal/api/repository/session"
 	"github.com/gonnafaraway/pi-go/internal/api/usecase/chat"
 )
 
-type State struct{ ID, Path, Provider, Model string }
+type State struct {
+	ID, Path, Provider, Model string
+	Log                       *session.Log
+}
 type request struct {
 	ID, Type, Message, Mode, StreamingBehavior                   string
 	Name, SessionPath, ParentSession, EntryID, Since, OutputPath string
@@ -96,9 +99,13 @@ func (s *server) handle(ctx context.Context, r request) (any, error) {
 	switch r.Type {
 	case "get_state":
 		steer, follow, n := s.queue.State()
+		name := ""
+		if s.state.Log != nil {
+			name = s.state.Log.Name
+		}
 		return object{
 			"model":       object{"id": s.state.Model, "provider": s.state.Provider},
-			"isStreaming": s.cancel != nil, "sessionId": s.state.ID, "sessionFile": s.state.Path,
+			"sessionName": name, "isStreaming": s.cancel != nil, "sessionId": s.state.ID, "sessionFile": s.state.Path,
 			"isCompacting": false, "autoCompactionEnabled": false, "thinkingLevel": "off",
 			"steeringMode": steer, "followUpMode": follow, "pendingMessageCount": n, "messageCount": len(s.history),
 		}, nil
@@ -154,7 +161,7 @@ func (s *server) handle(ctx context.Context, r request) (any, error) {
 		}
 		return object{"disposition": "queued"}, nil
 	default:
-		return nil, fmt.Errorf("unsupported command %q", r.Type)
+		return s.sessionCommand(r)
 	}
 }
 
