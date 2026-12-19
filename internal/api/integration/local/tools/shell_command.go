@@ -8,7 +8,29 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 )
+
+func shellEnvironment(inherited []string, meta agent.ShellContext) []string {
+	values := map[string]string{"PI_SESSION_ID": meta.ID, "PI_SESSION_FILE": meta.File, "PI_PROVIDER": meta.Provider, "PI_MODEL": meta.Model, "PI_REASONING_LEVEL": meta.Thinking}
+	result := make([]string, 0, len(inherited)+len(values))
+	for _, pair := range inherited {
+		key, _, _ := strings.Cut(pair, "=")
+		if runtime.GOOS == "windows" {
+			key = strings.ToUpper(key)
+		}
+		if _, ok := values[key]; !ok {
+			result = append(result, pair)
+		}
+	}
+	for key, value := range values {
+		if value != "" {
+			result = append(result, key+"="+value)
+		}
+	}
+	return result
+}
 
 func bashPath(custom string) (string, error) {
 	if custom != "" {

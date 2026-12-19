@@ -24,11 +24,13 @@ func TestRepairProject(t *testing.T) {
 	agentDir := t.TempDir()
 	t.Setenv("PI_CODING_AGENT_DIR", agentDir)
 	t.Setenv("GOWORK", "off")
+	t.Setenv("PI_SESSION_ID", "stale")
+	t.Setenv("PI_SESSION_FILE", "old")
 	t.Setenv("GOPROXY", "off")
 	for path, data := range map[string]string{
 		"go.mod":      "module example.org/repair\n\ngo 1.22\n",
 		"sum.go":      "package repair\nfunc sum(a,b int) int { return a-b }\n",
-		"sum_test.go": "package repair\nimport \"testing\"\nfunc TestSum(t *testing.T){if sum(4,3)!=7{t.Fatal(\"incorrect sum\")}}\n",
+		"sum_test.go": "package repair\nimport (\"testing\";\"os\";\"path/filepath\")\nfunc TestSum(t *testing.T){if os.Getenv(\"PI_SESSION_ID\")==\"\"||os.Getenv(\"PI_SESSION_ID\")==\"stale\"||filepath.Base(os.Getenv(\"PI_SESSION_FILE\"))!=\"repair.jsonl\"||os.Getenv(\"PI_MODEL\")!=\"repair-model\"||os.Getenv(\"PI_PROVIDER\")!=\"openai\"||os.Getenv(\"PI_REASONING_LEVEL\")!=\"high\"{t.Fatal(\"wrong session environment\")};if sum(4,3)!=7{t.Fatal(\"incorrect sum\")}}\n",
 	} {
 		if err := os.WriteFile(path, []byte(data), 0600); err != nil {
 			t.Fatal(err)
@@ -83,7 +85,7 @@ func TestRepairProject(t *testing.T) {
 	defer func() { _ = in.Close() }()
 	log := filepath.Join(agentDir, "repair.jsonl")
 	var out, stderr bytes.Buffer
-	argv := []string{"--provider", "openai", "--api-key", "unit-test", "--base-url", server.URL + "/v1", "--no-context-files", "--tools", "read,edit," + shell, "--session", log, "-p", "Repair sum"}
+	argv := []string{"--provider", "openai", "--model", "repair-model", "--thinking", "high", "--api-key", "unit-test", "--base-url", server.URL + "/v1", "--no-context-files", "--tools", "read,edit," + shell, "--session", log, "-p", "Repair sum"}
 	err = Run(t.Context(), argv, in, &out, &stderr)
 	if err != nil || out.String() != "Repaired\n" || int(count.Load()) != len(steps) {
 		t.Fatal(err, out.String(), stderr.String())

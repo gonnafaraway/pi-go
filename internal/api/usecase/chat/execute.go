@@ -43,6 +43,16 @@ func (c *Chat) invoke(ctx context.Context, b agent.Block) agent.Message {
 }
 
 func (c *Chat) execute(ctx context.Context, blocks []agent.Block, truncated bool, emit func(agent.Event)) ([]agent.Message, error) {
+	var meta agent.ShellContext
+	if log, ok := c.log.(interface{ SessionIdentity() (string, string) }); ok {
+		meta.ID, meta.File = log.SessionIdentity()
+	}
+	if model, ok := c.model.(interface {
+		ModelIdentity() (string, string, string)
+	}); ok {
+		meta.Provider, meta.Model, meta.Thinking = model.ModelIdentity()
+	}
+	ctx = agent.WithShellContext(ctx, meta)
 	var calls []agent.Block
 	policy, parallel := c.tools.(ParallelTools)
 	for _, b := range blocks {

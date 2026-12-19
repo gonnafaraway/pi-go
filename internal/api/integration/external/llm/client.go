@@ -28,6 +28,8 @@ type Client struct {
 	BaseURL, Key, Provider, Model, System string
 }
 
+func (c Client) ModelIdentity() (string, string, string) { return c.Provider, c.Model, c.Thinking }
+
 func (c Client) ContextSize() int {
 	meta, _ := catalog.Lookup(c.Provider, c.Model)
 	return meta.ContextWindow

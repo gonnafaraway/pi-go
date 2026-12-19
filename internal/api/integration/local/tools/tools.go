@@ -195,6 +195,7 @@ func (s Set) runShell(ctx context.Context, name string, a args) (ShellResult, er
 	if err != nil {
 		return ShellResult{}, err
 	}
+	cmd.Env = shellEnvironment(cmd.Environ(), agent.ShellContextFrom(ctx))
 	cmd.WaitDelay = time.Second
 	var out shellOutput
 	defer out.close()

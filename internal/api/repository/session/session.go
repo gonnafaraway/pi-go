@@ -182,6 +182,8 @@ func (l *Log) write(e Entry, flags int) error {
 	return errors.Join(err, f.Close())
 }
 
+func (l *Log) SessionIdentity() (string, string) { return l.ID, l.Path }
+
 func (l *Log) Append(m agent.Message) error {
 	return l.appendEntry(Entry{Type: "message", Message: &m})
 }
