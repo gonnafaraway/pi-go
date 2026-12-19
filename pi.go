@@ -12,6 +12,7 @@ import (
 )
 
 type (
+	Input         = chat.Input
 	ModelInfo     = catalog.Model
 	Cost          = agent.Cost
 	ParallelTools = chat.ParallelTools

@@ -8,13 +8,14 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"net/http"
+
 	"strings"
 	"sync"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/local/tools"
 	"github.com/gonnafaraway/pi-go/internal/api/repository/session"
+	"github.com/gonnafaraway/pi-go/internal/api/service/attachment"
 	"github.com/gonnafaraway/pi-go/internal/api/usecase/chat"
 )
 
@@ -218,13 +219,18 @@ func (s *server) handle(ctx context.Context, r request) (any, error) {
 		if s.shell {
 			return nil, errors.New("bash running")
 		}
-		if len(r.Images) > 0 && (r.Type != "prompt" || s.cancel != nil) {
-			return nil, errors.New("queued images are not supported")
-		}
-		for _, img := range r.Images {
+		for i, img := range r.Images {
 			data, err := base64.StdEncoding.DecodeString(img.Data)
-			if err != nil || img.Type != "image" || !strings.HasPrefix(img.MIMEType, "image/") || http.DetectContentType(data) != img.MIMEType {
+			if err != nil || img.Type != "image" {
 				return nil, errors.New("invalid image attachment")
+			}
+			block, note, err := attachment.Prepare(data, img.MIMEType)
+			if err != nil {
+				return nil, err
+			}
+			r.Images[i] = block
+			if note != "" {
+				r.Message += "\n" + note
 			}
 		}
 		if strings.TrimSpace(r.Message) == "" {
@@ -241,7 +247,7 @@ func (s *server) handle(ctx context.Context, r request) (any, error) {
 			return nil, errors.New("agent busy: specify streamingBehavior steer or followUp")
 		}
 		follow := r.Type == "follow_up" || r.Type == "prompt" && r.StreamingBehavior == "followUp"
-		if err := s.queue.Add(r.Message, follow); err != nil {
+		if err := s.queue.AddInput(chat.Input{Text: r.Message, Images: r.Images}, follow); err != nil {
 			return nil, err
 		}
 		return object{"disposition": "queued"}, nil
@@ -266,16 +272,16 @@ func (s *server) run(ctx context.Context, text string, images []agent.Block) {
 		}
 		s.send(e)
 	}
-	next := func(idle bool) []string {
+	next := func(idle bool) []chat.Input {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		batch := s.queue.Next(idle)
+		batch := s.queue.NextInputs(idle)
 		if idle && len(batch) == 0 {
 			s.finishing = true
 		}
 		return batch
 	}
-	err := s.chat.PromptWithImages(ctx, text, images, emit, next)
+	err := s.chat.RunInput(ctx, chat.Input{Text: text, Images: images}, emit, next)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err != nil && !errors.Is(err, context.Canceled) {

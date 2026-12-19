@@ -2,8 +2,16 @@ package chat
 
 import (
 	"errors"
+	"slices"
 	"sync"
+
+	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 )
+
+type Input struct {
+	Text   string
+	Images []agent.Block
+}
 
 type Pending struct {
 	Steering []string `json:"steering"`
@@ -13,20 +21,24 @@ type Pending struct {
 // Queue receives input concurrently while one conversation consumes it.
 type Queue struct {
 	mu                       sync.Mutex
-	pending                  Pending
+	steering, follow         []Input
 	allSteering, allFollowUp bool
 }
 
 func (q *Queue) Add(text string, followUp bool) error {
-	if text == "" {
+	return q.AddInput(Input{Text: text}, followUp)
+}
+func (q *Queue) AddInput(input Input, followUp bool) error {
+	input.Images = slices.Clone(input.Images)
+	if input.Text == "" {
 		return errors.New("empty prompt")
 	}
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if followUp {
-		q.pending.FollowUp = append(q.pending.FollowUp, text)
+		q.follow = append(q.follow, input)
 	} else {
-		q.pending.Steering = append(q.pending.Steering, text)
+		q.steering = append(q.steering, input)
 	}
 	return nil
 }
@@ -55,29 +67,33 @@ func mode(all bool) string {
 func (q *Queue) State() (steer, follow string, count int) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	return mode(q.allSteering), mode(q.allFollowUp), len(q.pending.Steering) + len(q.pending.FollowUp)
+	return mode(q.allSteering), mode(q.allFollowUp), len(q.steering) + len(q.follow)
 }
 
 func (q *Queue) Clear() Pending {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	old := q.pending
-	q.pending = Pending{}
-	if old.Steering == nil {
-		old.Steering = []string{}
-	}
-	if old.FollowUp == nil {
-		old.FollowUp = []string{}
-	}
+	old := Pending{Steering: texts(q.steering), FollowUp: texts(q.follow)}
+	q.steering = nil
+	q.follow = nil
 	return old
 }
 
-func (q *Queue) Next(idle bool) []string {
+func texts(batch []Input) []string {
+	values := make([]string, len(batch))
+	for i, v := range batch {
+		values[i] = v.Text
+	}
+	return values
+}
+
+func (q *Queue) Next(idle bool) []string { return texts(q.NextInputs(idle)) }
+func (q *Queue) NextInputs(idle bool) []Input {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	list, all := &q.pending.Steering, q.allSteering
+	list, all := &q.steering, q.allSteering
 	if idle && len(*list) == 0 {
-		list, all = &q.pending.FollowUp, q.allFollowUp
+		list, all = &q.follow, q.allFollowUp
 	}
 	n := len(*list)
 	if !all {

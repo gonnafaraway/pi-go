@@ -2,7 +2,7 @@ package tools
 
 import (
 	"context"
-	"encoding/base64"
+
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
+	"github.com/gonnafaraway/pi-go/internal/api/service/attachment"
 )
 
 func (s Set) Parallel(name string) bool {
@@ -73,5 +74,12 @@ func imageFile(path string) ([]agent.Block, error) {
 		return nil, errors.New("image exceeds 12 MiB")
 	}
 	note := fmt.Sprintf("Read image file [%s]", mime)
-	return []agent.Block{{Type: "text", Text: note}, {Type: "image", MIMEType: mime, Data: base64.StdEncoding.EncodeToString(append(prefix, rest...))}}, nil
+	block, dimensions, err := attachment.Prepare(append(prefix, rest...), mime)
+	if err != nil {
+		return nil, err
+	}
+	if dimensions != "" {
+		note += "\n" + dimensions
+	}
+	return []agent.Block{{Type: "text", Text: note}, block}, nil
 }

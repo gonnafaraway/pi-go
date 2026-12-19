@@ -65,7 +65,21 @@ func (c *Chat) PromptWithImages(ctx context.Context, prompt string, images []age
 	if next == nil {
 		next = new(Queue).Next
 	}
-	if prompt == "" {
+	return c.RunInput(ctx, Input{Text: prompt, Images: images}, emit, func(idle bool) []Input {
+		var batch []Input
+		for _, text := range next(idle) {
+			batch = append(batch, Input{Text: text})
+		}
+		return batch
+	})
+}
+
+// RunInput preserves images alongside each steering and follow-up message.
+func (c *Chat) RunInput(ctx context.Context, prompt Input, emit func(agent.Event), next func(bool) []Input) error {
+	if next == nil {
+		next = new(Queue).NextInputs
+	}
+	if prompt.Text == "" {
 		return errors.New("empty prompt")
 	}
 	if c.autoCompact && c.contextWindow > 0 && estimate(c.history) > c.contextWindow-min(16384, c.contextWindow/4) {
@@ -79,21 +93,21 @@ func (c *Chat) PromptWithImages(ctx context.Context, prompt string, images []age
 	start := len(c.history)
 	emit(agent.Event{Type: "agent_start"})
 	defer func() { emit(agent.Event{Type: "agent_end", Messages: c.history[start:]}) }()
-	pending := append([]string{prompt}, next(false)...)
+	pending := append([]Input{prompt}, next(false)...)
 	for turn := range 64 {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
 		emit(agent.Event{Type: "turn_start"})
-		for _, text := range pending {
+		for _, input := range pending {
+			text := input.Text
 			if c.expand != nil {
 				text = c.expand(text)
 			}
 			if text == "" {
 				return errors.New("empty prompt")
 			}
-			content := append(agent.Text(text), images...)
-			images = nil
+			content := append(agent.Text(text), input.Images...)
 			if err := c.record(agent.Message{Role: "user", Content: content}, emit); err != nil {
 				return err
 			}

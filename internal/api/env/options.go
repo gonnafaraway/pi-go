@@ -2,7 +2,6 @@
 package env
 
 import (
-	"encoding/base64"
 	"flag"
 	"fmt"
 	"io"
@@ -12,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
+	"github.com/gonnafaraway/pi-go/internal/api/service/attachment"
 )
 
 type Options struct {
@@ -219,8 +219,12 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 			}
 			mime := http.DetectContentType(b)
 			if slices.Contains([]string{"image/png", "image/jpeg", "image/gif", "image/webp"}, mime) {
-				o.Images = append(o.Images, agent.Block{Type: "image", MIMEType: mime, Data: base64.StdEncoding.EncodeToString(b)})
-				parts[i] = ""
+				block, note, err := attachment.Prepare(b, mime)
+				if err != nil {
+					return o, err
+				}
+				o.Images = append(o.Images, block)
+				parts[i] = note
 				continue
 			}
 			parts[i] = fmt.Sprintf("<file name=%q>\n%s\n</file>\n", s[1:], b)
