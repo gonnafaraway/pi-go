@@ -17,6 +17,7 @@ import (
 )
 
 type Log struct {
+	cwd            string
 	legacy         bool
 	newline        bool
 	ID, Path, Name string
@@ -71,6 +72,7 @@ func open(dir, file string, resume, disabled bool, parent, id string) (*Log, []a
 	if err != nil {
 		return nil, nil, err
 	}
+	l.cwd = cwd
 	if dir == "" {
 		dir, err = defaultDir(cwd)
 		if err != nil {
@@ -134,6 +136,7 @@ func (l *Log) load() ([]agent.Message, error) {
 			version = e.Version
 			l.legacy = version < 3
 			l.ID = e.ID
+			l.cwd = e.CWD
 			continue
 		}
 		e.raw = json.RawMessage(raw)

@@ -58,7 +58,7 @@ func (s *screen) command(text string) (tea.Cmd, bool) {
 			s.changeTheme(arg)
 		}
 	case "/help":
-		s.note("/trust   /hotkeys   /reload   /theme [name]   /model [provider/model]   /thinking [level]   /session   /name <title>\n/new   /resume [file]   /clone   /fork [entry]   /tree [entry]   /label <entry> [text]   /export [file.html]\n/retry   /compact [instructions]   /history   /quit\nType @ to find files or / for commands. Use arrows, Tab to insert, Esc to dismiss.\nEnter during a turn steers. Alt+Enter queues a follow-up. Esc cancels. PgUp/PgDown scroll.\n!command runs in the enabled shell. !!command keeps output out of model context.")
+		s.note("/trust   /hotkeys   /reload   /theme [name]   /model [provider/model]   /thinking [level]   /session   /name <title>\n/new   /resume [file]   /clone   /fork [entry]   /tree [entry]   /label <entry> [text]   /export [file.html|file.jsonl]   /import <file.jsonl>\n/retry   /compact [instructions]   /history   /quit\nType @ to find files or / for commands. Use arrows, Tab to insert, Esc to dismiss.\nEnter during a turn steers. Alt+Enter queues a follow-up. Esc cancels. PgUp/PgDown scroll.\n!command runs in the enabled shell. !!command keeps output out of model context.")
 	case "/history":
 		s.restore()
 		s.view.GotoTop()
@@ -82,7 +82,15 @@ func (s *screen) command(text string) (tea.Cmd, bool) {
 		}
 		err = s.navigate(cmd, arg)
 	case "/export":
-		s.status, err = s.log.Export(arg)
+		s.status, err = s.log.ExportBranch(strings.Trim(arg, `"`))
+	case "/import":
+		arg = strings.Trim(arg, `"`)
+		if arg == "" {
+			s.status = "Usage: /import <file.jsonl>"
+			break
+		}
+		s.pendingImport = arg
+		s.status = "Import " + safe(arg) + "? [y/N]"
 	case "/model":
 		if s.model == nil {
 			s.status = "Model selection unavailable"
@@ -157,6 +165,8 @@ func (s *screen) navigate(cmd, arg string) error {
 	var log *session.Log
 	var err error
 	switch cmd {
+	case "/import":
+		log, err = session.Import(s.ctx, s.options.Dir, arg, s.options.NoSession)
 	case "/new":
 		log, err = s.log.New("")
 	case "/resume":

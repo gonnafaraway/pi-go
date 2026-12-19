@@ -58,7 +58,7 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 		if err != nil {
 			return err
 		}
-		path, err := log.Export(o.Output)
+		path, err := log.ExportBranch(o.Output)
 		if err != nil {
 			return err
 		}

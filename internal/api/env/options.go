@@ -140,7 +140,7 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 	f.Func("skill", "SKILL.md file or skills directory (repeatable)", appendPath(&o.Skills))
 	f.StringVar(&o.MCP, "mcp-config", "", "trusted MCP configuration file")
 	f.BoolVar(&o.NoMCP, "no-mcp", false, "disable MCP servers")
-	f.StringVar(&o.Export, "export", "", "export a session to HTML and exit")
+	f.StringVar(&o.Export, "export", "", "export a session to HTML or branch JSONL and exit")
 	f.StringVar(&o.Fork, "fork", "", "copy an existing session into a new branch")
 	f.StringVar(&o.SessionID, "session-id", "", "open or create a session by exact ID")
 	f.StringVar(&o.Name, "n", "", "alias for --name")

@@ -35,6 +35,7 @@ type finished struct {
 }
 
 type screen struct {
+	pendingImport           string
 	completion              *completion
 	files                   *pienv.FileSearch
 	commandNames            func() []string
@@ -304,6 +305,9 @@ func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		s.showSessions(v.items)
 		return s, nil
 	case tea.PasteMsg:
+		if s.pendingImport != "" {
+			return s, nil
+		}
 		if s.picker != nil {
 			s.picker.query += safe(v.Content)
 			s.picker.filter()
@@ -347,6 +351,17 @@ func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return s, nil
 	case tea.KeyPressMsg:
+		if s.pendingImport != "" {
+			path := s.pendingImport
+			s.pendingImport = ""
+			s.status = "Import cancelled"
+			if strings.EqualFold(v.String(), "y") {
+				if err := s.navigate("/import", path); err != nil {
+					s.status = safe(err.Error())
+				}
+			}
+			return s, nil
+		}
 		if s.picker != nil {
 			s.treeKey(v)
 			if s.options.Resume && s.picker == nil {

@@ -47,6 +47,8 @@ pi --mode json -p "Inspect the failing tests"
 
 ## Interactive terminal
 
+Use `/export snapshot.jsonl` to save just the current branch or `pi --export original.jsonl snapshot.jsonl` from the command line. The default export format is HTML. In another profile, use `/import snapshot.jsonl` and press Y to confirm. Import keeps the ID and recorded working directory, runs tools in the current workspace, and refuses duplicate IDs. Existing exports are never overwritten. With `--no-session` the imported conversation stays in memory.
+
 Type `@` to search project files or `/` to complete commands, including loaded skills, prompts and extension commands. Use ↑ and ↓ to select, Tab to insert and Esc to dismiss. The `tui.input.tab` binding is configurable. Directory completion continues under the chosen path. Use `/reload` to refresh the file index.
 
 Run `pi` in a terminal to start the full-screen editor. Use `--tui-mode regular` for a line-oriented prompt. Piped input, print, JSON and RPC modes bypass the full-screen interface.
