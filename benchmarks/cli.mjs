@@ -2,27 +2,45 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { once } from "node:events";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 
 const run = promisify(execFile);
-const [modules, binary] = process.argv.slice(2);
+const [modules, binary, scenario = "read"] = process.argv.slice(2);
+assert(["read", "repair"].includes(scenario), "Expected read or repair");
 assert(modules && binary, "Expected the npm prefix and path to the Go executable");
 const cli = resolve(modules, "node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js");
 const clients = [
     { name: "Node", command: process.execPath, args: [cli] },
     { name: "Go", command: resolve(binary), args: [] },
 ];
+const shell = process.platform === "win32" ? "powershell" : "bash";
+const marker = "verified-content-74152";
+const broken = "package repair\n\nfunc sum(a, b int) int { return a - b }\n";
+const fixed = broken.replace("a - b", "a + b");
+const test = { name: shell, args: { command: "go test -count=1 -v .", timeout: 60 } };
+const repair = scenario === "repair";
+const prompt = repair ? "Repair sum" : "Read input.txt";
+const steps = repair ? [
+    { ...test, want: "incorrect sum" },
+    { name: "read", args: { path: "sum.go" }, want: "return a - b" },
+    {
+        name: "edit", want: "sum.go",
+        args: { path: "sum.go", edits: [{ oldText: "return a - b", newText: "return a + b" }] },
+    },
+    { ...test, want: "--- PASS: TestSum" },
+] : [{ name: "read", args: { path: "input.txt" }, want: marker }];
+const available = [...new Set(steps.map(s => s.name))].sort();
+const calls = steps.map(({ name, args }, i) => ({
+    index: 0, id: "call_" + (i + 1), type: "function",
+    function: { name, arguments: JSON.stringify(args) },
+}));
+const cache = repair ? (await run("go", ["env", "GOCACHE"])).stdout.trim() : "";
 const root = await mkdtemp(join(tmpdir(), "pi-bench-"));
 const workspace = join(root, "project");
-const marker = "verified-content-74152";
-const tool = {
-    index: 0, id: "call_1", type: "function",
-    function: { name: "read", arguments: JSON.stringify({ path: "input.txt" }) },
-};
 
 function chunk(delta, reason = null) {
     const choices = [{ index: 0, delta, finish_reason: reason }];
@@ -39,21 +57,23 @@ const server = createServer(async (req, res) => {
         for await (const part of req) body += part;
         const { messages, tools, model } = JSON.parse(body);
         assert.equal(model, "fixture");
-        assert.deepEqual(tools.map(t => t.function.name), ["read"]);
-        if (++requests === 1) {
-            assert.equal(messages.at(-1).role, "user");
+        assert.deepEqual(tools.map(t => t.function.name).sort(), available);
+        assert(requests <= steps.length);
+        const result = messages.at(-1);
+        if (requests === 0) {
+            assert.equal(result.role, "user");
         } else {
-            assert.equal(requests, 2);
-            const result = messages.at(-1);
+            const previous = requests - 1;
             assert.equal(result.role, "tool");
-            assert.equal(result.tool_call_id, tool.id);
-            assert(JSON.stringify(result.content).includes(marker), "read did not return the fixture");
+            assert.equal(result.tool_call_id, calls[previous].id);
+            const content = JSON.stringify(result.content);
+            assert(content.includes(steps[previous].want), "Step " + requests + ": " + content.slice(0, 1000));
         }
-        const first = requests === 1;
-        const delta = first ? { tool_calls: [tool] } : { content: "pong" };
+        const next = calls[requests++];
+        const delta = next ? { tool_calls: [next] } : { content: "pong" };
         res.writeHead(200, { "Content-Type": "text/event-stream" });
         res.end(chunk({ role: "assistant", ...delta }) +
-            chunk({}, first ? "tool_calls" : "stop") + "data: [DONE]\n\n");
+            chunk({}, next ? "tool_calls" : "stop") + "data: [DONE]\n\n");
     } catch (error) {
         console.error(error);
         res.writeHead(400).end("invalid fixture request");
@@ -65,17 +85,25 @@ async function measure(client) {
     const args = [...client.args, "--agent-dir", join(root, client.name),
         "--provider", "bench", "--model", "fixture", "--offline", "--no-approve",
         "--no-session", "--no-context-files", "--no-extensions", "--no-prompt-templates",
-        "--no-skills", "--no-themes", "--tools", "read", "-p", "Read input.txt"];
+        "--no-skills", "--no-themes", "--tools", available.join(","), "-p", prompt];
     const env = { HOME: root, USERPROFILE: root, NO_PROXY: "127.0.0.1" };
     for (const key of ["PATH", "SystemRoot", "ComSpec", "TEMP", "TMP", "TMPDIR", "PATHEXT"]) {
         if (process.env[key]) env[key] = process.env[key];
     }
+    if (repair) {
+        Object.assign(env, { GOCACHE: cache, GOWORK: "off", GOPROXY: "off", GOTOOLCHAIN: "local" });
+        for (const key of ["ProgramFiles", "ProgramFiles(x86)", "WINDIR", "SystemDrive"]) {
+            if (process.env[key]) env[key] = process.env[key];
+        }
+        await writeFile(join(workspace, "sum.go"), broken);
+    }
     const start = performance.now();
-    const child = run(client.command, args, { cwd: workspace, env, timeout: 30000, windowsHide: true });
+    const child = run(client.command, args, { cwd: workspace, env, timeout: repair ? 150000 : 30000, windowsHide: true });
     child.child.stdin.end();
     const { stdout } = await child;
     const elapsed = performance.now() - start;
-    assert.equal(requests, 2);
+    assert.equal(requests, steps.length + 1);
+    if (repair) assert.equal(await readFile(join(workspace, "sum.go"), "utf8"), fixed);
     assert.equal(stdout.trim(), "pong");
     return elapsed;
 }
@@ -89,7 +117,14 @@ try {
         models: [{ id: "fixture", name: "Fixture", contextWindow: 16384, maxTokens: 1024 }],
     };
     await mkdir(workspace);
-    await writeFile(join(workspace, "input.txt"), marker);
+    if (repair) {
+        await writeFile(join(workspace, "go.mod"), "module example.org/repair\n\ngo 1.22\n");
+        await writeFile(join(workspace, "sum_test.go"),
+            'package repair\nimport "testing"\n' +
+            'func TestSum(t *testing.T) { if sum(4, 3) != 7 { t.Fatal("incorrect sum") } }\n');
+    } else {
+        await writeFile(join(workspace, "input.txt"), marker);
+    }
     for (const client of clients) {
         const profile = join(root, client.name);
         await mkdir(profile);
@@ -102,7 +137,7 @@ try {
             client.times.push(await measure(client));
         }
     }
-    console.log("CLI read, milliseconds per process including startup", process.version);
+    console.log("CLI " + scenario + ", milliseconds per process including startup", process.version);
     for (const { name, times } of clients) {
         times.sort((a, b) => a - b);
         console.log(name, "median", times[5].toFixed(2), "samples", times.map(t => t.toFixed(2)).join(" "));

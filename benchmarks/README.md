@@ -12,11 +12,11 @@ node --experimental-transform-types benchmarks/upstream.mjs ../pi-bench ../pi-re
 
 ## CLI file read
 
-Use the runner in this checkout and a Go binary from the revision you want to measure. For the recorded comparison, build `7de2f38` in a separate directory. On Windows, use `pi.exe` in both commands that reference the executable.
+Use the runner in this checkout and a Go binary from the revision you want to measure. For the recorded comparison, build `9ded9d0` in a separate directory. On Windows, use `pi.exe` in both commands that reference the executable.
 
 ```sh
 npm install --prefix ../pi-bench --ignore-scripts --save-exact @earendil-works/pi-coding-agent@1.10.0
-git worktree add --detach ../pi-go-measured 7de2f38
+git worktree add --detach ../pi-go-measured 9ded9d0
 go build -C ../pi-go-measured -o ../pi-bench/pi ./cmd/pi
 node benchmarks/cli.mjs ../pi-bench ../pi-bench/pi
 ```
@@ -29,12 +29,34 @@ Windows amd64, Ryzen 9 7900X, Node 22.23.2 and Go 1.26.2. Each row lists all 11 
 
 | CLI | Median | Samples (ms) |
 |---|---:|---|
-| Pi 1.10.0 (Node) | 366.37 | 360.97, 362.92, 364.92, 365.94, 366.00, 366.37, 368.64, 369.08, 370.29, 372.22, 377.59 |
-| pi-go `7de2f38` | 39.40 | 37.95, 38.80, 38.88, 39.20, 39.25, 39.40, 39.74, 40.02, 40.02, 40.84, 40.87 |
+| Pi 1.10.0 (Node) | 366.58 | 359.31, 364.29, 364.89, 366.47, 366.57, 366.58, 366.81, 369.25, 369.46, 369.94, 370.06 |
+| pi-go `9ded9d0` | 39.84 | 38.48, 38.62, 38.80, 39.00, 39.23, 39.84, 40.07, 40.38, 41.07, 42.37, 44.13 |
 
-### Earlier CLI runs
+## CLI project repair
+
+Use the same binary and npm installation as the file read test. The additional `repair` argument selects a temporary Go module with an incorrect subtraction in `sum.go`. The CLI has three tools available, `read`, `edit` and the platform shell (PowerShell on Windows, Bash elsewhere).
+
+```sh
+node benchmarks/cli.mjs ../pi-bench ../pi-bench/pi repair
+```
+
+The fixture resets the source before each timed process. The server verifies five requests including the four tool results, in order. It requires a failing `go test -count=1 -v .` with the expected assertion, a read containing the incorrect source, an edit naming the target and a passing run of the same test. After exit the runner checks the entire corrected file and the final reply. Both clients use the same local build cache with Go module downloads disabled. The timer includes both shell launches and both test runs. Fixture setup and the final file check are outside the timed interval.
+
+One warm-up and 11 timed processes per client, alternating launch order. Same Windows machine, Node and Go versions as above. Times are in milliseconds, sorted.
+
+| CLI | Median | Samples (ms) |
+|---|---:|---|
+| Pi 1.10.0 (Node) | 2346.29 | 2306.91, 2319.03, 2336.58, 2338.63, 2345.11, 2346.29, 2353.61, 2357.84, 2360.04, 2375.53, 2395.75 |
+| pi-go `9ded9d0` | 1997.73 | 1934.99, 1937.63, 1937.80, 1964.88, 1980.93, 1997.73, 1999.23, 2002.99, 2025.12, 2033.91, 2128.63 |
+
+### Earlier CLI file read runs
 
 Compare clients within each pair. The Go revision, system load and cache state can change between runs.
+
+| CLI | Median | Samples (ms) |
+|---|---:|---|
+| Pi 1.10.0 (Node) | 366.37 | 360.97, 362.92, 364.92, 365.94, 366.00, 366.37, 368.64, 369.08, 370.29, 372.22, 377.59 |
+| pi-go `7de2f38` | 39.40 | 37.95, 38.80, 38.88, 39.20, 39.25, 39.40, 39.74, 40.02, 40.02, 40.84, 40.87 |
 
 | CLI | Median | Samples (ms) |
 |---|---:|---|
@@ -48,7 +70,7 @@ Compare clients within each pair. The Go revision, system load and cache state c
 
 ## In-memory operations
 
-The main README uses the run on `7de2f38`. To run the Go commands against that revision, use the measured worktree as the working directory. Values below are nanoseconds per operation.
+The main README uses the run on `7de2f38`. To run the Go commands against that revision, create a separate worktree for `7de2f38` and use it as the working directory. Values below are nanoseconds per operation.
 
 | Scenario | Pi samples | Pi median | Go samples | Go median |
 |---|---|---:|---|---:|
