@@ -10,6 +10,7 @@ test:
 	go test ./...
 
 bench:
+	go test -run '^$$' -bench '^BenchmarkAvailableModels$$' -count=5 -benchmem -benchtime=400ms ./internal/api/app
 	go test -run '^$$' -bench '^BenchmarkWireStream$$' -count=5 -benchmem -benchtime=400ms ./internal/api/domain/agent
 	go test -run '^$$' -bench '^BenchmarkOpenTree$$' -count=5 -benchmem -benchtime=400ms ./internal/api/transport/tui
 	go test -run '^$$' -bench '^BenchmarkGrepSparse$$' -count=5 -benchmem -benchtime=500ms ./internal/api/integration/local/tools

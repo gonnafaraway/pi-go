@@ -138,6 +138,17 @@ Run `go test -run '^$' -bench '^BenchmarkSessionList$' -benchmem -count=5 -bench
 
 The main gain here was 66% fewer bytes allocated. The indexer discards decoded v3 entries after extracting searchable text, and joins the messages once. Legacy logs still need their preceding entries for migration.
 
+## Listing available models
+
+Run `go test -run '^$' -bench '^BenchmarkAvailableModels$' -count=5 -benchmem -benchtime=400ms ./internal/api/app` on `8396a7c`. For the baseline, copy only `internal/api/app/available_benchmark_test.go` to a worktree at `bcd6c21`. The benchmark constructs the list for one provider with a warm catalog. Each run returns 41 OpenAI chat models with the same initial selection. The benchmark clears other provider credentials in its process. No network request or screen rendering is timed.
+
+| Windows amd64 | Samples (µs) | Median (µs) | Median B/op | Median allocs/op |
+|---|---|---:|---:|---:|
+| `bcd6c21` | 754.775, 908.638, 774.189, 734.743, 1,035.165 | 774.189 | 2,357,932 | 9,297 |
+| `8396a7c` | 42.714, 40.066, 44.608, 42.927, 42.196 | 42.714 | 87,936 | 481 |
+
+Building this list ran **18.12× faster** and allocated **96.27% fewer bytes**. The catalog is sorted by provider. A binary search now locates the requested range before copying the matching chat models. The benefit varies with the number and size of configured providers.
+
 ## Streaming JSON updates
 
 Run `go test -run '^$' -bench '^BenchmarkWireStream$' -count=5 -benchmem -benchtime=400ms ./internal/api/domain/agent` on `ab5bfa4`. For the baseline, copy only `internal/api/domain/agent/wire_benchmark_test.go` to a worktree at `375637f`. Each iteration encodes 1,024 prebuilt 16-byte text deltas into a counting writer. The final text is 16 KiB. This isolates serialization of `message_update`. It excludes the separate start and end events, model latency, network I/O and terminal rendering.

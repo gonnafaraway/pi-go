@@ -38,6 +38,7 @@ These historical results compare Go revisions around each optimization ([version
 | [Open the session tree for 4,096 messages](benchmarks/README.md#opening-the-session-tree) | 6.01 ms | 1.20 ms | 5.94 MB → 0.52 MB |
 | Follow parent links to restore 4,096 messages in memory | 4.26 ms | 0.23 ms | 8.84 MB → 0.95 MB |
 | Combine adjacent appends during immutable replay | 2,000.24 µs | 16.06 µs | 19.06 MB → 75.57 kB |
+| [Build the list of 41 available chat models](benchmarks/README.md#listing-available-models) | 774.19 µs | 42.71 µs | 2.36 MB → 87.94 kB |
 | Resolve eight model patterns against a warm catalog (679 matches) | 12.16 ms | 0.569 ms | 10.65 MB → 0.239 MB |
 | Reuse normalized labels when searching the chat catalog | 346.89 µs | 71.59 µs | — |
 
