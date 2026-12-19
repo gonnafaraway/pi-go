@@ -8,6 +8,8 @@ Use `--models 'openai/gpt-*:low,google/gemini-*:high'` or the `enabledModels` se
 
 In full-screen mode use `--use-theme dark`, `--use-theme light/dark` or `/theme my-theme`. Custom JSON files belong under `<agent-dir>/themes`. The `theme` setting sets the default. The system theme uses ANSI colors. Automatic pairs use the terminal background when available and fall back to `COLORFGBG` or dark.
 
+Use `/hotkeys` to inspect active full-screen shortcuts and `/reload` to reread the theme and `<agent-dir>/keybindings.json`. Supported action names accept a key, a list of alternatives or an empty list to disable the shortcut. Ctrl+Shift+F (also Ctrl+F on Windows and WSL) searches the transcript. Enter and Shift+Enter move through matches. Escape returns to the draft.
+
 ## Quick start
 
 Go 1.26 or newer. Install with `go install github.com/gonnafaraway/pi-go/cmd/pi@latest` or build locally.

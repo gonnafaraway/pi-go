@@ -1,0 +1,122 @@
+package tui
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+)
+
+type bindings map[string][]string
+
+func normalizeKey(key string) string {
+	key = strings.ToLower(strings.TrimSpace(key))
+	var mods []string
+	for {
+		prefix, rest, ok := strings.Cut(key, "+")
+		if !ok || rest == "" {
+			break
+		}
+		mods = append(mods, prefix)
+		key = rest
+	}
+	slices.Sort(mods)
+	switch key {
+	case "pageup":
+		key = "pgup"
+	case "pagedown":
+		key = "pgdown"
+	case "escape":
+		key = "esc"
+	case "return":
+		key = "enter"
+	}
+	return strings.Join(append(mods, key), "+")
+}
+
+func loadKeys(dir string) (bindings, error) {
+	b := bindings{
+		"app.clear": {"ctrl+c"}, "app.interrupt": {"esc"}, "app.exit": {"ctrl+d"},
+		"app.model.cycleForward": {"ctrl+p"}, "app.model.cycleBackward": {"ctrl+shift+p"},
+		"app.model.select": {"ctrl+l"}, "app.thinking.cycle": {"shift+tab"}, "app.thinking.toggle": {"ctrl+t"},
+		"app.tools.expand": {"ctrl+o"}, "app.message.followUp": {"alt+enter"},
+		"app.session.new": {}, "app.session.tree": {},
+		"tui.input.submit": {"enter"}, "tui.input.newLine": {"shift+enter", "ctrl+j"},
+		"tui.editor.cursorUp": {"up"}, "tui.editor.cursorDown": {"down"},
+		"tui.editor.historyNext": {}, "tui.editor.historyPrevious": {},
+		"tui.altScreen.pageUp": {"pgup"}, "tui.altScreen.pageDown": {"pgdown"},
+		"tui.altScreen.lineUp": {}, "tui.altScreen.lineDown": {}, "tui.altScreen.halfPageUp": {}, "tui.altScreen.halfPageDown": {},
+		"tui.altScreen.top": {"ctrl+home"}, "tui.altScreen.bottom": {"ctrl+end"},
+		"tui.altScreen.search": {"ctrl+shift+f"}, "tui.altScreen.searchClose": {"esc"},
+		"tui.altScreen.searchNext": {"enter", "ctrl+g"}, "tui.altScreen.searchPrevious": {"shift+enter", "ctrl+shift+g"},
+	}
+	if runtime.GOOS == "windows" || os.Getenv("WSL_DISTRO_NAME") != "" {
+		b["app.message.followUp"] = append(b["app.message.followUp"], "ctrl+q")
+		b["app.model.cycleBackward"] = append(b["app.model.cycleBackward"], "alt+p")
+		b["tui.altScreen.search"] = append(b["tui.altScreen.search"], "ctrl+f")
+	}
+	if dir == "" {
+		return b, nil
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "keybindings.json"))
+	if errors.Is(err, os.ErrNotExist) {
+		return b, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var overrides map[string]json.RawMessage
+	if err = json.Unmarshal(raw, &overrides); err != nil {
+		return nil, err
+	}
+	for id, v := range overrides {
+		if _, ok := b[id]; !ok {
+			continue
+		}
+		var one string
+		var keys []string
+		if json.Unmarshal(v, &one) == nil {
+			keys = []string{one}
+		} else if json.Unmarshal(v, &keys) != nil {
+			return nil, fmt.Errorf("invalid keys for %s", id)
+		}
+		for i, k := range keys {
+			if strings.TrimSpace(k) == "" {
+				return nil, fmt.Errorf("empty key for %s", id)
+			}
+			keys[i] = normalizeKey(k)
+		}
+		b[id] = keys
+	}
+	return b, nil
+}
+
+func (b bindings) action(key string, search bool) string {
+	key = normalizeKey(key)
+	for _, id := range []string{"tui.editor.historyPrevious", "tui.editor.historyNext"} {
+		if !search && slices.Contains(b[id], key) {
+			return id
+		}
+	}
+	for _, id := range slices.Sorted(maps.Keys(b)) {
+		searchOnly := strings.HasPrefix(id, "tui.altScreen.search") && id != "tui.altScreen.search"
+		if search == searchOnly && slices.Contains(b[id], key) {
+			return id
+		}
+	}
+	return ""
+}
+func (b bindings) help() string {
+	var lines []string
+	for _, id := range slices.Sorted(maps.Keys(b)) {
+		if len(b[id]) > 0 {
+			lines = append(lines, id+"   "+strings.Join(b[id], ", "))
+		}
+	}
+	return strings.Join(lines, "\n")
+}

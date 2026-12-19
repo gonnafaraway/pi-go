@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -34,32 +35,36 @@ type finished struct {
 }
 
 type screen struct {
-	colors               palette
-	dark                 bool
-	stream               strings.Builder
-	ctx                  context.Context
-	options              env.Options
-	chat                 *chat.Chat
-	log                  *session.Log
-	model                rpc.ModelControl
-	send                 func(tea.Msg)
-	editor               textarea.Model
-	view                 viewport.Model
-	transcript           strings.Builder
-	history              []string
-	index, width         int
-	status, draft        string
-	queue                chat.Queue
-	cancel               context.CancelFunc
-	compacting, expanded bool
-	tokens               int
+	keys                    bindings
+	searching, showThinking bool
+	query                   string
+	matches                 int
+	colors                  palette
+	dark                    bool
+	stream                  strings.Builder
+	ctx                     context.Context
+	options                 env.Options
+	chat                    *chat.Chat
+	log                     *session.Log
+	model                   rpc.ModelControl
+	send                    func(tea.Msg)
+	editor                  textarea.Model
+	view                    viewport.Model
+	transcript              strings.Builder
+	history                 []string
+	index, width            int
+	status, draft           string
+	queue                   chat.Queue
+	cancel                  context.CancelFunc
+	compacting, expanded    bool
+	tokens                  int
 }
 
 func Run(ctx context.Context, o env.Options, in io.Reader, out io.Writer, c *chat.Chat, log *session.Log, models rpc.ModelControl) error {
 	run, cancel := context.WithCancel(ctx)
 	defer cancel()
 	s := newScreen(run, o, c, log, models)
-	if s.colors == nil {
+	if s.colors == nil || s.keys == nil {
 		return errors.New(s.status)
 	}
 	p := tea.NewProgram(s, tea.WithContext(run), tea.WithInput(in), tea.WithOutput(out))
@@ -88,6 +93,11 @@ func newScreen(ctx context.Context, o env.Options, c *chat.Chat, log *session.Lo
 		s.status = err.Error()
 	}
 	s.colors = colors
+	keys, keyErr := loadKeys(o.AgentDir)
+	if keyErr != nil {
+		s.status = keyErr.Error()
+	}
+	s.keys = keys
 	if o.Steering != "" {
 		_ = s.queue.SetMode(false, o.Steering)
 	}
@@ -146,6 +156,13 @@ func (s *screen) message(m agent.Message) {
 	case "user":
 		s.transcript.WriteString("\n" + s.colors.style("userMessageText").Bold(true).Render("You") + "  " + safe(session.Text(m)) + "\n")
 	case "assistant":
+		if s.showThinking {
+			for _, b := range m.Content {
+				if b.Type == "thinking" && !b.Redacted && b.Thinking != "" {
+					s.transcript.WriteString("\n" + s.colors.style("thinkingText").Italic(true).Render(safe(b.Thinking)) + "\n")
+				}
+			}
+		}
 		s.transcript.WriteString("\n" + s.colors.style("accent").Bold(true).Render("Pi") + "   " + s.colors.markdown(safe(session.Text(m))) + "\n")
 		if m.Usage != nil {
 			s.tokens += m.Usage.TotalTokens
@@ -165,6 +182,10 @@ func (s *screen) message(m agent.Message) {
 }
 
 func (s *screen) refresh(bottom bool) {
+	if s.searching {
+		s.highlight()
+		return
+	}
 	s.view.SetContent(s.transcript.String() + s.stream.String())
 	if bottom {
 		s.view.GotoBottom()
@@ -279,38 +300,86 @@ func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return s, nil
 	case tea.KeyPressMsg:
-		switch v.String() {
-		case "ctrl+c", "esc":
+		if s.searching {
+			s.searchKey(v)
+			return s, nil
+		}
+		action := s.keys.action(v.String(), false)
+		switch action {
+		case "tui.altScreen.search":
+			s.searching = true
+			s.query = ""
+			s.highlight()
+			return s, nil
+		case "app.session.new", "app.session.tree", "app.model.select":
+			if s.cancel == nil {
+				cmd := map[string]string{"app.session.new": "/new", "app.session.tree": "/tree", "app.model.select": "/model"}[action]
+				_, _ = s.command(cmd)
+			}
+			return s, nil
+		case "app.thinking.cycle":
+			if s.cancel == nil && s.model != nil {
+				levels := s.model.Levels()
+				if len(levels) > 0 {
+					_, _ = s.command("/thinking " + levels[(slices.Index(levels, s.options.Thinking)+1)%len(levels)])
+				}
+			}
+			return s, nil
+		case "app.thinking.toggle":
+			if s.cancel == nil {
+				s.showThinking = !s.showThinking
+				s.restore()
+			}
+			return s, nil
+		case "app.clear", "app.interrupt":
 			if s.cancel != nil {
 				s.cancel()
 				s.queue.Clear()
 				s.status = "Cancelling…"
 				return s, nil
 			}
-			if v.String() == "ctrl+c" && s.editor.Value() == "" {
+			if action == "app.clear" && s.editor.Value() == "" {
 				return s, tea.Quit
 			}
 			s.editor.Reset()
 			return s, nil
-		case "ctrl+d":
+		case "app.exit":
 			if s.editor.Value() == "" && s.cancel == nil {
 				return s, tea.Quit
 			}
-		case "enter", "alt+enter":
-			return s, s.submit(s.editor.Value(), v.String() == "alt+enter")
-		case "shift+enter", "ctrl+j":
+		case "tui.input.submit", "app.message.followUp":
+			return s, s.submit(s.editor.Value(), action == "app.message.followUp")
+		case "tui.input.newLine":
 			s.editor.InsertString("\n")
 			return s, nil
-		case "pgup":
+		case "tui.altScreen.top":
+			s.view.GotoTop()
+			return s, nil
+		case "tui.altScreen.bottom":
+			s.view.GotoBottom()
+			return s, nil
+		case "tui.altScreen.lineUp":
+			s.view.ScrollUp(1)
+			return s, nil
+		case "tui.altScreen.lineDown":
+			s.view.ScrollDown(1)
+			return s, nil
+		case "tui.altScreen.halfPageUp":
+			s.view.ScrollUp(max(1, s.view.Height()/2))
+			return s, nil
+		case "tui.altScreen.halfPageDown":
+			s.view.ScrollDown(max(1, s.view.Height()/2))
+			return s, nil
+		case "tui.altScreen.pageUp":
 			s.view.ScrollUp(s.view.Height())
 			return s, nil
-		case "pgdown":
+		case "tui.altScreen.pageDown":
 			s.view.ScrollDown(s.view.Height())
 			return s, nil
-		case "ctrl+p", "ctrl+shift+p":
+		case "app.model.cycleForward", "app.model.cycleBackward":
 			if s.cancel == nil && s.model != nil {
 				direction := 1
-				if v.String() == "ctrl+shift+p" {
+				if action == "app.model.cycleBackward" {
 					direction = -1
 				}
 				next, _ := rpc.CycleTarget(s.model, s.options.Provider, s.options.Model, direction)
@@ -322,18 +391,18 @@ func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 			}
 			return s, nil
-		case "ctrl+o":
+		case "app.tools.expand":
 			if s.cancel == nil {
 				s.expanded = !s.expanded
 				s.restore()
 			}
 			return s, nil
-		case "up", "down":
-			if s.editor.LineCount() <= 1 && len(s.history) > 0 {
+		case "tui.editor.cursorUp", "tui.editor.cursorDown", "tui.editor.historyNext", "tui.editor.historyPrevious":
+			if (strings.HasPrefix(action, "tui.editor.history") || s.editor.LineCount() <= 1) && len(s.history) > 0 {
 				if s.index == len(s.history) {
 					s.draft = s.editor.Value()
 				}
-				if v.String() == "up" {
+				if action == "tui.editor.cursorUp" || action == "tui.editor.historyPrevious" {
 					s.index = max(0, s.index-1)
 				} else {
 					s.index = min(len(s.history), s.index+1)
@@ -362,10 +431,13 @@ func (s *screen) View() tea.View {
 	title := fmt.Sprintf(" π  %s / %s   ·   %d tokens   %s", s.options.Provider, s.options.Model, s.tokens, s.log.Name)
 	status := s.status
 	if status == "" {
-		status = "Enter send   Shift+Enter newline   ↑↓ history   Ctrl+O tools   /help"
+		status = strings.Join(s.keys["tui.input.submit"], "/") + " send   " + strings.Join(s.keys["tui.input.newLine"], "/") + " newline   /hotkeys   /help"
 	}
 	if s.cancel != nil {
 		status += fmt.Sprintf("   ·   %d queued   ·   Esc cancel", count)
+	}
+	if s.searching {
+		status = fmt.Sprintf("Search %s   ·   %d matches", s.query, s.matches)
 	}
 	bar := s.colors.style("accent").Bold(true).MaxWidth(s.width).Render(safe(title))
 	line := s.colors.style("borderMuted").Render(strings.Repeat("─", s.width))
