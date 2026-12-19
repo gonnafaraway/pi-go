@@ -16,6 +16,7 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 	"github.com/gonnafaraway/pi-go/internal/api/env"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/external/llm"
+	"github.com/gonnafaraway/pi-go/internal/api/integration/local/extensions"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/local/packages"
 	"github.com/gonnafaraway/pi-go/internal/api/repository/session"
 	"github.com/gonnafaraway/pi-go/internal/api/transport/cli"
@@ -51,7 +52,8 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 				strings.EqualFold(strings.TrimSpace(answer), "yes")
 		}
 	}
-	o, err := env.ParseWithTrust(argv, stderr, ask)
+	startup := make(extensions.Loader)
+	o, err := env.ParseWithPolicy(argv, stderr, projectTrust(ctx, stderr, ask, startup))
 	if errors.Is(err, flag.ErrHelp) {
 		return nil
 	}
@@ -120,7 +122,7 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 		}
 		o.Token = loginRequired
 	}
-	runtime := &sessionRuntime{ctx: ctx, base: o, stderr: stderr}
+	runtime := &sessionRuntime{ctx: ctx, base: o, stderr: stderr, startup: startup}
 	if err = runtime.load(); err != nil {
 		return err
 	}

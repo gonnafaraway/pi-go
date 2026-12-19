@@ -20,7 +20,7 @@ import (
 // objects are installed in the VM.
 const prelude = `(function(){
  const hooks=Object.create(null),tools=new Map(),commands=new Map(),notes=[];
- for(const name of ["input","tool_call","tool_result","agent_start","agent_end","turn_start","turn_end","message_start","message_update","message_end","tool_execution_start","tool_execution_end","tool_execution_update","session_start","session_shutdown"])hooks[name]=[];
+ for(const name of ["project_trust","input","tool_call","tool_result","agent_start","agent_end","turn_start","turn_end","message_start","message_update","message_end","tool_execution_start","tool_execution_end","tool_execution_update","session_start","session_shutdown"])hooks[name]=[];
  const primitive=type=>(opts={})=>({...opts,type});
  const Type={
   String:primitive("string"),Boolean:primitive("boolean"),Number:primitive("number"),Integer:primitive("integer"),
@@ -70,6 +70,17 @@ const postlude = `
    result={tools:Array.from(tools.values(),({name,description,parameters})=>({name,description,parameters})),
     commands:Array.from(commands,([name,spec])=>({name,description:spec.description||""})),
     events:Object.keys(hooks).filter(name=>hooks[name].length)};
+  }else if(e.type==="project_trust"){
+   const trustContext={...ctx,mode:e.mode,ui:{...ctx.ui,select:async()=>undefined,confirm:async()=>false,input:async()=>undefined}};
+   for(const hook of [...hooks.project_trust]){
+    try{
+     const decision=await hook({type:e.type,cwd:e.cwd},trustContext);
+     if(decision?.trusted==="yes"||decision?.trusted==="no"){
+      result={trusted:decision.trusted,remember:decision.remember===true};
+      break;
+     }
+    }catch(error){notes.push("project_trust error: "+String(error))}
+   }
   }else if(e.type==="command"){
    await commands.get(e.name).handler(e.args,ctx);
   }else if(e.type==="execute"){
@@ -163,7 +174,9 @@ func (r *runtime) call(ctx context.Context, event object, dst any) ([]string, er
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	event["cwd"] = r.cwd
+	if event["cwd"] == nil {
+		event["cwd"] = r.cwd
+	}
 	raw, err := json.Marshal(event)
 	if err != nil {
 		return nil, err

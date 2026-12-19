@@ -60,7 +60,7 @@ func ancestors(path string) []string {
 	}
 }
 
-func (o Options) trusted(policy string, ask func(string) bool) (bool, error) {
+func (o Options) trusted(policy string, trust *TrustPolicy) (bool, error) {
 	if o.Approve && o.Deny {
 		return false, errors.New("conflicting project trust flags")
 	}
@@ -75,6 +75,16 @@ func (o Options) trusted(policy string, ask func(string) bool) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	requiresTrust := trust != nil && hasProjectResources(cwd)
+	if requiresTrust && trust.Evaluate != nil {
+		decision, err := trust.Evaluate(o, cwd)
+		if err != nil {
+			return false, err
+		}
+		if decision != nil {
+			return *decision, nil
+		}
+	}
 	decisions, err := loadTrust(filepath.Join(o.AgentDir, "trust.json"))
 	if err != nil {
 		return false, err
@@ -85,15 +95,19 @@ func (o Options) trusted(policy string, ask func(string) bool) (bool, error) {
 	if policy == "always" {
 		return true, nil
 	}
-	if policy == "never" || ask == nil || o.Mode != "text" || o.Print {
+	if !requiresTrust || policy == "never" || trust.Ask == nil || o.Mode != "text" || o.Print {
 		return false, nil
 	}
+	return trust.Ask(cwd), nil
+}
+
+func hasProjectResources(cwd string) bool {
 	for _, name := range []string{"settings.json", "mcp.json", "extensions", "themes", "prompts", "skills", "SYSTEM.md", "APPEND_SYSTEM.md"} {
-		if _, err := os.Stat(filepath.Join(".pi", name)); err == nil {
-			return ask(cwd), nil
+		if _, err := os.Stat(filepath.Join(cwd, ".pi", name)); err == nil {
+			return true
 		}
 	}
-	return false, nil
+	return false
 }
 
 // ProjectTrusted checks saved trust without showing an interactive prompt.
@@ -127,7 +141,7 @@ func toolList(items []string) string {
 	return strings.Join(tools, ",")
 }
 
-func (o *Options) configure(f *flag.FlagSet, ask func(string) bool) error {
+func (o *Options) configure(f *flag.FlagSet, trust *TrustPolicy) error {
 	if o.AgentDir == "" {
 		home, err := os.UserHomeDir()
 		if err != nil {
@@ -139,7 +153,7 @@ func (o *Options) configure(f *flag.FlagSet, ask func(string) bool) error {
 	if err := readJSON(filepath.Join(o.AgentDir, "settings.json"), &cfg); err != nil {
 		return err
 	}
-	approved, err := o.trusted(cfg.DefaultProjectTrust, ask)
+	approved, err := o.trusted(cfg.DefaultProjectTrust, trust)
 	if err != nil {
 		return err
 	}

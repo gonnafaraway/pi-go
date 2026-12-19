@@ -1,0 +1,68 @@
+package extensions
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"slices"
+
+	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
+)
+
+// Loader keeps a module's state from project_trust through session_start.
+// Each startup has its own loader. Resource reloads create fresh runtimes.
+type Loader map[string]loadedModule
+
+type loadedModule struct {
+	runtime *runtime
+	tools   []agent.Tool
+}
+
+func (l Loader) module(ctx context.Context, file string) (*runtime, []agent.Tool, error) {
+	if cached, ok := l[file]; ok {
+		return cached.runtime, cached.tools, nil
+	}
+	rt, defs, err := load(ctx, file)
+	if err == nil && l != nil {
+		l[file] = loadedModule{rt, defs}
+	}
+	return rt, defs, err
+}
+
+type TrustDecision struct {
+	Trusted  string
+	Remember bool
+}
+
+func (l Loader) ProjectTrust(
+	ctx context.Context,
+	paths []string,
+	cwd, mode string,
+	stderr io.Writer,
+) (TrustDecision, error) {
+	for _, path := range paths {
+		rt, _, err := l.module(ctx, path)
+		if err != nil {
+			return TrustDecision{}, fmt.Errorf("load %s: %w", path, err)
+		}
+		if !slices.Contains(rt.events, "project_trust") {
+			continue
+		}
+		var decision TrustDecision
+		notes, err := rt.call(ctx, object{"type": "project_trust", "mode": mode, "cwd": cwd}, &decision)
+		for _, note := range notes {
+			_, _ = fmt.Fprintf(stderr, "Extension %q: %s\n", path, note)
+		}
+		if ctx.Err() != nil {
+			return TrustDecision{}, ctx.Err()
+		}
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "Extension %q project_trust error: %v\n", path, err)
+			continue
+		}
+		if decision.Trusted == "yes" || decision.Trusted == "no" {
+			return decision, nil
+		}
+	}
+	return TrustDecision{}, nil
+}

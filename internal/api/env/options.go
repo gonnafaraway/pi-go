@@ -89,6 +89,16 @@ func Parse(argv []string, stderr io.Writer) (Options, error) {
 }
 
 func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Options, error) {
+	return ParseWithPolicy(argv, stderr, &TrustPolicy{Ask: ask})
+}
+
+// TrustPolicy runs user-scope handlers before consulting saved decisions and the terminal.
+type TrustPolicy struct {
+	Ask      func(string) bool
+	Evaluate func(Options, string) (*bool, error)
+}
+
+func ParseWithPolicy(argv []string, stderr io.Writer, trust *TrustPolicy) (Options, error) {
 	var o Options
 	f := flag.NewFlagSet("pi", flag.ContinueOnError)
 	f.SetOutput(stderr)
@@ -218,7 +228,7 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 	}
 	o.ExplicitModel = o.Model != ""
 	o.ExplicitMCP = o.MCP != ""
-	if err := o.configure(f, ask); err != nil {
+	if err := o.configure(f, trust); err != nil {
 		return o, err
 	}
 	if o.TUI != "regular" && o.TUI != "fullscreen" {

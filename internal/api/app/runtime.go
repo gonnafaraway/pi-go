@@ -31,6 +31,7 @@ type runtimeResources struct {
 	library  *resources.Index
 }
 type sessionRuntime struct {
+	startup extensions.Loader
 	ctx     context.Context
 	base    env.Options
 	stderr  io.Writer
@@ -63,11 +64,12 @@ func (r *sessionRuntime) close() {
 }
 
 func (r *sessionRuntime) load() error {
-	next, err := prepareRuntime(r.ctx, r.base, r.stderr)
+	next, err := prepareRuntime(r.ctx, r.base, r.stderr, r.startup)
 	if err != nil {
 		return err
 	}
 	r.close()
+	r.startup = nil
 	r.current = next
 	r.notify("session_start")
 	return nil
@@ -90,7 +92,12 @@ func (r *sessionRuntime) bind(c *chat.Chat, client *llm.Client) {
 	})
 }
 
-func prepareRuntime(ctx context.Context, o env.Options, stderr io.Writer) (*runtimeResources, error) {
+func prepareRuntime(
+	ctx context.Context,
+	o env.Options,
+	stderr io.Writer,
+	loader extensions.Loader,
+) (*runtimeResources, error) {
 	names, exclude := strings.Split(o.Tools, ","), strings.Split(o.Exclude, ",")
 	enabled, disabled := agent.MatchTool(names, "codemode"), agent.MatchTool(exclude, "codemode")
 	search, noSearch := agent.MatchTool(names, "tool_search"), agent.MatchTool(exclude, "tool_search")
@@ -171,7 +178,7 @@ func prepareRuntime(ctx context.Context, o env.Options, stderr io.Writer) (*runt
 	var hooks *extensions.Set
 	commands := lib.Commands()
 	if len(o.Extensions) > 0 {
-		ext, err := extensions.NewSelected(ctx, set, o.Extensions, o.NoTools, o.Exclude, o.ToolAllowlist)
+		ext, err := loader.Bind(ctx, set, o.Extensions, o.NoTools, o.Exclude, o.ToolAllowlist)
 		if err != nil {
 			return nil, err
 		}

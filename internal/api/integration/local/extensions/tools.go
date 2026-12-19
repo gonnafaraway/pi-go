@@ -35,6 +35,17 @@ func NewSelected(
 	exclude string,
 	allow []string,
 ) (*Set, error) {
+	return Loader(nil).Bind(ctx, base, paths, disabled, exclude, allow)
+}
+
+func (l Loader) Bind(
+	ctx context.Context,
+	base chat.Tools,
+	paths []string,
+	disabled bool,
+	exclude string,
+	allow []string,
+) (*Set, error) {
 	set := &Set{
 		commands: map[string]*runtime{},
 		base:     base,
@@ -42,7 +53,7 @@ func NewSelected(
 		custom:   map[string]*runtime{},
 	}
 	for _, file := range paths {
-		rt, defs, err := load(ctx, file)
+		rt, defs, err := l.module(ctx, file)
 		if err != nil {
 			return nil, fmt.Errorf("load %s: %w", file, err)
 		}
