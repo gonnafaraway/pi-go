@@ -19,6 +19,7 @@ import (
 const kimiClient = "17e5f671-d194-4dfb-9706-5516cb48c098"
 
 type client struct {
+	openURL      func(string) error
 	http         *http.Client
 	kimi, router string
 }
@@ -49,15 +50,17 @@ func (c *client) post(ctx context.Context, endpoint, contentType, body string, d
 }
 
 func (s Store) Login(ctx context.Context, provider string, out io.Writer) error {
+	transport := *s.transport()
+	transport.openURL = s.OpenURL
 	var cred Credential
 	var err error
 	switch provider {
 	case "github-copilot":
-		cred, err = s.transport().copilot(ctx, out)
+		cred, err = transport.copilot(ctx, out)
 	case "kimi-coding":
-		cred, err = s.transport().device(ctx, out)
+		cred, err = transport.device(ctx, out)
 	case "openrouter":
-		cred, err = s.transport().pkce(ctx, out)
+		cred, err = transport.pkce(ctx, out)
 	default:
 		return errors.New("OAuth unavailable for this provider, use --api-key")
 	}
@@ -97,7 +100,7 @@ func (c *client) pkce(parent context.Context, out io.Writer) (Credential, error)
 	defer func() { _ = server.Close() }()
 	go func() { _ = server.Serve(listener) }()
 	query := url.Values{"callback_url": {"http://" + listener.Addr().String() + callback}, "code_challenge": {oauth2.S256ChallengeFromVerifier(verifier)}, "code_challenge_method": {"S256"}}
-	if _, err = fmt.Fprintln(out, "https://openrouter.ai/auth?"+query.Encode()); err != nil {
+	if err = c.showLogin(out, "https://openrouter.ai/auth?"+query.Encode(), ""); err != nil {
 		return Credential{}, err
 	}
 	select {
@@ -162,7 +165,7 @@ func (c *client) device(ctx context.Context, out io.Writer) (Credential, error) 
 	if status != 200 || err != nil || link.Scheme != "https" || link.Hostname() == "" || link.User != nil || d.Code == "" || d.User == "" {
 		return Credential{}, errors.New("invalid Kimi device authorization")
 	}
-	if _, err = fmt.Fprintf(out, "%s\nCode %q\n", link.String(), d.User); err != nil {
+	if err = c.showLogin(out, link.String(), d.User); err != nil {
 		return Credential{}, err
 	}
 	if d.Interval <= 0 {

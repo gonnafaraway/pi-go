@@ -35,7 +35,7 @@ func (c *client) copilot(parent context.Context, out io.Writer) (Credential, err
 	if status != http.StatusOK || device.Verification != "https://github.com/login/device" || device.Code == "" || device.User == "" || device.Expires < 1 {
 		return Credential{}, errors.New("invalid GitHub device authorization")
 	}
-	if _, err = fmt.Fprintf(out, "%s\nCode %q\n", device.Verification, device.User); err != nil {
+	if err = c.showLogin(out, device.Verification, device.User); err != nil {
 		return Credential{}, err
 	}
 	if device.Interval <= 0 {

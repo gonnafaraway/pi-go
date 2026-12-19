@@ -1,0 +1,50 @@
+package oauth
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"net/url"
+	"strings"
+)
+
+func trustedLogin(link string) bool {
+	u, err := url.Parse(link)
+	if err != nil || u.User != nil || u.Scheme != "https" || u.Port() != "" || strings.ContainsAny(link, "\r\n\\") {
+		return false
+	}
+	switch strings.ToLower(u.Host) {
+	case "openrouter.ai":
+		return u.Path == "/auth"
+	case "github.com":
+		return u.Path == "/login/device"
+	case "kimi.com", "www.kimi.com", "auth.kimi.com":
+		return true
+	}
+	return false
+}
+func (c *client) showLogin(out io.Writer, link, code string) error {
+	if _, err := fmt.Fprintln(out, link); err != nil {
+		return err
+	}
+	if code != "" {
+		if _, err := fmt.Fprintf(out, "Code %q\n", code); err != nil {
+			return err
+		}
+	}
+	if c.openURL != nil && trustedLogin(link) {
+		if err := c.openURL(link); err != nil {
+			_, err = fmt.Fprintln(out, "Open the sign-in link above in your browser.")
+			return err
+		}
+	}
+	return nil
+}
+
+// OpenBrowser invokes the system URL handler without a command shell.
+func OpenBrowser(link string) error {
+	if !trustedLogin(link) {
+		return errors.New("unrecognized sign-in link")
+	}
+	return launch(link)
+}

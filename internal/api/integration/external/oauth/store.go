@@ -21,8 +21,9 @@ type Credential struct {
 }
 
 type Store struct {
-	Dir    string
-	client *client
+	OpenURL func(string) error
+	Dir     string
+	client  *client
 }
 
 func (s Store) read() (map[string]json.RawMessage, error) {
