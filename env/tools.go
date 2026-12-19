@@ -158,10 +158,20 @@ func (t *Tools) shell(ctx context.Context, name, command string, seconds *float6
 	if timeout > 0 {
 		fields["timeoutMs"] = timeout.Milliseconds()
 	}
-	var result struct{ ExitCode int }
+	fields["spill"] = object{"afterBytes": 50 << 10, "afterLines": 2000}
+	fields["window"] = object{"maxBytes": 50 << 10, "maxLines": 2000, "minIntervalMs": 100, "bytesPerSecond": 512 << 10}
+	var result struct {
+		ExitCode  int
+		SpillPath string
+	}
 	var tail []byte
 	truncated := false
 	_, err = t.connection.Call(ctx, "exec", fields, nil, &result, func(f Frame) {
+		var meta struct{ Skipped *omitted }
+		if json.Unmarshal(f.JSON, &meta) == nil && meta.Skipped != nil {
+			truncated = true
+			tail = nil
+		}
 		tail = append(tail, f.Data...)
 		if len(tail) > 50<<10 {
 			truncated = true
@@ -171,9 +181,21 @@ func (t *Tools) shell(ctx context.Context, name, command string, seconds *float6
 	if err != nil {
 		return "", err
 	}
+	lines := bytes.Count(tail, []byte{'\n'})
+	if len(tail) > 0 && tail[len(tail)-1] != '\n' {
+		lines++
+	}
+	for lines > 2000 {
+		tail = tail[bytes.IndexByte(tail, '\n')+1:]
+		lines--
+		truncated = true
+	}
 	out := strings.ToValidUTF8(string(tail), "�")
 	if truncated {
 		out = "[output truncated]\n" + out
+		if result.SpillPath != "" {
+			out += "\nFull output: " + result.SpillPath
+		}
 	}
 	if result.ExitCode != 0 {
 		return "", fmt.Errorf("exit status %d: %s", result.ExitCode, out)

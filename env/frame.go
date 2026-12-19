@@ -26,11 +26,12 @@ type Frame struct {
 	Data []byte
 }
 type Error struct {
-	Code    string `json:"code"`
-	Message string `json:"message"`
-	Path    string `json:"path,omitempty"`
-	Syscall string `json:"syscall,omitempty"`
-	Lost    bool   `json:"lost,omitempty"`
+	SpillPath string `json:"spillPath,omitempty"`
+	Code      string `json:"code"`
+	Message   string `json:"message"`
+	Path      string `json:"path,omitempty"`
+	Syscall   string `json:"syscall,omitempty"`
+	Lost      bool   `json:"lost,omitempty"`
 }
 
 func (e *Error) Error() string { return e.Code + ": " + e.Message }

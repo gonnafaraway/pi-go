@@ -22,16 +22,19 @@ type commandOptions struct {
 	CWD, ShellPath string
 	Env            map[string]string
 	InheritEnv     *bool
-	Spill, Window  json.RawMessage
+	Spill          *spillOptions
+	Window         *windowOptions
 }
 type output struct {
-	id     uint32
-	send   func(Frame) error
+	sink   *outputSink
 	stream string
 	tail   []byte
 }
 
 func (o *output) Write(p []byte) (int, error) {
+	o.sink.mu.Lock()
+	defer o.sink.mu.Unlock()
+	o.sink.preserve(p)
 	n := len(p)
 	if len(o.tail) > 0 {
 		p = append(o.tail, p...)
@@ -54,8 +57,7 @@ func (o *output) Write(p []byte) (int, error) {
 }
 func (o *output) emit(p []byte) error {
 	data := []byte(strings.ToValidUTF8(string(p), "�"))
-	meta, _ := json.Marshal(object{"kind": "output", "stream": o.stream})
-	return o.send(Frame{Event, o.id, meta, data})
+	return o.sink.push(o.stream, data)
 }
 
 func shellArgs(shell, command string) []string {
@@ -73,15 +75,16 @@ func shellArgs(shell, command string) []string {
 }
 
 func execFrame(parent context.Context, id uint32, q operation, send func(Frame) error) Frame {
+	sink := &outputSink{id: id, send: send, window: q.Window, spill: q.Spill}
 	fail := func(code, msg string) Frame {
-		raw, _ := json.Marshal(Error{Code: code, Message: msg})
+		raw, _ := json.Marshal(Error{Code: code, Message: msg, SpillPath: sink.path})
 		return Frame{Type: Failure, ID: id, JSON: raw}
 	}
 	if (q.Command == nil) == (len(q.Argv) == 0) || !filepath.IsAbs(q.CWD) {
 		return fail("EINVAL", "expected command or argv and an absolute cwd")
 	}
-	if len(q.Spill) > 0 || len(q.Window) > 0 {
-		return fail("ENOTSUP", "spill and output windows are unavailable")
+	if q.Window != nil && (q.Window.MaxBytes > MaxFrame/8 || q.Window.MaxLines > MaxFrame || q.Window.MinIntervalMS > 2147483647) {
+		return fail("EINVAL", "output window too large")
 	}
 	args := q.Argv
 	if q.Command != nil {
@@ -118,8 +121,8 @@ func execFrame(parent context.Context, id uint32, q operation, send func(Frame) 
 		cmd.Env = environ
 	}
 	cmd.Dir = q.CWD
-	stdout := &output{id: id, send: send, stream: "stdout"}
-	stderr := &output{id: id, send: send, stream: "stderr"}
+	stdout := &output{sink: sink, stream: "stdout"}
+	stderr := &output{sink: sink, stream: "stderr"}
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 	cmd.WaitDelay = 2 * time.Second
@@ -133,30 +136,42 @@ func execFrame(parent context.Context, id uint32, q operation, send func(Frame) 
 		}
 		return fail("spawn_error", err.Error())
 	}
+	var cancelled bool
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
 	select {
 	case <-ctx.Done():
 		cleanup()
 		<-done
+		cancelled = !errors.Is(context.Cause(parent), errKill)
+	case err = <-done:
+		cleanup()
+	}
+	sink.mu.Lock()
+	defer sink.mu.Unlock()
+	for _, stream := range []*output{stdout, stderr} {
+		if len(stream.tail) > 0 {
+			sink.err = errors.Join(sink.err, stream.emit(stream.tail))
+		}
+	}
+	sink.close()
+	if cancelled {
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			return fail("timeout", "command timed out")
 		}
-		if !errors.Is(context.Cause(parent), errKill) {
-			return fail("aborted", "command aborted")
-		}
-	case err = <-done:
-		cleanup()
-		if err != nil && cmd.ProcessState == nil {
-			return fail("unknown", err.Error())
-		}
+		return fail("aborted", "command aborted")
 	}
-	for _, stream := range []*output{stdout, stderr} {
-		if len(stream.tail) > 0 {
-			_ = stream.emit(stream.tail)
-		}
+	if sink.err != nil {
+		return fail("unknown", sink.err.Error())
 	}
-	raw, _ := json.Marshal(object{"exitCode": cmd.ProcessState.ExitCode()})
+	if err != nil && cmd.ProcessState == nil {
+		return fail("unknown", err.Error())
+	}
+	result := object{"exitCode": cmd.ProcessState.ExitCode()}
+	if sink.path != "" {
+		result["spillPath"] = sink.path
+	}
+	raw, _ := json.Marshal(result)
 	return Frame{Type: Result, ID: id, JSON: raw}
 }
 
