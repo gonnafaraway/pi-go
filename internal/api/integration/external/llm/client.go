@@ -102,6 +102,8 @@ func (c Client) chatAPI(meta catalog.Model) string {
 		return piMessagesAPI
 	case "anthropic":
 		return "anthropic-messages"
+	case "google-vertex":
+		return vertexAPI
 	case "google":
 		return "google-generative-ai"
 	case "mistral":
@@ -128,7 +130,7 @@ func (c Client) payload(history []agent.Message, tools []agent.Tool, meta catalo
 		path, body = c.mistral(history, tools, meta)
 	case piMessagesAPI:
 		path, body = c.piMessages(history, tools)
-	case "google-generative-ai":
+	case "google-generative-ai", vertexAPI:
 		path, body = c.google(history, tools)
 	case "openai-responses", azure.Responses:
 		path, body = c.responses(history, tools)
@@ -140,6 +142,9 @@ func (c Client) payload(history []agent.Message, tools []agent.Tool, meta catalo
 		return "", nil, fmt.Errorf("unknown API %q", c.API)
 	}
 	base := strings.TrimRight(c.BaseURL, "/")
+	if c.API == vertexAPI {
+		base = vertexBase(base)
+	}
 	if c.usesAzure() {
 		endpoint, err := azure.BaseURL(base)
 		if err != nil {
@@ -167,7 +172,7 @@ func (c Client) decode(r io.Reader, delta func(string), m *agent.Message, meta c
 		return c.readMistral(r, delta, m)
 	case piMessagesAPI:
 		return c.readPiMessages(r, delta, m, meta)
-	case "google-generative-ai":
+	case "google-generative-ai", vertexAPI:
 		return googleStream(r, delta, m, c.updates)
 	case "anthropic-messages":
 		return anthropicStream(r, delta, m, c.updates)

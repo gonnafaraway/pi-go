@@ -28,7 +28,7 @@ func TestBundledChatRoutes(t *testing.T) {
 		}
 		covered++
 	}
-	if covered != 1456 {
+	if covered != 1470 {
 		t.Errorf("covered %d entries, check changes against the pinned catalog", covered)
 	}
 	t.Logf("%d of %d chat entries resolved with the catalog protocol", covered, len(models))

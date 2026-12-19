@@ -62,6 +62,10 @@ func (r Registry) Authenticated(provider string) bool {
 	p := providerPresets[provider]
 	c := r.Custom[provider]
 	key := r.keys[provider]
+	if provider == "google-vertex" && c.BaseURL == "" {
+		_, err := r.Resolve(provider, "", "")
+		return err == nil
+	}
 	if (provider == "cloudflare-workers-ai" || provider == "cloudflare-ai-gateway") && c.BaseURL == "" {
 		if _, err := cloudflareURL(p.URL, key.Env); err != nil {
 			return false
@@ -162,6 +166,11 @@ func (r Registry) Resolve(provider, id, explicit string) (Endpoint, error) {
 	}
 	if err != nil {
 		return Endpoint{}, err
+	}
+	if provider == "google-vertex" && custom.BaseURL == "" {
+		if err := r.vertexTransport(&e); err != nil {
+			return Endpoint{}, err
+		}
 	}
 	e.URL = chatBase(provider, e.API, e.URL)
 	return e, nil

@@ -19,7 +19,7 @@ func (c *Client) resolveCredentials(ctx context.Context) error {
 		}
 		c.Key = key
 	}
-	if (c.API == piMessagesAPI || c.API == mistralAPI || c.usesAzure()) && c.Key == "" {
+	if (c.API == piMessagesAPI || c.API == mistralAPI || c.API == vertexAPI || c.usesAzure()) && c.Key == "" {
 		return fmt.Errorf("no API key for provider %s", c.Provider)
 	}
 	return nil
@@ -43,7 +43,9 @@ func (c Client) setHeaders(req *http.Request, history []agent.Message) {
 		req.Header.Set("Authorization", "Bearer "+c.Key)
 	case c.Provider == "github-copilot":
 		copilotHeaders(req, history, c.Key)
-	case c.API == "google-generative-ai":
+	case c.API == vertexAPI && c.Token != nil:
+		req.Header.Set("Authorization", "Bearer "+c.Key)
+	case c.API == "google-generative-ai" || c.API == vertexAPI:
 		req.Header.Set("x-goog-api-key", c.Key)
 	case c.API == "anthropic-messages":
 		req.Header.Set("x-api-key", c.Key)

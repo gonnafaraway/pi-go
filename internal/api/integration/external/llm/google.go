@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
+	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 )
 
 func (c Client) google(history []agent.Message, tools []agent.Tool) (string, object) {
@@ -89,21 +90,8 @@ func (c Client) google(history []agent.Message, tools []agent.Tool) (string, obj
 		}
 		body["tools"] = []object{{"functionDeclarations": functions}}
 	}
-	if c.Thinking != "" && c.Thinking != "off" {
-		thinking := object{"includeThoughts": true}
-		if strings.Contains(c.Model, "gemini-2.5") {
-			budgets := map[string]int{
-				"minimal": 128,
-				"low":     2048,
-				"medium":  8192,
-				"high":    24576,
-				"xhigh":   24576,
-				"max":     24576,
-			}
-			thinking["thinkingBudget"] = budgets[c.Thinking]
-		} else {
-			thinking["thinkingLevel"] = strings.ToUpper(c.Thinking)
-		}
+	meta, _ := catalog.Lookup(c.Provider, c.Model)
+	if thinking := googleThinking(meta, c.Model, c.Thinking); thinking != nil {
 		body["generationConfig"] = object{"thinkingConfig": thinking}
 	}
 	return "/models/" + url.PathEscape(strings.TrimPrefix(c.Model, "models/")) + ":streamGenerateContent?alt=sse", body
@@ -119,6 +107,8 @@ func googleStream(r io.Reader, delta func(string), m *agent.Message, listeners .
 	complete := false
 	err := stream(r, func(data []byte) error {
 		var e struct {
+			ResponseID     string `json:"responseId"`
+			ModelVersion   string
 			Error          *struct{ Message string }
 			PromptFeedback struct{ BlockReason string }
 			Candidates     []struct {
@@ -138,6 +128,12 @@ func googleStream(r io.Reader, delta func(string), m *agent.Message, listeners .
 		}
 		if err := json.Unmarshal(data, &e); err != nil {
 			return err
+		}
+		if m.ResponseID == "" {
+			m.ResponseID = e.ResponseID
+		}
+		if e.ModelVersion != "" {
+			m.ResponseModel = e.ModelVersion
 		}
 		if e.Error != nil {
 			return fmt.Errorf("gemini: %s", e.Error.Message)
@@ -198,6 +194,7 @@ func googleStream(r io.Reader, delta func(string), m *agent.Message, listeners .
 				}
 			}
 		}
+		m.RawStopReason = first.FinishReason
 		switch first.FinishReason {
 		case "":
 			return nil

@@ -16,6 +16,8 @@ func DefaultAPI(provider string) string {
 		return "azure-openai-responses"
 	case "radius":
 		return "pi-messages"
+	case "google-vertex":
+		return "google-vertex"
 	case "google":
 		return "google-generative-ai"
 	case "meta", "xai", "openai":
@@ -31,6 +33,7 @@ func DefaultAPI(provider string) string {
 func Providers() map[string]Provider { return maps.Clone(providerPresets) }
 
 var providerPresets = map[string]Provider{
+	"google-vertex": {vertexRoot, "GOOGLE_CLOUD_API_KEY", "gemini-4-argon"},
 	"fireworks": {
 		"https://api.fireworks.ai/inference/v1",
 		"FIREWORKS_API_KEY",
