@@ -70,7 +70,7 @@ The bundled [Pi catalog](https://pi.dev/api/models/revisions/sha256-06f4aa900bf5
 
 Agent turns continue until the model finishes or the caller cancels. Set `--max-turns N` to cap the number of turns per prompt. Use `/retry` to continue from a pending user message or completed tool result without repeating that tool.
 
-Use `--session` with a file path, exact local ID or ID prefix. `--session-id build-42` opens that exact local session or creates it. `--fork build-42 --session-id experiment` copies the active branch into a new session in the destination directory. For sessions in another project, pass the source file path explicitly.
+Use `--session` with a file path, exact local ID or ID prefix. `--session-id build-42` opens that exact local session or creates it. `--fork build-42 --session-id experiment` copies the active branch into a new session in the destination directory. For sessions in another project, pass the source file path explicitly. The active branch restores its reasoning level and model within the current provider. Explicit startup model and thinking flags take precedence. Switching to another provider requires an explicit selection.
 
 Start with `pi -r` or `pi --resume` to pick a conversation before sending a prompt. In the full-screen chat `/resume` searches the current session directory by name, ID, and user or assistant text. Combine words, use `"quoted phrases"` or `re:pattern` (Go regular expressions). Esc cancels the selection.
 

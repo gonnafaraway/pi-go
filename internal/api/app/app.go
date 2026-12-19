@@ -177,6 +177,13 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 	control := newController(&client)
 	control.registry = o.Registry
 	control.scope = o.Scope
+	choice := rpc.RestoreSelection(control, log, env.Selection{Provider: o.Provider, ID: o.Model, Thinking: o.Thinking}, o.ExplicitModel, o.ExplicitThinking)
+	o.Provider, o.Model, o.Thinking = choice.Provider, choice.ID, choice.Thinking
+	if !o.Resume && o.Thinking != "" && (o.ExplicitThinking || o.Thinking != "off") {
+		if err = log.SaveThinking(o.Thinking); err != nil {
+			return err
+		}
+	}
 	c.ConfigureCompaction(o.ContextWindow, o.ReserveTokens, o.KeepTokens, o.AutoCompact)
 	c.SetTokenLimits(func() (int, int) { return o.CompactionTokens(client.Provider, client.Model) })
 	if o.Mode == "rpc" {

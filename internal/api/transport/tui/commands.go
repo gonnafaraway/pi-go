@@ -11,6 +11,7 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 	"github.com/gonnafaraway/pi-go/internal/api/env"
 	"github.com/gonnafaraway/pi-go/internal/api/repository/session"
+	"github.com/gonnafaraway/pi-go/internal/api/transport/rpc"
 )
 
 func (s *screen) command(text string) (tea.Cmd, bool) {
@@ -97,6 +98,7 @@ func (s *screen) command(text string) (tea.Cmd, bool) {
 				s.options.Thinking = catalog.ClampLevel(s.model.Levels(), s.options.Thinking)
 				s.model.SetLevel(s.options.Thinking)
 			}
+			err = s.log.SaveModel(provider, id, s.options.Thinking)
 		}
 	case "/thinking":
 		if s.model == nil {
@@ -109,6 +111,9 @@ func (s *screen) command(text string) (tea.Cmd, bool) {
 		}
 		if !slices.Contains(s.model.Levels(), arg) {
 			s.status = "Unsupported level"
+			break
+		}
+		if err = s.log.SaveThinking(arg); err != nil {
 			break
 		}
 		s.model.SetLevel(arg)
@@ -169,6 +174,9 @@ func (s *screen) navigate(cmd, arg string) error {
 	if err != nil {
 		return err
 	}
+	o := &s.options
+	choice := rpc.RestoreSelection(s.model, log, env.Selection{Provider: o.Provider, ID: o.Model, Thinking: o.Thinking}, o.Resume && o.ExplicitModel, o.Resume && o.ExplicitThinking)
+	o.Provider, o.Model, o.Thinking = choice.Provider, choice.ID, choice.Thinking
 	s.log = log
 	s.chat.Switch(log, log.History())
 	s.queue.Clear()

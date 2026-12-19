@@ -17,6 +17,9 @@ import (
 
 // Entry retains its original JSON so cloning preserves extension-specific fields.
 type Entry struct {
+	Provider      string          `json:"provider,omitempty"`
+	ModelID       string          `json:"modelId,omitempty"`
+	ThinkingLevel string          `json:"thinkingLevel,omitempty"`
 	TargetID      string          `json:"targetId,omitempty"`
 	Label         string          `json:"label,omitempty"`
 	Replacement   json.RawMessage `json:"replacement,omitempty"`

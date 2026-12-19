@@ -214,6 +214,7 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 	o.Model, level = splitLevel(o.Model)
 	if !o.ExplicitThinking && level != "" {
 		o.Thinking = level
+		o.ExplicitThinking = true
 	}
 	if o.Provider == "" {
 		if p, m, ok := strings.Cut(o.Model, "/"); ok && registry.Has(p) {

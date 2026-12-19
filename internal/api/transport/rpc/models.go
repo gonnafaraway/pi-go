@@ -72,6 +72,11 @@ func (s *server) modelCommand(r request) (any, error) {
 		if !slices.Contains(levels, level) {
 			return nil, errors.New("unsupported thinking level")
 		}
+		if s.state.Log != nil {
+			if err := s.state.Log.SaveThinking(level); err != nil {
+				return nil, err
+			}
+		}
 		control.SetLevel(level)
 		s.state.Thinking = level
 		if r.Type == "cycle_thinking_level" {
@@ -95,6 +100,11 @@ func (s *server) modelCommand(r request) (any, error) {
 	}
 	s.state.Thinking = catalog.ClampLevel(control.Levels(), s.state.Thinking)
 	control.SetLevel(s.state.Thinking)
+	if s.state.Log != nil {
+		if err := s.state.Log.SaveModel(m.Provider, m.ID, s.state.Thinking); err != nil {
+			return nil, err
+		}
+	}
 	if r.Type == "cycle_model" {
 		return object{"model": m, "thinkingLevel": s.state.Thinking, "isScoped": scoped}, nil
 	}
