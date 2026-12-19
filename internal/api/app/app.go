@@ -25,6 +25,10 @@ import (
 )
 
 func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer) error {
+	argv, err := agentDirArgs(argv)
+	if err != nil {
+		return err
+	}
 	if len(argv) > 0 && argv[0] == "mcp" {
 		return mcpCommand(ctx, argv[1:], out)
 	}

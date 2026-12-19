@@ -94,7 +94,7 @@ func Command(ctx context.Context, args []string, out io.Writer) (bool, error) {
 
 func manage(ctx context.Context, args []string, out io.Writer) error {
 	var dir, target string
-	local, all, offline := false, false, false
+	local, all, offline := false, false, os.Getenv("PI_OFFLINE") == "1"
 	for i := 1; i < len(args); i++ {
 		switch arg := args[i]; arg {
 		case "-l", "--local":
