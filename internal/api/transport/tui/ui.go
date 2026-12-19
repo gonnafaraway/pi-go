@@ -280,6 +280,13 @@ func (s *screen) submit(text string, follow bool) tea.Cmd {
 
 func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch v := msg.(type) {
+	case clipboardResult:
+		if v.err != nil {
+			s.status = "Clipboard unavailable: " + safe(v.err.Error())
+		} else {
+			s.status = "Copied last agent message"
+		}
+		return s, nil
 	case completionResult:
 		return s, s.receiveFiles(v)
 	case shellFinished:
@@ -494,6 +501,11 @@ func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 			}
 			return s, nil
+		case "app.message.copy":
+			if s.editor.HasSelection() {
+				return s, s.editor.CopySelection()
+			}
+			return s, s.copyReply()
 		case "app.tools.expand":
 			if s.cancel == nil {
 				s.expanded = !s.expanded

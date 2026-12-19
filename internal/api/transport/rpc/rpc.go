@@ -193,20 +193,8 @@ func (s *server) handle(ctx context.Context, r request) (any, error) {
 	case "get_messages":
 		return object{"messages": s.history}, nil
 	case "get_last_assistant_text":
-		for i := len(s.history) - 1; i >= 0; i-- {
-			if s.history[i].Role != "assistant" {
-				continue
-			}
-			var parts []string
-			for _, b := range s.history[i].Content {
-				if b.Type == "text" {
-					parts = append(parts, b.Text)
-				}
-			}
-			if len(parts) > 0 {
-				return object{"text": strings.Join(parts, "\n")}, nil
-			}
-			break
+		if text := agent.LastAssistantText(s.history); text != "" {
+			return object{"text": text}, nil
 		}
 		return object{"text": nil}, nil
 	case "clear_queue":

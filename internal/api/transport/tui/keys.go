@@ -44,7 +44,7 @@ func loadKeys(dir string) (bindings, error) {
 		"app.clear": {"ctrl+c"}, "app.interrupt": {"esc"}, "app.exit": {"ctrl+d"},
 		"app.model.cycleForward": {"ctrl+p"}, "app.model.cycleBackward": {"ctrl+shift+p"},
 		"app.model.select": {"ctrl+l"}, "app.thinking.cycle": {"shift+tab"}, "app.thinking.toggle": {"ctrl+t"},
-		"app.tools.expand": {"ctrl+o"}, "app.message.followUp": {"alt+enter"},
+		"app.message.copy": {"ctrl+x"}, "app.tools.expand": {"ctrl+o"}, "app.message.followUp": {"alt+enter"},
 		"app.session.resume": {}, "app.session.new": {}, "app.session.tree": {},
 		"tui.input.tab": {"tab"}, "tui.input.submit": {"enter"}, "tui.input.newLine": {"shift+enter", "ctrl+j"},
 		"tui.editor.cursorUp": {"up"}, "tui.editor.cursorDown": {"down"},
