@@ -2,6 +2,7 @@
 package env
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"io"
@@ -16,6 +17,7 @@ import (
 )
 
 type Options struct {
+	Token                                                                                     func(context.Context) (string, error)
 	ResourceDirs, ThemeFiles                                                                  []string
 	Offline                                                                                   bool
 	AutoCompact                                                                               bool
@@ -95,7 +97,7 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 	f := flag.NewFlagSet("pi", flag.ContinueOnError)
 	f.SetOutput(stderr)
 	f.Usage = func() {
-		_, _ = fmt.Fprintln(stderr, "Usage: pi install|list|remove|update [--local] [source]\n       pi [options] [@file ...] [prompt]\nTrusted directories only. Default tools can run shell commands and modify files.")
+		_, _ = fmt.Fprintln(stderr, "Usage: pi auth login|logout|check [provider]\n       pi install|list|remove|update [--local] [source]\n       pi [options] [@file ...] [prompt]\nTrusted directories only. Default tools can run shell commands and modify files.")
 		f.PrintDefaults()
 	}
 	addExtension := func(file string) error { o.Extensions = append(o.Extensions, file); return nil }
@@ -175,7 +177,7 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 	if o.NoTools {
 		o.Tools = ""
 	}
-	registry, err := loadRegistry(o.AgentDir)
+	registry, err := LoadRegistry(o.AgentDir)
 	if err != nil {
 		return o, err
 	}
@@ -206,6 +208,7 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 		if err != nil {
 			return o, err
 		}
+		o.Token = endpoint.Token
 		o.Model, o.BaseURL, o.Key, o.Headers = endpoint.Model, endpoint.URL, endpoint.Key, endpoint.Headers
 		if o.API == "" {
 			o.API = endpoint.API

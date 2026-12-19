@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/signal"
@@ -14,6 +15,10 @@ func main() {
 	err := app.Run(ctx, os.Args[1:], os.Stdin, os.Stdout, os.Stderr)
 	stop()
 	if err != nil {
+		var status *app.AuthStatus
+		if errors.As(err, &status) {
+			os.Exit(status.Code)
+		}
 		_, _ = fmt.Fprintln(os.Stderr, "pi:", err)
 		os.Exit(1)
 	}

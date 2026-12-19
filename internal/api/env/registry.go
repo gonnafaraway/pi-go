@@ -1,14 +1,17 @@
 package env
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
+	"github.com/gonnafaraway/pi-go/internal/api/integration/external/oauth"
 )
 
 type CustomProvider struct {
@@ -17,19 +20,21 @@ type CustomProvider struct {
 	Models               []catalog.Model
 }
 
-type credential struct{ Type, Key string }
+type credential = oauth.Credential
 
 type Registry struct {
+	dir    string
 	Custom map[string]CustomProvider `json:"providers"`
 	keys   map[string]credential
 }
 type Endpoint struct {
+	Token                func(context.Context) (string, error)
 	URL, Model, Key, API string
 	Headers              map[string]string
 }
 
-func loadRegistry(dir string) (Registry, error) {
-	var r Registry
+func LoadRegistry(dir string) (Registry, error) {
+	r := Registry{dir: dir}
 	if err := readJSON(filepath.Join(dir, "models.json"), &r); err != nil {
 		return Registry{}, err
 	}
@@ -37,6 +42,10 @@ func loadRegistry(dir string) (Registry, error) {
 		return Registry{}, err
 	}
 	return r, nil
+}
+
+func supportsAccount(provider string) bool {
+	return provider == "openrouter" || provider == "kimi-coding"
 }
 
 func (r Registry) Has(name string) bool {
@@ -49,7 +58,7 @@ func (r Registry) Authenticated(provider string) bool {
 	p := Providers()[provider]
 	c := r.Custom[provider]
 	key := r.keys[provider]
-	return p.Key != "" && os.Getenv(p.Key) != "" || key.Type == "api_key" && key.Key != "" || c.BaseURL != "" || c.APIKey != ""
+	return key.Type == "oauth" && key.Access != "" && supportsAccount(provider) && c.BaseURL == "" || p.Key != "" && os.Getenv(p.Key) != "" || key.Type == "api_key" && key.Key != "" || c.BaseURL != "" || c.APIKey != ""
 }
 
 // Only literal strings and environment interpolation are accepted. A command
@@ -117,6 +126,9 @@ func (r Registry) Resolve(provider, id, explicit string) (Endpoint, error) {
 	switch {
 	case explicit != "":
 		e.Key = explicit
+	case cred.Type == "oauth" && supportsAccount(provider) && custom.BaseURL == "" && preset.URL == e.URL:
+		store := oauth.Store{Dir: r.dir}
+		e.Token = func(ctx context.Context) (string, error) { return store.Token(ctx, provider, 30*time.Second, true) }
 	case cred.Type == "api_key" && cred.Key != "":
 		e.Key, err = expandValue(cred.Key)
 	case custom.APIKey != "":

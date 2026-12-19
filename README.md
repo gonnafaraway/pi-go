@@ -107,6 +107,12 @@ Use `models.json` in the agent directory for additional chat endpoints. For exam
 
 An explicit API key takes precedence over an `api_key` entry in the agent directory's `auth.json`, then the provider's `apiKey` and finally its standard environment variable on its built-in URL. The client supports literal keys, environment interpolation and provider headers. Command-based secrets and OAuth entries are not executed. An explicit `--base-url` bypasses stored keys and provider headers.
 
+## Authentication
+
+`pi auth login openrouter` prints a sign-in URL and listens on a random loopback callback path for up to five minutes. `pi auth login kimi-coding` displays a device code. Open the link in your browser. The CLI does not launch a browser automatically. Use `pi auth login <provider> --api-key` for a hidden terminal prompt. Credentials are stored in the agent directory's `auth.json`. Kimi tokens refresh on demand. OAuth tokens are restricted to the built-in provider endpoint.
+
+Run `pi auth check --provider openrouter --json` for a non-secret status. Exit codes 0, 1 and 2 mean ready, not ready and invalid respectively. `pi auth logout openrouter` removes the stored entry only. `--credentials`, `print-api-key` and `print-bearer-token` explicitly print secrets. Do not pipe them to logs. Use `--no-refresh` to avoid refreshing during a check.
+
 ## Packages
 
 Use `pi install ./my-package`, `pi install npm:@scope/name@1.2.3` or `pi install git:github.com/owner/repo@v1`. Run `pi list`, `pi update --extensions`, `pi update <source>` and `pi remove <source>`. Use `--local` for project declarations. Removing a package unregisters it and retains its local source and cache. Use `-e <source>` for one run and `--offline` to prevent package downloads. Use `--agent-dir <path>` after the package subcommand for a separate installation.

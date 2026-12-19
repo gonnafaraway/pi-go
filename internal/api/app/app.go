@@ -40,6 +40,9 @@ func splitCodemode(list string) (string, bool) {
 }
 
 func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer) error {
+	if len(argv) > 0 && argv[0] == "auth" {
+		return authCommand(ctx, argv[1:], in, out, stderr)
+	}
 	if handled, err := packages.Command(ctx, argv, out); handled {
 		return err
 	}
@@ -97,7 +100,7 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 	if o.Model == "" {
 		return errors.New("specify --model")
 	}
-	if preset := env.Providers()[o.Provider]; o.BaseURL == preset.URL && preset.Key != "" && o.Key == "" {
+	if preset := env.Providers()[o.Provider]; o.BaseURL == preset.URL && preset.Key != "" && o.Key == "" && o.Token == nil {
 		return fmt.Errorf("set %s or use --api-key", preset.Key)
 	}
 	names, enabled := splitCodemode(o.Tools)
@@ -131,6 +134,7 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 	}
 	o.System += "\n" + o.Append
 	client := llm.Client{
+		Token:        o.Token,
 		Headers:      o.Headers,
 		Retry:        &llm.RetryControl{},
 		DisableRetry: o.NoRetry,

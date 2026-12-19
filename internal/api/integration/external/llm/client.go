@@ -18,6 +18,7 @@ import (
 )
 
 type Client struct {
+	Token                                 func(context.Context) (string, error)
 	Headers                               map[string]string
 	Retry                                 *RetryControl
 	DisableRetry                          bool
@@ -72,6 +73,12 @@ func (c Client) Complete(ctx context.Context, history []agent.Message, tools []a
 	}
 	if limit := meta.InputLimits.MaxRequestBytes; limit > 0 && len(data) > limit {
 		return agent.Message{}, fmt.Errorf("request size %d exceeds %s limit of %d bytes", len(data), c.Model, limit)
+	}
+	if c.Token != nil {
+		c.Key, err = c.Token(ctx)
+		if err != nil {
+			return agent.Message{}, fmt.Errorf("resolve %s credentials: %w", c.Provider, err)
+		}
 	}
 	for attempt := 0; ; attempt++ {
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(c.BaseURL, "/")+path, bytes.NewReader(data))

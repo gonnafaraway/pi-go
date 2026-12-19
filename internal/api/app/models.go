@@ -86,6 +86,7 @@ func (c *controller) Select(provider, id string) (rpc.Model, error) {
 		if err != nil {
 			return rpc.Model{}, err
 		}
+		next.Token = endpoint.Token
 		next.API, next.BaseURL, next.Key, next.Headers = endpoint.API, endpoint.URL, endpoint.Key, endpoint.Headers
 	}
 	next.Provider, next.Model = provider, id

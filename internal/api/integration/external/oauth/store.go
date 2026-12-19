@@ -1,0 +1,157 @@
+// Package oauth implements Pi-compatible credential storage and OAuth exchanges.
+package oauth
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/gofrs/flock"
+)
+
+type Credential struct {
+	Type    string `json:"type"`
+	Key     string `json:"key,omitempty"`
+	Access  string `json:"access,omitempty"`
+	Refresh string `json:"refresh,omitempty"`
+	Expires int64  `json:"expires,omitempty"`
+}
+
+type Store struct {
+	Dir    string
+	client *client
+}
+
+func (s Store) read() (map[string]json.RawMessage, error) {
+	entries := make(map[string]json.RawMessage)
+	raw, err := os.ReadFile(filepath.Join(s.Dir, "auth.json"))
+	if errors.Is(err, os.ErrNotExist) {
+		return entries, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if json.Unmarshal(raw, &entries) != nil || entries == nil {
+		return nil, errors.New("invalid auth.json")
+	}
+	return entries, nil
+}
+
+func (s Store) Get(provider string) (Credential, error) {
+	entries, err := s.read()
+	if err != nil {
+		return Credential{}, err
+	}
+	return decode(entries[provider])
+}
+func decode(raw json.RawMessage) (Credential, error) {
+	var c Credential
+	if raw != nil && json.Unmarshal(raw, &c) != nil {
+		return c, errors.New("invalid provider credential")
+	}
+	return c, nil
+}
+
+// Re-read under the lock to keep unrelated provider fields and rotated tokens.
+func (s Store) update(ctx context.Context, provider string, change func(Credential) (Credential, error)) error {
+	if err := os.MkdirAll(s.Dir, 0700); err != nil {
+		return err
+	}
+	path := filepath.Join(s.Dir, "auth.json")
+	lock := flock.New(path + ".pi-go.lock")
+	defer func() { _ = lock.Close() }()
+	wait, cancel := context.WithTimeout(ctx, 35*time.Second)
+	defer cancel()
+	ok, err := lock.TryLockContext(wait, 50*time.Millisecond)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return errors.New("auth.json is busy")
+	}
+	entries, err := s.read()
+	if err != nil {
+		return err
+	}
+	old, err := decode(entries[provider])
+	if err != nil {
+		return err
+	}
+	next, err := change(old)
+	if err != nil || next == old {
+		return err
+	}
+	if next.Type == "" {
+		delete(entries, provider)
+	} else {
+		raw, err := json.Marshal(next)
+		if err != nil {
+			return err
+		}
+		entries[provider] = raw
+	}
+	data, err := json.MarshalIndent(entries, "", "  ")
+	if err != nil {
+		return err
+	}
+	file, err := os.CreateTemp(s.Dir, ".auth-*")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(file.Name()) }()
+	_, writeErr := file.Write(append(data, '\n'))
+	if err = errors.Join(writeErr, file.Close()); err != nil {
+		return err
+	}
+	return os.Rename(file.Name(), path)
+}
+
+func (s Store) Save(ctx context.Context, provider string, c Credential) error {
+	return s.update(ctx, provider, func(Credential) (Credential, error) { return c, nil })
+}
+
+func (s Store) Token(ctx context.Context, provider string, minimum time.Duration, refresh bool) (string, error) {
+	c, err := s.Get(provider)
+	if err != nil {
+		return "", err
+	}
+	usable := func(v Credential) bool {
+		return v.Type == "oauth" && v.Access != "" && v.Expires > time.Now().Add(minimum).UnixMilli()
+	}
+	if usable(c) {
+		return c.Access, nil
+	}
+	if !refresh || provider != "kimi-coding" {
+		return "", errors.New("no usable OAuth credential")
+	}
+	var access string
+	err = s.update(ctx, provider, func(current Credential) (Credential, error) {
+		if usable(current) {
+			access = current.Access
+			return current, nil
+		}
+		if current.Type != "oauth" || current.Refresh == "" {
+			return current, errors.New("login required")
+		}
+		next, err := s.transport().refresh(ctx, current.Refresh)
+		if err != nil {
+			return current, err
+		}
+		access = next.Access
+		return next, nil
+	})
+	if err != nil {
+		return "", err
+	}
+	saved, err := s.Get(provider)
+	if err != nil {
+		return "", err
+	}
+	if !usable(saved) || access != saved.Access {
+		return "", errors.New("insufficient remaining OAuth lifetime")
+	}
+	return access, nil
+}
