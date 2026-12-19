@@ -17,18 +17,20 @@ import (
 
 // Entry retains its original JSON so cloning preserves extension-specific fields.
 type Entry struct {
-	Type          string         `json:"type"`
-	ID            string         `json:"id"`
-	Parent        *string        `json:"parentId"`
-	Timestamp     string         `json:"timestamp"`
-	Message       *agent.Message `json:"message,omitempty"`
-	Version       int            `json:"version,omitempty"`
-	CWD           string         `json:"cwd,omitempty"`
-	Name          string         `json:"name,omitempty"`
-	ParentSession string         `json:"parentSession,omitempty"`
-	Summary       string         `json:"summary,omitempty"`
-	FirstKept     string         `json:"firstKeptEntryId,omitempty"`
-	TokensBefore  int            `json:"tokensBefore,omitempty"`
+	Type          string          `json:"type"`
+	ID            string          `json:"id"`
+	Parent        *string         `json:"parentId"`
+	Timestamp     string          `json:"timestamp"`
+	Message       *agent.Message  `json:"message,omitempty"`
+	Version       int             `json:"version,omitempty"`
+	CWD           string          `json:"cwd,omitempty"`
+	Name          string          `json:"name,omitempty"`
+	ParentSession string          `json:"parentSession,omitempty"`
+	Summary       string          `json:"summary,omitempty"`
+	FirstKept     string          `json:"firstKeptEntryId,omitempty"`
+	TokensBefore  int             `json:"tokensBefore,omitempty"`
+	CustomType    string          `json:"customType,omitempty"`
+	Data          json.RawMessage `json:"data,omitempty"`
 	raw           json.RawMessage
 }
 
@@ -86,6 +88,33 @@ func (l *Log) branch(id *string) []Entry {
 	}
 	slices.Reverse(path)
 	return path
+}
+
+func (l *Log) LoadCode() json.RawMessage {
+	values := make(map[string]json.RawMessage)
+	for _, e := range l.branch(l.parent) {
+		if e.Type != "custom" || e.CustomType != "codemode-store" {
+			continue
+		}
+		var changes struct {
+			Set    map[string]json.RawMessage
+			Delete []string
+		}
+		if json.Unmarshal(e.Data, &changes) != nil || changes.Set == nil || changes.Delete == nil {
+			continue
+		}
+		for k, v := range changes.Set {
+			values[k] = v
+		}
+		for _, k := range changes.Delete {
+			delete(values, k)
+		}
+	}
+	data, _ := json.Marshal(values)
+	return data
+}
+func (l *Log) SaveCode(data json.RawMessage) error {
+	return l.appendEntry(Entry{Type: "custom", CustomType: "codemode-store", Data: data})
 }
 
 func (l *Log) History() []agent.Message {

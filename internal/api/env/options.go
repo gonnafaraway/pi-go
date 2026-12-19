@@ -158,6 +158,7 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 	if o.Mode != "text" && o.Mode != "json" && o.Mode != "rpc" {
 		return o, fmt.Errorf("invalid mode %q", o.Mode)
 	}
+	o.Tools = toolList(strings.Split(o.Tools, ","))
 	if o.NoTools {
 		o.Tools = ""
 	}

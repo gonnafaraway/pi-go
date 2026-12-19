@@ -32,7 +32,9 @@ type Chat struct {
 }
 
 func New(model Model, tools Tools, log Journal, history []agent.Message) *Chat {
-	return &Chat{model: model, tools: tools, log: log, history: history}
+	c := &Chat{model: model, tools: tools}
+	c.Switch(log, history)
+	return c
 }
 
 func (c *Chat) SetSource(source string) { c.source = source }
@@ -180,4 +182,10 @@ func (c *Chat) RunInput(ctx context.Context, prompt Input, emit func(agent.Event
 }
 
 // Switch replaces history and its journal while the conversation is idle.
-func (c *Chat) Switch(log Journal, history []agent.Message) { c.log = log; c.history = history }
+func (c *Chat) Switch(log Journal, history []agent.Message) {
+	c.log = log
+	c.history = history
+	if s, ok := c.tools.(interface{ SetJournal(Journal) }); ok {
+		s.SetJournal(log)
+	}
+}

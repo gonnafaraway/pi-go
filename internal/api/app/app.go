@@ -19,6 +19,7 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/api/env"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/external/llm"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/external/mcp"
+	"github.com/gonnafaraway/pi-go/internal/api/integration/local/codemode"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/local/extensions"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/local/tools"
 	"github.com/gonnafaraway/pi-go/internal/api/repository/session"
@@ -28,6 +29,15 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/api/transport/tui"
 	"github.com/gonnafaraway/pi-go/internal/api/usecase/chat"
 )
+
+func splitCodemode(list string) (string, bool) {
+	names := strings.Split(list, ",")
+	for i, name := range names {
+		names[i] = strings.TrimSpace(name)
+	}
+	enabled := slices.Contains(names, "codemode")
+	return strings.Join(slices.DeleteFunc(names, func(name string) bool { return name == "codemode" }), ","), enabled
+}
 
 func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer) error {
 	var ask func(string) bool
@@ -87,7 +97,9 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 	if preset := env.Providers()[o.Provider]; o.BaseURL == preset.URL && preset.Key != "" && o.Key == "" {
 		return fmt.Errorf("set %s or use --api-key", preset.Key)
 	}
-	local, err := tools.New(o.Tools, o.Exclude)
+	names, enabled := splitCodemode(o.Tools)
+	exclude, disabled := splitCodemode(o.Exclude)
+	local, err := tools.New(names, exclude)
 	if err != nil {
 		return err
 	}
@@ -152,6 +164,9 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 			return err
 		}
 		active = ext
+	}
+	if enabled && !disabled && !o.NoTools {
+		active = codemode.New(active)
 	}
 	c := chat.New(&client, active, log, log.History())
 	if o.Mode == "rpc" {

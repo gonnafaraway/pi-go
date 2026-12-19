@@ -2,6 +2,8 @@
 
 Native Go coding agent and embeddable agent loop. Early, partial port of [Pi](https://github.com/earendil-works/pi/tree/b26feb748c83e678aecd1945bf9706cde0b2b278). Uses Bubble Tea v2 for the terminal, esbuild and goja for optional extensions and the Go standard library for HTTP adapters. See [coverage and limitations](docs/port.md) before migrating a workflow.
 
+Use `--tools read,grep,codemode` to let the model combine read-only calls in JavaScript. `--tools +codemode` also enables the default shell and file modification tools. Scripts use a fresh QuickJS runtime with a 64 MiB heap and a default two-minute deadline. The tool accepts a JSON object with a `code` string. Nested calls run serially and have the same side effects as direct calls. Only successful scripts persist store changes. Enable this experimental feature only in trusted workspaces.
+
 ## Quick start
 
 Go 1.26 or newer. Install with `go install github.com/gonnafaraway/pi-go/cmd/pi@latest` or build locally.

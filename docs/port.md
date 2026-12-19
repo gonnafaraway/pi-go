@@ -11,7 +11,8 @@ Source baseline [earendil-works/pi b26feb7](https://github.com/earendil-works/pi
 | Sessions | Append-only JSONL, v3-style headers and parent links, tree inspection, incremental entries, names, switching, fork and clone, replay of summary entries, non-destructive v1/v2 import | Full interchange, interactive branch selection, extension metadata projection |
 | TUI | Full-screen multiline editor, scrolling, history, steering, cancellation, model and session commands, tool toggle, regular fallback | Original component API, configurable chords, themes, inline Markdown and image rendering |
 | MCP | Stdio and Streamable HTTP, JSON/SSE replies, session negotiation, paginated tool and resource discovery, direct calls and text resources | Stateless protocol, OAuth, binary resources, reconnection, dynamic tool discovery |
-| Other packages | CLI options, Go types and integration tests cover parts of env, schema and eval needs | Codemode, durable workflows, telemetry, upstream evaluation framework and desktop applications |
+| Codemode | Opt-in QuickJS via WebAssembly, tool dispatch, text and image output, branch-local store entries, timeouts | Parallel nested calls, raw provider-specific script transport, non-chat model invocation, BM25 discovery, exact output formatting and spill files |
+| Other packages | CLI options, Go types and integration tests cover parts of env, schema and eval needs | Durable workflows, telemetry, upstream evaluation framework and desktop applications |
 
 Additional providers use compatibility endpoints. Presets are examples. Tests exercise local HTTP fixtures and files without paid API calls. External model availability and behavior vary.
 
