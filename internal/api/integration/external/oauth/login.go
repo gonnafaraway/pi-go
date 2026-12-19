@@ -52,6 +52,8 @@ func (s Store) Login(ctx context.Context, provider string, out io.Writer) error 
 	var cred Credential
 	var err error
 	switch provider {
+	case "github-copilot":
+		cred, err = s.transport().copilot(ctx, out)
 	case "kimi-coding":
 		cred, err = s.transport().device(ctx, out)
 	case "openrouter":

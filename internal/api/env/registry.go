@@ -45,7 +45,7 @@ func LoadRegistry(dir string) (Registry, error) {
 }
 
 func supportsAccount(provider string) bool {
-	return provider == "openrouter" || provider == "kimi-coding"
+	return provider == "openrouter" || provider == "kimi-coding" || provider == "github-copilot"
 }
 
 func (r Registry) Has(name string) bool {
@@ -104,6 +104,11 @@ func (r Registry) Resolve(provider, id, explicit string) (Endpoint, error) {
 	if e.Model == "" {
 		e.Model = preset.Model
 	}
+	if provider == "github-copilot" && custom.API == "" {
+		if meta, ok := catalog.Lookup(provider, e.Model); ok {
+			e.API = meta.API
+		}
+	}
 	for _, m := range custom.Models {
 		if m.Type != "" && m.Type != "chat" {
 			continue
@@ -139,7 +144,7 @@ func (r Registry) Resolve(provider, id, explicit string) (Endpoint, error) {
 	if err != nil {
 		return Endpoint{}, err
 	}
-	if e.API == "anthropic-messages" && !strings.HasSuffix(strings.TrimRight(e.URL, "/"), "/v1") {
+	if provider != "github-copilot" && e.API == "anthropic-messages" && !strings.HasSuffix(strings.TrimRight(e.URL, "/"), "/v1") {
 		e.URL = strings.TrimRight(e.URL, "/") + "/v1"
 	}
 	return e, nil

@@ -124,7 +124,7 @@ func (s Store) Token(ctx context.Context, provider string, minimum time.Duration
 	if usable(c) {
 		return c.Access, nil
 	}
-	if !refresh || provider != "kimi-coding" {
+	if !refresh || provider != "kimi-coding" && provider != "github-copilot" {
 		return "", errors.New("no usable OAuth credential")
 	}
 	var access string
@@ -136,7 +136,13 @@ func (s Store) Token(ctx context.Context, provider string, minimum time.Duration
 		if current.Type != "oauth" || current.Refresh == "" {
 			return current, errors.New("login required")
 		}
-		next, err := s.transport().refresh(ctx, current.Refresh)
+		var next Credential
+		var err error
+		if provider == "github-copilot" {
+			next, err = s.transport().copilotToken(ctx, current.Refresh)
+		} else {
+			next, err = s.transport().refresh(ctx, current.Refresh)
+		}
 		if err != nil {
 			return current, err
 		}

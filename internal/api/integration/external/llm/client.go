@@ -87,7 +87,12 @@ func (c Client) complete(ctx context.Context, history []agent.Message, tools []a
 			return agent.Message{}, err
 		}
 		req.Header.Set("Content-Type", "application/json")
-		if api == "google-generative-ai" {
+		if c.Provider == "github-copilot" {
+			copilotHeaders(req, history, c.Key)
+			if api == "anthropic-messages" {
+				req.Header.Set("anthropic-version", "2023-06-01")
+			}
+		} else if api == "google-generative-ai" {
 			req.Header.Set("x-goog-api-key", c.Key)
 		} else if api == "anthropic-messages" {
 			req.Header.Set("x-api-key", c.Key)

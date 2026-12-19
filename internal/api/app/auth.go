@@ -110,7 +110,7 @@ func authCommand(ctx context.Context, args []string, in *os.File, out, stderr io
 	}
 	switch action {
 	case "login":
-		if !apiKey && (provider == "openrouter" || provider == "kimi-coding") {
+		if !apiKey && (provider == "openrouter" || provider == "kimi-coding" || provider == "github-copilot") {
 			return store.Login(ctx, provider, stderr)
 		}
 		if in == nil || !term.IsTerminal(in.Fd()) {
