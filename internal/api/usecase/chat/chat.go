@@ -153,11 +153,7 @@ func (c *Chat) RunInput(ctx context.Context, prompt Input, emit func(agent.Event
 		if err := c.compactIfNeeded(ctx, emit); err != nil {
 			return err
 		}
-		partial := agent.Message{Role: "assistant", Content: []agent.Block{}, Timestamp: time.Now().UnixMilli()}
-		emit(agent.Event{Type: "message_start", Message: &partial})
-		m, err := c.model.Complete(ctx, c.history, c.tools.Definitions(), func(s string) {
-			emit(agent.Event{Type: "message_update", Delta: s, AssistantMessageEvent: &agent.Update{Type: "text_delta", Delta: s}})
-		})
+		m, err := c.completeTurn(ctx, emit)
 		if err != nil {
 			return fmt.Errorf("complete turn: %w", err)
 		}
@@ -181,6 +177,11 @@ func (c *Chat) RunInput(ctx context.Context, prompt Input, emit func(agent.Event
 		emit(agent.Event{Type: "turn_end", Message: &m, ToolResults: results})
 		if err := ctx.Err(); err != nil {
 			return err
+		}
+		if c.autoCompact && m.Usage != nil && m.Usage.Input > c.window() {
+			if err := c.autoCompactHistory(ctx, "overflow", false, emit); err != nil && !errors.Is(err, errTooShort) {
+				return err
+			}
 		}
 		if turn == 63 && m.StopReason != "stop" {
 			break

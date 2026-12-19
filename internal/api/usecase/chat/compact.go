@@ -48,12 +48,7 @@ func (c *Chat) compactIfNeeded(ctx context.Context, emit func(agent.Event)) erro
 	if !c.autoCompact {
 		return nil
 	}
-	window := c.contextWindow
-	if source, ok := c.model.(interface{ ContextSize() int }); ok && c.dynamicWindow {
-		if size := source.ContextSize(); size > 0 {
-			window = size
-		}
-	}
+	window := c.window()
 	reserve := c.reserveTokens
 	if reserve <= 0 {
 		reserve = min(16384, window/4)
@@ -61,9 +56,7 @@ func (c *Chat) compactIfNeeded(ctx context.Context, emit func(agent.Event)) erro
 	if estimate(c.history) <= window-min(reserve, window-1) {
 		return nil
 	}
-	emit(agent.Event{Type: "auto_compaction_start"})
-	_, err := c.Compact(ctx, "")
-	emit(agent.Event{Type: "auto_compaction_end"})
+	err := c.autoCompactHistory(ctx, "threshold", false, emit)
 	if errors.Is(err, errTooShort) {
 		return nil
 	}

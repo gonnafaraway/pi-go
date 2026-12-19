@@ -63,6 +63,9 @@ type Update struct {
 }
 
 type Event struct {
+	Reason                string          `json:"reason,omitempty"`
+	WillRetry             bool            `json:"willRetry,omitempty"`
+	ErrorMessage          string          `json:"errorMessage,omitempty"`
 	ToolResults           []Message       `json:"toolResults,omitempty"`
 	AssistantMessageEvent *Update         `json:"assistantMessageEvent,omitempty"`
 	Type                  string          `json:"type"`
