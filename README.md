@@ -47,6 +47,8 @@ pi --mode json -p "Inspect the failing tests"
 
 ## Interactive terminal
 
+Use `/scoped-models` to choose which models Ctrl+P cycles through. Enter toggles the highlighted model, Ctrl+P toggles its provider, Ctrl+A enables filtered matches and Ctrl+X clears them. Alt+Up and Alt+Down reorder a subset. With all or no models selected, cycling uses all available models. Changes apply to the session immediately. Ctrl+S writes the selection to your profile.
+
 Use `/settings` to change automatic compaction, retries, thinking visibility, queue modes, theme, completion rows and double Escape. Enter cycles the selected value and saves it to the active user profile. Explicit CLI flags and trusted project settings can override these defaults at startup. Double Escape in an empty editor opens the session tree by default. Choose `fork` or `none` to change this.
 
 Use `/copy` or Ctrl+X to copy the last assistant reply. Ctrl+X prefers selected editor text. Remote terminals need OSC 52 support. Set `PI_CLIPBOARD_OSC52=1` to request it explicitly.

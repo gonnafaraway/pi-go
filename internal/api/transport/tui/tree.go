@@ -15,6 +15,7 @@ type (
 	treePicker struct {
 		command, query string
 		hint           string
+		scope          *modelScope
 		sessions       map[string]session.Info
 		loading        bool
 		cancel         func()
@@ -78,6 +79,9 @@ func (s *screen) openTree(command string) {
 
 func (s *screen) treeKey(key tea.KeyPressMsg) {
 	p := s.picker
+	if p.scope != nil && s.scopeKey(key) {
+		return
+	}
 	switch key.String() {
 	case "esc", "ctrl+c":
 		if p.cancel != nil {

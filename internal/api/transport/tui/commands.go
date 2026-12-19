@@ -31,6 +31,8 @@ func (s *screen) command(text string) (tea.Cmd, bool) {
 		}
 	case "/copy":
 		return s.copyReply(), true
+	case "/scoped-models":
+		s.openScope()
 	case "/settings":
 		s.openSettings()
 	case "/hotkeys":
@@ -64,7 +66,7 @@ func (s *screen) command(text string) (tea.Cmd, bool) {
 		}
 	case "/help":
 		s.note(
-			"/settings   /copy   /trust   /hotkeys   /reload   /theme [name]   /model [provider/model]   /thinking [level]   /session   /name <title>\n/new   /resume [file]   /clone   /fork [entry]   /tree [entry]   /label <entry> [text]   /export [file.html|file.jsonl]   /import <file.jsonl>\n/retry   /compact [instructions]   /history   /quit\nType @ to find files or / for commands. Use arrows, Tab to insert, Esc to dismiss.\nEnter during a turn steers. Alt+Enter queues a follow-up. Esc cancels. PgUp/PgDown scroll.\n!command runs in the enabled shell. !!command keeps output out of model context.",
+			"/settings   /scoped-models   /copy   /trust   /hotkeys   /reload   /theme [name]   /model [provider/model]   /thinking [level]   /session   /name <title>\n/new   /resume [file]   /clone   /fork [entry]   /tree [entry]   /label <entry> [text]   /export [file.html|file.jsonl]   /import <file.jsonl>\n/retry   /compact [instructions]   /history   /quit\nType @ to find files or / for commands. Use arrows, Tab to insert, Esc to dismiss.\nEnter during a turn steers. Alt+Enter queues a follow-up. Esc cancels. PgUp/PgDown scroll.\n!command runs in the enabled shell. !!command keeps output out of model context.",
 		)
 	case "/history":
 		s.restore()

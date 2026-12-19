@@ -41,6 +41,12 @@ func normalizeKey(key string) string {
 
 func loadKeys(dir string) (bindings, error) {
 	b := bindings{
+		"app.models.save":            {"ctrl+s"},
+		"app.models.enableAll":       {"ctrl+a"},
+		"app.models.clearAll":        {"ctrl+x"},
+		"app.models.toggleProvider":  {"ctrl+p"},
+		"app.models.reorderUp":       {"alt+up"},
+		"app.models.reorderDown":     {"alt+down"},
 		"app.clear":                  {"ctrl+c"},
 		"app.interrupt":              {"esc"},
 		"app.exit":                   {"ctrl+d"},
@@ -126,13 +132,18 @@ func (b bindings) action(key string, search bool) string {
 			return id
 		}
 	}
-	for _, id := range slices.Sorted(maps.Keys(b)) {
+	// Preserve deterministic priority without sorting the keymap on every keystroke.
+	var selected string
+	for id, keys := range b {
+		if strings.HasPrefix(id, "app.models.") || !slices.Contains(keys, key) {
+			continue
+		}
 		searchOnly := strings.HasPrefix(id, "tui.altScreen.search") && id != "tui.altScreen.search"
-		if search == searchOnly && slices.Contains(b[id], key) {
-			return id
+		if search == searchOnly && (selected == "" || id < selected) {
+			selected = id
 		}
 	}
-	return ""
+	return selected
 }
 
 func (b bindings) help() string {

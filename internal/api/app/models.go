@@ -21,6 +21,8 @@ type controller struct {
 
 func newController(c *llm.Client) *controller { return &controller{client: c, initial: *c} }
 
+func (c *controller) SetCycleChoices(choices []env.Selection) { c.scope = slices.Clone(choices) }
+
 func (c *controller) CycleChoices() []env.Selection { return c.scope }
 
 func (c *controller) Available() []rpc.Model {
