@@ -20,7 +20,7 @@ func TestCodingSession(t *testing.T) {
 	t.Setenv("PI_CODING_AGENT_DIR", t.TempDir())
 	dir := t.TempDir()
 	t.Chdir(dir)
-	if err := os.WriteFile("input.txt", []byte("the answer is 42"), 0600); err != nil {
+	if err := os.WriteFile("input.txt", []byte("the answer is 42"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var requests atomic.Int32
@@ -36,10 +36,17 @@ func TestCodingSession(t *testing.T) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		switch requests.Add(1) {
 		case 1:
-			_, _ = fmt.Fprintln(w, `data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"a","function":{"name":"read","arguments":"{\"path\":"}}]}}]}`)
-			_, _ = fmt.Fprintln(w, `data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\"input.txt\"}"}}]}}]}`)
+			_, _ = fmt.Fprintln(
+				w,
+				`data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"a","function":{"name":"read","arguments":"{\"path\":"}}]}}]}`,
+			)
+			_, _ = fmt.Fprintln(
+				w,
+				`data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\"input.txt\"}"}}]}}]}`,
+			)
 		case 2:
-			if !bytes.Contains(data, []byte("the answer is 42")) || !bytes.Contains(data, []byte(`"tool_call_id":"a"`)) {
+			if !bytes.Contains(data, []byte("the answer is 42")) ||
+				!bytes.Contains(data, []byte(`"tool_call_id":"a"`)) {
 				t.Errorf("missing result: %s", data)
 			}
 			_, _ = fmt.Fprintln(w, `data: {"choices":[{"delta":{"content":"42"}}]}`)
@@ -61,7 +68,18 @@ func TestCodingSession(t *testing.T) {
 			t.Fatal(err)
 		}
 		var out, stderr bytes.Buffer
-		argv := []string{"--provider", "openai", "--base-url", server.URL + "/v1", "--api-key", "test", "--session", file, "-p", "read input.txt"}
+		argv := []string{
+			"--provider",
+			"openai",
+			"--base-url",
+			server.URL + "/v1",
+			"--api-key",
+			"test",
+			"--session",
+			file,
+			"-p",
+			"read input.txt",
+		}
 		err = Run(t.Context(), argv, input, &out, &stderr)
 		_ = input.Close()
 		if err != nil || out.String() != want {

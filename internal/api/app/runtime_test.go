@@ -17,7 +17,10 @@ import (
 func TestReloadKeepsConversation(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(t.TempDir())
-	o, err := env.Parse([]string{"--provider", "ollama", "--agent-dir", dir, "--no-approve", "--no-context-files"}, io.Discard)
+	o, err := env.Parse(
+		[]string{"--provider", "ollama", "--agent-dir", dir, "--no-approve", "--no-context-files"},
+		io.Discard,
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,12 +34,12 @@ func TestReloadKeepsConversation(t *testing.T) {
 	c := chat.New(model, r.current.active, new(session.Log), history)
 	r.bind(c, model)
 	folder := filepath.Join(dir, "extensions")
-	if err = os.MkdirAll(folder, 0700); err != nil {
+	if err = os.MkdirAll(folder, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	save := func(code string) {
 		t.Helper()
-		if err := os.WriteFile(filepath.Join(folder, "demo.ts"), []byte(code), 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(folder, "demo.ts"), []byte(code), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -70,7 +73,7 @@ func TestReloadKeepsConversation(t *testing.T) {
 		t.Fatal(err)
 	}
 	run("second")
-	if err = os.WriteFile(filepath.Join(dir, "mcp.json"), []byte("{"), 0600); err != nil {
+	if err = os.WriteFile(filepath.Join(dir, "mcp.json"), []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = c.Reload(); err == nil {

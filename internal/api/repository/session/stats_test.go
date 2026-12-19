@@ -16,7 +16,8 @@ func TestUsageAcrossBranches(t *testing.T) {
 		{Type: "message", Message: &agent.Message{Role: "user"}},
 		{Type: "message", Message: &agent.Message{Role: "assistant", Usage: usage, Content: []agent.Block{{Type: "toolCall"}}}},
 		{Type: "message", Message: &agent.Message{Role: "toolResult", Usage: usage}},
-		{Type: "usage", Usage: usage}, {Type: "branch_summary", Usage: usage},
+		{Type: "usage", Usage: usage},
+		{Type: "branch_summary", Usage: usage},
 	} {
 		if err = log.appendEntry(e); err != nil {
 			t.Fatal(err)
@@ -34,7 +35,11 @@ func TestUsageAcrossBranches(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := loaded.Stats()
-	if s.TotalMessages != 4 || s.UserMessages != 2 || s.AssistantMessages != 1 || s.ToolCalls != 1 || s.ToolResults != 1 || s.Cost != 1.25 || s.Tokens.Total != 50 || s.Tokens.CacheRead != 15 {
+	if s.TotalMessages != 4 || s.UserMessages != 2 || s.AssistantMessages != 1 || s.ToolCalls != 1 ||
+		s.ToolResults != 1 ||
+		s.Cost != 1.25 ||
+		s.Tokens.Total != 50 ||
+		s.Tokens.CacheRead != 15 {
 		t.Fatalf("%+v", s)
 	}
 }

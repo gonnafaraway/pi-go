@@ -58,7 +58,8 @@ func (o *Options) resolveScope(w io.Writer) error {
 			if !o.Registry.Has(m.Provider) && m.Provider != o.Provider {
 				continue
 			}
-			if !o.Registry.Authenticated(m.Provider) && m.Provider != o.Provider && (o.Key == "" || !strings.HasPrefix(pattern, m.Provider+"/")) {
+			if !o.Registry.Authenticated(m.Provider) && m.Provider != o.Provider &&
+				(o.Key == "" || !strings.HasPrefix(pattern, m.Provider+"/")) {
 				continue
 			}
 			id := strings.ToLower(m.ID)
@@ -100,7 +101,12 @@ func (o *Options) resolveScope(w io.Writer) error {
 			providers[m.Provider] = true
 		}
 		if !glob && len(providers) > 1 {
-			_, _ = fmt.Fprintf(w, "Model %q matches multiple providers: %s\n", pattern, strings.Join(slices.Sorted(maps.Keys(providers)), ", "))
+			_, _ = fmt.Fprintf(
+				w,
+				"Model %q matches multiple providers: %s\n",
+				pattern,
+				strings.Join(slices.Sorted(maps.Keys(providers)), ", "),
+			)
 			if o.Key != "" && o.Provider == "" && !o.ExplicitModel {
 				return fmt.Errorf("specify a provider for the API key")
 			}
@@ -128,7 +134,8 @@ func (o *Options) resolveScope(w io.Writer) error {
 				break
 			}
 		}
-		if chosen.Provider != o.Provider && (o.BaseURL != "" || o.Key != "") && (o.Provider != "" || !strings.HasPrefix(strings.ToLower(o.Patterns), strings.ToLower(chosen.Provider)+"/")) {
+		if chosen.Provider != o.Provider && (o.BaseURL != "" || o.Key != "") &&
+			(o.Provider != "" || !strings.HasPrefix(strings.ToLower(o.Patterns), strings.ToLower(chosen.Provider)+"/")) {
 			return fmt.Errorf("cannot reuse explicit credentials or endpoint for %s", chosen.Provider)
 		}
 		o.Provider, o.Model = chosen.Provider, chosen.ID

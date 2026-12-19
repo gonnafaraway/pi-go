@@ -62,7 +62,13 @@ func (s *server) sessionCommand(r request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	choice := RestoreSelection(s.state.Models, next, env.Selection{Provider: s.state.Provider, ID: s.state.Model, Thinking: s.state.Thinking}, false, false)
+	choice := RestoreSelection(
+		s.state.Models,
+		next,
+		env.Selection{Provider: s.state.Provider, ID: s.state.Model, Thinking: s.state.Thinking},
+		false,
+		false,
+	)
 	s.state.Provider, s.state.Model, s.state.Thinking = choice.Provider, choice.ID, choice.Thinking
 	s.queue.Clear()
 	s.state.Log = next

@@ -19,14 +19,24 @@ type earlyStop struct {
 
 func (*earlyStop) MaxOutputTokens() int                    { return 200 }
 func (*earlyStop) ModelIdentity() (string, string, string) { return "local", "primary", "" }
-func (m *earlyStop) Complete(_ context.Context, h []agent.Message, tools []agent.Tool, _ func(string)) (agent.Message, error) {
+
+func (m *earlyStop) Complete(
+	_ context.Context,
+	h []agent.Message,
+	tools []agent.Tool,
+	_ func(string),
+) (agent.Message, error) {
 	if len(tools) == 0 {
 		m.summaries++
 		return agent.Message{Content: agent.Text("previous work")}, nil
 	}
 	m.calls++
 	if m.calls == 1 || m.repeated {
-		answer := agent.Message{Model: "primary", StopReason: "length", Usage: &agent.Usage{Input: 100, Output: m.output}}
+		answer := agent.Message{
+			Model:      "primary",
+			StopReason: "length",
+			Usage:      &agent.Usage{Input: 100, Output: m.output},
+		}
 		if m.wrongModel {
 			answer.Model = "other"
 		}
@@ -37,6 +47,7 @@ func (m *earlyStop) Complete(_ context.Context, h []agent.Message, tools []agent
 	}
 	return agent.Message{Content: agent.Text("done " + session.Text(h[len(h)-1]))}, nil
 }
+
 func TestEarlyLengthRecovery(t *testing.T) {
 	for _, tc := range []struct {
 		name                   string
@@ -66,7 +77,9 @@ func TestEarlyLengthRecovery(t *testing.T) {
 			c := chat.New(m, m, log, log.History())
 			c.SetCompaction(100000, !tc.disable)
 			err = c.Prompt(t.Context(), "current", func(agent.Event) {})
-			if (err == nil) != (tc.wantErr == "") || err != nil && !strings.Contains(err.Error(), tc.wantErr) || m.calls != tc.attempts || m.summaries != tc.attempts-1 {
+			if (err == nil) != (tc.wantErr == "") || err != nil && !strings.Contains(err.Error(), tc.wantErr) ||
+				m.calls != tc.attempts ||
+				m.summaries != tc.attempts-1 {
 				t.Fatal(err, m.calls, m.summaries)
 			}
 			reopened, err := session.Load(log.Path)

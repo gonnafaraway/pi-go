@@ -16,7 +16,9 @@ func TestTieredRates(t *testing.T) {
 		t.Fatal(got)
 	}
 	split := 3
-	got := model.Estimate(agent.Usage{Input: 80, CacheRead: 10, CacheWrite: 11, CacheWrite1h: 3, Output: 10, ImageOutput: &split})
+	got := model.Estimate(
+		agent.Usage{Input: 80, CacheRead: 10, CacheWrite: 11, CacheWrite1h: 3, Output: 10, ImageOutput: &split},
+	)
 	if got.Input != 320.0/1e6 || got.CacheWrite != 64.0/1e6 || got.Output != 116.0/1e6 {
 		t.Fatal(got)
 	}

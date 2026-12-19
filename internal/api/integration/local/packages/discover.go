@@ -13,12 +13,14 @@ import (
 	"github.com/bmatcuk/doublestar/v4"
 )
 
-type Resources struct{ Extensions, Skills, Prompts, Themes []string }
-type declaration struct {
-	Source   string
-	Autoload *bool
-	Resources
-}
+type (
+	Resources   struct{ Extensions, Skills, Prompts, Themes []string }
+	declaration struct {
+		Source   string
+		Autoload *bool
+		Resources
+	}
+)
 
 func (d *declaration) UnmarshalJSON(data []byte) error {
 	if len(data) > 0 && data[0] == '"' {
@@ -35,7 +37,10 @@ func allowed(file string, filters []string) bool {
 	if len(filters) == 0 {
 		return false
 	}
-	keep := !slices.ContainsFunc(filters, func(v string) bool { return !strings.HasPrefix(v, "!") && !strings.HasPrefix(v, "-") })
+	keep := !slices.ContainsFunc(
+		filters,
+		func(v string) bool { return !strings.HasPrefix(v, "!") && !strings.HasPrefix(v, "-") },
+	)
 	for _, pattern := range filters {
 		if pattern == "" {
 			continue
@@ -80,7 +85,12 @@ func discover(root string, d declaration) (Resources, error) {
 		return r, err
 	}
 	if manifest.Pi == nil {
-		manifest.Pi = &Resources{Extensions: []string{"extensions"}, Skills: []string{"skills"}, Prompts: []string{"prompts"}, Themes: []string{"themes"}}
+		manifest.Pi = &Resources{
+			Extensions: []string{"extensions"},
+			Skills:     []string{"skills"},
+			Prompts:    []string{"prompts"},
+			Themes:     []string{"themes"},
+		}
 	}
 	m := manifest.Pi
 	for _, item := range []struct {
@@ -115,9 +125,19 @@ func discover(root string, d declaration) (Resources, error) {
 					files = append(files, name)
 					continue
 				}
-				patterns := map[string][]string{"extensions": {"*.{js,ts,mjs,cjs,mts,cts}", "*/index.{ts,js,mjs,cjs}"}, "skills": {"**/SKILL.md"}, "prompts": {"*.md"}, "themes": {"*.json"}}
+				patterns := map[string][]string{
+					"extensions": {"*.{js,ts,mjs,cjs,mts,cts}", "*/index.{ts,js,mjs,cjs}"},
+					"skills":     {"**/SKILL.md"},
+					"prompts":    {"*.md"},
+					"themes":     {"*.json"},
+				}
 				for _, glob := range patterns[item.kind] {
-					nested, err := doublestar.Glob(os.DirFS(path), glob, doublestar.WithNoFollow(), doublestar.WithFilesOnly())
+					nested, err := doublestar.Glob(
+						os.DirFS(path),
+						glob,
+						doublestar.WithNoFollow(),
+						doublestar.WithFilesOnly(),
+					)
 					if err != nil {
 						return r, err
 					}

@@ -74,14 +74,24 @@ func (c Client) google(history []agent.Message, tools []agent.Tool) (string, obj
 	if len(tools) > 0 {
 		var functions []object
 		for _, t := range tools {
-			functions = append(functions, object{"name": t.Name, "description": t.Description, "parametersJsonSchema": t.Parameters})
+			functions = append(
+				functions,
+				object{"name": t.Name, "description": t.Description, "parametersJsonSchema": t.Parameters},
+			)
 		}
 		body["tools"] = []object{{"functionDeclarations": functions}}
 	}
 	if c.Thinking != "" && c.Thinking != "off" {
 		thinking := object{}
 		if strings.Contains(c.Model, "gemini-2.5") {
-			budgets := map[string]int{"minimal": 128, "low": 2048, "medium": 8192, "high": 24576, "xhigh": 24576, "max": 24576}
+			budgets := map[string]int{
+				"minimal": 128,
+				"low":     2048,
+				"medium":  8192,
+				"high":    24576,
+				"xhigh":   24576,
+				"max":     24576,
+			}
 			thinking["thinkingBudget"] = budgets[c.Thinking]
 		} else {
 			thinking["thinkingLevel"] = strings.ToUpper(c.Thinking)
@@ -127,7 +137,12 @@ func googleStream(r io.Reader, delta func(string), m *agent.Message, listeners .
 			return fmt.Errorf("prompt blocked: %s", reason)
 		}
 		if u := e.UsageMetadata; u != nil {
-			m.Usage = &agent.Usage{Input: max(0, u.PromptTokenCount-u.CachedContentTokenCount), Output: u.CandidatesTokenCount + u.ThoughtsTokenCount, CacheRead: u.CachedContentTokenCount, TotalTokens: u.TotalTokenCount}
+			m.Usage = &agent.Usage{
+				Input:       max(0, u.PromptTokenCount-u.CachedContentTokenCount),
+				Output:      u.CandidatesTokenCount + u.ThoughtsTokenCount,
+				CacheRead:   u.CachedContentTokenCount,
+				TotalTokens: u.TotalTokenCount,
+			}
 		}
 		if len(e.Candidates) == 0 {
 			return nil

@@ -23,6 +23,7 @@ func TestPipeProcess(t *testing.T) {
 	}
 	os.Exit(0)
 }
+
 func TestAgentEnvironment(t *testing.T) {
 	t.Setenv("PI_ENV_PIPE_HELPER", "yes")
 	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)

@@ -18,7 +18,14 @@ func TestRestoreFlagsAndProviderBoundary(t *testing.T) {
 	if got := rpc.RestoreSelection(control, log, start, true, true); got != start || control.selected != "" {
 		t.Fatal(got)
 	}
-	if got := rpc.RestoreSelection(control, log, start, false, false); got.ID != "test/b" || control.selected != "local/test/b" || control.level != "high" {
+	if got := rpc.RestoreSelection(
+		control,
+		log,
+		start,
+		false,
+		false,
+	); got.ID != "test/b" || control.selected != "local/test/b" ||
+		control.level != "high" {
 		t.Fatal(got)
 	}
 	if err := log.SaveModel("remote", "outside", "off"); err != nil {

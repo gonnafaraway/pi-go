@@ -16,23 +16,26 @@ import (
 	"unicode/utf8"
 )
 
-type object = map[string]any
-type operation struct {
-	Query              *string
-	Limit              *int
-	Defer              []string
-	StartLine, EndLine *uint64
-	ListOptions
-	commandOptions
-	Op, Path, To, Mode                       string
-	Protocol                                 int
-	Handle                                   int
-	Offset                                   *int64
-	Size                                     int64
-	Length, Max                              int
-	Append, Keep, NoFollow, Recursive, Force bool
-	Parents                                  *bool
-}
+type (
+	object    = map[string]any
+	operation struct {
+		Query              *string
+		Limit              *int
+		Defer              []string
+		StartLine, EndLine *uint64
+		ListOptions
+		commandOptions
+		Op, Path, To, Mode                       string
+		Protocol                                 int
+		Handle                                   int
+		Offset                                   *int64
+		Size                                     int64
+		Length, Max                              int
+		Append, Keep, NoFollow, Recursive, Force bool
+		Parents                                  *bool
+	}
+)
+
 type files struct {
 	searches map[int]*FileSearch
 	handles  map[int]*os.File
@@ -51,8 +54,17 @@ func info(stat os.FileInfo) object {
 		kind = "symlink"
 	}
 	dev, ino := identity(stat)
-	return object{"name": stat.Name(), "kind": kind, "size": stat.Size(), "mtimeSec": stat.ModTime().Unix(), "mtimeNsec": stat.ModTime().Nanosecond(), "dev": dev, "ino": ino}
+	return object{
+		"name":      stat.Name(),
+		"kind":      kind,
+		"size":      stat.Size(),
+		"mtimeSec":  stat.ModTime().Unix(),
+		"mtimeNsec": stat.ModTime().Nanosecond(),
+		"dev":       dev,
+		"ino":       ino,
+	}
 }
+
 func hello() object {
 	home, _ := os.UserHomeDir()
 	cwd, _ := os.Getwd()
@@ -68,12 +80,25 @@ func hello() object {
 	case "arm64":
 		arch = "aarch64"
 	}
-	result := object{"protocol": 1, "version": "1.10.0-go", "os": platform, "arch": arch, "home": home, "tmpdir": os.TempDir(), "cwd": cwd, "driveCwds": map[string]string{}, "pid": os.Getpid(), "exe": exe, "features": []string{"listFiles", "search"}}
+	result := object{
+		"protocol":  1,
+		"version":   "1.10.0-go",
+		"os":        platform,
+		"arch":      arch,
+		"home":      home,
+		"tmpdir":    os.TempDir(),
+		"cwd":       cwd,
+		"driveCwds": map[string]string{},
+		"pid":       os.Getpid(),
+		"exe":       exe,
+		"features":  []string{"listFiles", "search"},
+	}
 	if platform == "windows" {
 		result["dataHome"] = os.Getenv("LOCALAPPDATA")
 	}
 	return result
 }
+
 func (fs *files) run(q operation, data []byte) (object, []byte, error) {
 	empty := object{}
 	path := q.Path
@@ -87,7 +112,11 @@ func (fs *files) run(q operation, data []byte) (object, []byte, error) {
 		}
 		return hello(), nil, nil
 	case "searchOpen":
-		search, err := OpenSearch(context.Background(), path, SearchOptions{GitIgnore: q.GitIgnore, Exclude: q.Exclude, Defer: q.Defer, MaxEntries: q.MaxEntries})
+		search, err := OpenSearch(
+			context.Background(),
+			path,
+			SearchOptions{GitIgnore: q.GitIgnore, Exclude: q.Exclude, Defer: q.Defer, MaxEntries: q.MaxEntries},
+		)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -110,7 +139,7 @@ func (fs *files) run(q operation, data []byte) (object, []byte, error) {
 		if q.Recursive {
 			return empty, nil, mkdirParents(path)
 		}
-		return empty, nil, os.Mkdir(path, 0777)
+		return empty, nil, os.Mkdir(path, 0o777)
 	case "mkdtemp":
 		p, err := tempDirectory(path)
 		return object{"path": p}, nil, err
@@ -146,7 +175,7 @@ func (fs *files) run(q operation, data []byte) (object, []byte, error) {
 		} else {
 			flags |= os.O_TRUNC
 		}
-		f, err := os.OpenFile(path, flags, 0666)
+		f, err := os.OpenFile(path, flags, 0o666)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -202,6 +231,7 @@ func (fs *files) run(q operation, data []byte) (object, []byte, error) {
 		return nil, nil, syscall.ENOTSUP
 	}
 }
+
 func (fs *files) handle(q operation, data []byte) (object, []byte, error) {
 	if q.Op == "close" && fs.searches[q.Handle] != nil {
 		fs.searches[q.Handle].Close()
@@ -264,6 +294,7 @@ func (fs *files) handle(q operation, data []byte) (object, []byte, error) {
 		return info(st), nil, nil
 	}
 }
+
 func failure(err error) *Error {
 	var remote *Error
 	if errors.As(err, &remote) {

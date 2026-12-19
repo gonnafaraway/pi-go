@@ -49,7 +49,9 @@ func decodeParts(parts []part) ([]agent.Block, error) {
 				p.MIMEType = http.DetectContentType(data)
 			}
 			if !strings.HasPrefix(p.MIMEType, "image/") {
-				blocks = append(blocks, agent.Text(fmt.Sprintf("[Binary resource %s, %s, %d bytes]", p.URI, p.MIMEType, len(data)))...)
+				blocks = append(
+					blocks,
+					agent.Text(fmt.Sprintf("[Binary resource %s, %s, %d bytes]", p.URI, p.MIMEType, len(data)))...)
 				continue
 			}
 			b, note, err := attachment.Prepare(data, p.MIMEType)
@@ -66,6 +68,7 @@ func decodeParts(parts []part) ([]agent.Block, error) {
 	}
 	return blocks, nil
 }
+
 func textParts(blocks []agent.Block) string {
 	var text []string
 	for _, b := range blocks {
@@ -87,6 +90,7 @@ func (s *Set) Execute(ctx context.Context, name string, args json.RawMessage) (s
 func resourceTool(name string) bool {
 	return name == "list_mcp_resources" || name == "list_mcp_resource_templates" || name == "read_mcp_resource"
 }
+
 func (s *Set) ExecuteContent(ctx context.Context, name string, args json.RawMessage) ([]agent.Block, error) {
 	if len(s.resources) > 0 && resourceTool(name) {
 		if !slices.ContainsFunc(s.defs, func(t agent.Tool) bool { return t.Name == name }) {

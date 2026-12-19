@@ -74,7 +74,7 @@ func applyEdits(data []byte, a args) (string, error) {
 }
 
 func save(path string, data []byte) (string, error) {
-	mode := os.FileMode(0600)
+	mode := os.FileMode(0o600)
 	info, err := os.Lstat(path)
 	if err == nil {
 		if !info.Mode().IsRegular() {

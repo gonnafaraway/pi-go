@@ -53,6 +53,7 @@ func TestUpstreamComparison(t *testing.T) {
 	check(tasks, fixture.Tasks)
 	check(report, fixture.Report)
 }
+
 func TestFailureAndCancellation(t *testing.T) {
 	tasks, err := Plan([]Case{{EvalSet: "demo", CaseID: "one"}}, "test/demo", 2)
 	if err != nil {
@@ -73,7 +74,8 @@ func TestFailureAndCancellation(t *testing.T) {
 			return Result{Outcome: "scored", Score: new(1.0)}, nil
 		}
 	})
-	if !errors.Is(err, context.Canceled) || len(rows) != 3 || rows[0].Outcome != "errored" || rows[1].Outcome != "errored" {
+	if !errors.Is(err, context.Canceled) || len(rows) != 3 || rows[0].Outcome != "errored" ||
+		rows[1].Outcome != "errored" {
 		t.Fatal(rows, err)
 	}
 	report, err := Summarize("", tasks, rows)
@@ -81,6 +83,7 @@ func TestFailureAndCancellation(t *testing.T) {
 		t.Fatal(report, err)
 	}
 }
+
 func TestInvalidDiscovery(t *testing.T) {
 	for _, s := range []string{"null", "{}", `[{"name":"x","file":"a"}]`, `[{"name":"a > b","file":"a"},{"name":"a > b","file":"b"}]`} {
 		if _, err := Discover([]byte(s)); err == nil {

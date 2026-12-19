@@ -42,7 +42,12 @@ func (c Client) ContextSize() int {
 
 type object = map[string]any
 
-func (c Client) complete(ctx context.Context, history []agent.Message, tools []agent.Tool, delta func(string)) (agent.Message, error) {
+func (c Client) complete(
+	ctx context.Context,
+	history []agent.Message,
+	tools []agent.Tool,
+	delta func(string),
+) (agent.Message, error) {
 	if c.HTTP == nil {
 		return agent.Message{}, errors.New("missing HTTP client")
 	}
@@ -89,7 +94,12 @@ func (c Client) complete(ctx context.Context, history []agent.Message, tools []a
 		}
 	}
 	for attempt := 0; ; attempt++ {
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(c.BaseURL, "/")+path, bytes.NewReader(data))
+		req, err := http.NewRequestWithContext(
+			ctx,
+			http.MethodPost,
+			strings.TrimRight(c.BaseURL, "/")+path,
+			bytes.NewReader(data),
+		)
 		if err != nil {
 			return agent.Message{}, err
 		}

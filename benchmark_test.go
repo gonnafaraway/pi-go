@@ -15,7 +15,14 @@ func (m scriptedModel) Complete(context.Context, []pi.Message, []pi.Tool, func(s
 	if m.delay > 0 {
 		time.Sleep(m.delay)
 	}
-	return pi.Message{Role: "assistant", Provider: "local", Model: "local", API: "openai-completions", StopReason: "stop", Content: []pi.Block{{Type: "text", Text: "pong"}}}, nil
+	return pi.Message{
+		Role:       "assistant",
+		Provider:   "local",
+		Model:      "local",
+		API:        "openai-completions",
+		StopReason: "stop",
+		Content:    []pi.Block{{Type: "text", Text: "pong"}},
+	}, nil
 }
 
 type memoryTurn struct{ last pi.Message }

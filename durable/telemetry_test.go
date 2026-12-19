@@ -15,12 +15,21 @@ import (
 
 func TestTraceAcrossProviderCall(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = fmt.Fprintln(w, `data: {"choices":[{"delta":{"content":"private-answer"}}],"usage":{"prompt_tokens":12,"completion_tokens":4}}`)
+		_, _ = fmt.Fprintln(
+			w,
+			`data: {"choices":[{"delta":{"content":"private-answer"}}],"usage":{"prompt_tokens":12,"completion_tokens":4}}`,
+		)
 		_, _ = fmt.Fprintln(w, "data: [DONE]")
 	}))
 	defer server.Close()
 	mem := new(telemetry.Memory)
-	model := pi.Client{HTTP: server.Client(), BaseURL: server.URL, Key: "private-key", Model: "chat-latest", Provider: "openai"}
+	model := pi.Client{
+		HTTP:     server.Client(),
+		BaseURL:  server.URL,
+		Key:      "private-key",
+		Model:    "chat-latest",
+		Provider: "openai",
+	}
 	h := open(t, "", durable.Options{Model: model, Telemetry: mem})
 	sub, err := h.Root().Submit(durable.Input{Text: "private-input"})
 	if err != nil {

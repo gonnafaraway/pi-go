@@ -68,7 +68,17 @@ type screen struct {
 	tokens                  int
 }
 
-func Run(ctx context.Context, o env.Options, in io.Reader, out io.Writer, c *chat.Chat, log *session.Log, models rpc.ModelControl, shell shellRunner, names func() []string) error {
+func Run(
+	ctx context.Context,
+	o env.Options,
+	in io.Reader,
+	out io.Writer,
+	c *chat.Chat,
+	log *session.Log,
+	models rpc.ModelControl,
+	shell shellRunner,
+	names func() []string,
+) error {
 	run, cancel := context.WithCancel(ctx)
 	defer cancel()
 	s := newScreen(run, o, c, log, models)
@@ -167,16 +177,27 @@ func safe(text string) string {
 func (s *screen) message(m agent.Message) {
 	switch m.Role {
 	case "user":
-		s.transcript.WriteString("\n" + s.colors.style("userMessageText").Bold(true).Render("You") + "  " + safe(session.Text(m)) + "\n")
+		s.transcript.WriteString(
+			"\n" + s.colors.style("userMessageText").Bold(true).Render("You") + "  " + safe(session.Text(m)) + "\n",
+		)
 	case "assistant":
 		if s.showThinking {
 			for _, b := range m.Content {
 				if b.Type == "thinking" && !b.Redacted && b.Thinking != "" {
-					s.transcript.WriteString("\n" + s.colors.style("thinkingText").Italic(true).Render(safe(b.Thinking)) + "\n")
+					s.transcript.WriteString(
+						"\n" + s.colors.style("thinkingText").Italic(true).Render(safe(b.Thinking)) + "\n",
+					)
 				}
 			}
 		}
-		s.transcript.WriteString("\n" + s.colors.style("accent").Bold(true).Render("Pi") + "   " + s.colors.markdown(safe(session.Text(m))) + "\n")
+		s.transcript.WriteString(
+			"\n" + s.colors.style("accent").
+				Bold(true).
+				Render("Pi") +
+				"   " + s.colors.markdown(
+				safe(session.Text(m)),
+			) + "\n",
+		)
 		if m.Usage != nil {
 			s.tokens += m.Usage.TotalTokens
 		}
@@ -553,7 +574,13 @@ func (s *screen) View() tea.View {
 	title := fmt.Sprintf(" π  %s / %s   ·   %d tokens   %s", s.options.Provider, s.options.Model, s.tokens, s.log.Name)
 	status := s.status
 	if status == "" {
-		status = strings.Join(s.keys["tui.input.submit"], "/") + " send   " + strings.Join(s.keys["tui.input.newLine"], "/") + " newline   /hotkeys   /help"
+		status = strings.Join(
+			s.keys["tui.input.submit"],
+			"/",
+		) + " send   " + strings.Join(
+			s.keys["tui.input.newLine"],
+			"/",
+		) + " newline   /hotkeys   /help"
 	}
 	if s.cancel != nil {
 		status += fmt.Sprintf("   ·   %d queued   ·   Esc cancel", count)

@@ -36,7 +36,14 @@ func (c *Connection) ReadFile(ctx context.Context, path string, limit int64) ([]
 		if n < chunkSize {
 			n++
 		}
-		chunk, err := c.Call(ctx, "pread", object{"handle": opened.Handle, "offset": len(data), "length": n}, nil, nil, nil)
+		chunk, err := c.Call(
+			ctx,
+			"pread",
+			object{"handle": opened.Handle, "offset": len(data), "length": n},
+			nil,
+			nil,
+			nil,
+		)
 		if err != nil {
 			return nil, err
 		}
@@ -54,7 +61,14 @@ func (c *Connection) ReadFile(ctx context.Context, path string, limit int64) ([]
 func (c *Connection) WriteFile(ctx context.Context, path string, data []byte, appendData bool) error {
 	var reply struct{ Handle int }
 	n := min(len(data), chunkSize)
-	_, err := c.Call(ctx, "write", object{"path": path, "append": appendData, "keep": n < len(data)}, data[:n], &reply, nil)
+	_, err := c.Call(
+		ctx,
+		"write",
+		object{"path": path, "append": appendData, "keep": n < len(data)},
+		data[:n],
+		&reply,
+		nil,
+	)
 	if err != nil || n == len(data) {
 		return err
 	}

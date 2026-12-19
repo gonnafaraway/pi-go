@@ -43,11 +43,13 @@ func (l *Log) Export(path string) (string, error) {
 	if title == "" {
 		title = "Pi session"
 	}
-	t, err := template.New("session").Funcs(template.FuncMap{"text": Text, "args": func(b json.RawMessage) string { return string(b) }}).Parse(htmlPage)
+	t, err := template.New("session").
+		Funcs(template.FuncMap{"text": Text, "args": func(b json.RawMessage) string { return string(b) }}).
+		Parse(htmlPage)
 	if err != nil {
 		return "", err
 	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return "", err
 	}

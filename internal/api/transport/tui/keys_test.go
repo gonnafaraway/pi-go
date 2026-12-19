@@ -14,11 +14,16 @@ import (
 
 func TestRebindAndSearch(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "keybindings.json"), []byte(`{"tui.input.submit":"ctrl+shift+s","app.tools.expand":[],"tui.altScreen.search":["ctrl+f","f3"]}`), 0600); err != nil {
+	if err := os.WriteFile(
+		filepath.Join(dir, "keybindings.json"),
+		[]byte(`{"tui.input.submit":"ctrl+shift+s","app.tools.expand":[],"tui.altScreen.search":["ctrl+f","f3"]}`),
+		0o600,
+	); err != nil {
 		t.Fatal(err)
 	}
 	b, err := loadKeys(dir)
-	if err != nil || b.action("enter", false) != "" || b.action("ctrl+o", false) != "" || b.action("shift+ctrl+s", false) != "tui.input.submit" {
+	if err != nil || b.action("enter", false) != "" || b.action("ctrl+o", false) != "" ||
+		b.action("shift+ctrl+s", false) != "tui.input.submit" {
 		t.Fatal(b, err)
 	}
 	log := new(session.Log)

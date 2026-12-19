@@ -37,7 +37,13 @@ func (c Client) resolveModel(kind string) (catalog.Model, ProviderResult) {
 	if c.BaseURL != "" {
 		m.BaseURL = c.BaseURL
 	}
-	return m, ProviderResult{API: m.API, Provider: m.Provider, Model: m.ID, StopReason: "stop", Timestamp: time.Now().UnixMilli()}
+	return m, ProviderResult{
+		API:        m.API,
+		Provider:   m.Provider,
+		Model:      m.ID,
+		StopReason: "stop",
+		Timestamp:  time.Now().UnixMilli(),
+	}
 }
 
 func (r *ProviderResult) fail(ctx context.Context, err error) {
@@ -49,7 +55,14 @@ func (r *ProviderResult) fail(ctx context.Context, err error) {
 }
 
 // postJSON sends a single request. A retry could bill a second generation.
-func (c Client) postJSON(ctx context.Context, m catalog.Model, path string, body any, headers map[string]string, out any) error {
+func (c Client) postJSON(
+	ctx context.Context,
+	m catalog.Model,
+	path string,
+	body any,
+	headers map[string]string,
+	out any,
+) error {
 	if c.HTTP == nil {
 		return errors.New("missing HTTP client")
 	}
@@ -66,7 +79,12 @@ func (c Client) postJSON(ctx context.Context, m catalog.Model, path string, body
 	if limit := m.InputLimits.MaxRequestBytes; limit > 0 && len(data) > limit {
 		return fmt.Errorf("request size %d exceeds %s limit of %d bytes", len(data), m.ID, limit)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(m.BaseURL, "/")+path, bytes.NewReader(data))
+	req, err := http.NewRequestWithContext(
+		ctx,
+		http.MethodPost,
+		strings.TrimRight(m.BaseURL, "/")+path,
+		bytes.NewReader(data),
+	)
 	if err != nil {
 		return err
 	}

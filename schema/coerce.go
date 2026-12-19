@@ -99,6 +99,7 @@ func convert(s *js.Schema, v any, depth int, budget *int) any {
 	}
 	return v
 }
+
 func primitive(kind string, v any) any {
 	switch v.(type) {
 	case map[string]any, []any:

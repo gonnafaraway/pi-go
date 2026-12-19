@@ -25,7 +25,9 @@ func TestBranchSelection(t *testing.T) {
 	if _, err = log.Navigate(first); err != nil {
 		t.Fatal(err)
 	}
-	if err = log.Append(agent.Message{Role: "assistant", Provider: "local", Model: "three", Content: agent.Text("answer")}); err != nil {
+	if err = log.Append(
+		agent.Message{Role: "assistant", Provider: "local", Model: "three", Content: agent.Text("answer")},
+	); err != nil {
 		t.Fatal(err)
 	}
 	log, err = Load(log.Path)

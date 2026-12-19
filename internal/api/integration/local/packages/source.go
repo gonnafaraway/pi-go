@@ -36,7 +36,9 @@ func parse(base, raw string) (source, error) {
 		}
 		repo, ref, _ := strings.Cut(addr, "@")
 		u, err := url.Parse(repo)
-		if err != nil || u.Hostname() == "" || u.User != nil || u.Path == "" || u.RawQuery != "" || u.Fragment != "" || strings.HasPrefix(ref, "-") || strings.ContainsAny(ref, " \\:\r\n") {
+		if err != nil || u.Hostname() == "" || u.User != nil || u.Path == "" || u.RawQuery != "" || u.Fragment != "" ||
+			strings.HasPrefix(ref, "-") ||
+			strings.ContainsAny(ref, " \\:\r\n") {
 			return source{}, errors.New("invalid git package or ref")
 		}
 		return source{kind: "git", key: strings.TrimSuffix(repo, ".git"), spec: repo, ref: ref}, nil
@@ -89,7 +91,7 @@ func (s source) resolve(ctx context.Context, base string, update, offline bool) 
 	if offline {
 		return "", errors.New("package unavailable offline")
 	}
-	if err := os.MkdirAll(cache, 0700); err != nil {
+	if err := os.MkdirAll(cache, 0o700); err != nil {
 		return "", err
 	}
 	stage, err := os.MkdirTemp(cache, "release-")
@@ -104,10 +106,21 @@ func (s source) resolve(ctx context.Context, base string, update, offline bool) 
 	}()
 	root := filepath.Join(stage, sub)
 	if s.kind == "npm" {
-		if err = os.WriteFile(filepath.Join(stage, "package.json"), []byte(`{"private":true}`), 0600); err != nil {
+		if err = os.WriteFile(filepath.Join(stage, "package.json"), []byte(`{"private":true}`), 0o600); err != nil {
 			return "", err
 		}
-		err = run(ctx, stage, "npm", "install", "--no-audit", "--no-fund", "--ignore-scripts", "--legacy-peer-deps", "--", s.spec)
+		err = run(
+			ctx,
+			stage,
+			"npm",
+			"install",
+			"--no-audit",
+			"--no-fund",
+			"--ignore-scripts",
+			"--legacy-peer-deps",
+			"--",
+			s.spec,
+		)
 	} else {
 		err = run(ctx, stage, "git", "clone", "--quiet", "--", s.spec, "repo")
 		if err == nil && s.ref != "" {
@@ -119,7 +132,17 @@ func (s source) resolve(ctx context.Context, base string, update, offline bool) 
 		}
 		if err == nil {
 			if _, statErr := os.Stat(filepath.Join(root, "package.json")); statErr == nil {
-				err = run(ctx, root, "npm", "install", "--no-audit", "--no-fund", "--ignore-scripts", "--legacy-peer-deps", "--omit=dev")
+				err = run(
+					ctx,
+					root,
+					"npm",
+					"install",
+					"--no-audit",
+					"--no-fund",
+					"--ignore-scripts",
+					"--legacy-peer-deps",
+					"--omit=dev",
+				)
 			}
 		}
 	}

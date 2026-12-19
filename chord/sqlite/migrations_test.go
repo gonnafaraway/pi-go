@@ -25,7 +25,9 @@ func TestMigrations(t *testing.T) {
 		t.Fatal("broken migration accepted")
 	}
 	var n, version int
-	if err = db.QueryRow("SELECT count(*),(SELECT version FROM metadata) FROM items").Scan(&n, &version); err != nil || n != 1 || version != 1 {
+	if err = db.QueryRow("SELECT count(*),(SELECT version FROM metadata) FROM items").
+		Scan(&n, &version); err != nil || n != 1 ||
+		version != 1 {
 		t.Fatal(n, version, err)
 	}
 	for range 2 {

@@ -78,7 +78,11 @@ const (
 )
 
 // Classify answers all requested questions or returns an empty answer map and an error.
-func (c Client) Classify(ctx context.Context, input ClassifierContext, opts ClassifierOptions) (ClassifierResult, error) {
+func (c Client) Classify(
+	ctx context.Context,
+	input ClassifierContext,
+	opts ClassifierOptions,
+) (ClassifierResult, error) {
 	m, base := c.resolveModel("classifier")
 	result := ClassifierResult{ProviderResult: base, Answers: map[string]ClassifierAnswer{}}
 	req, err := classifierRequest(m, input, opts)
@@ -279,7 +283,11 @@ func addClassifierImages(m catalog.Model, images []agent.Block, body object, hea
 			}
 			key := fmt.Sprintf("<image-%d>", i+1)
 			state = append(state, key)
-			assets[key] = object{"type": "image", "format": strings.TrimPrefix(img.MIMEType, "image/"), "data_base64": img.Data}
+			assets[key] = object{
+				"type":        "image",
+				"format":      strings.TrimPrefix(img.MIMEType, "image/"),
+				"data_base64": img.Data,
+			}
 		default:
 			return fmt.Errorf("unknown classifier image mode %q", mode)
 		}

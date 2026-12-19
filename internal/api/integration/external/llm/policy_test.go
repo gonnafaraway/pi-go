@@ -14,7 +14,14 @@ func TestRetryAfter(t *testing.T) {
 			t.Fatal(value, got, want)
 		}
 	}
-	c := Client{Policy: &RetryPolicy{MaxRetries: 3, BaseDelay: 2 * time.Second, MaxAgentDelay: 5 * time.Second, MaxRetryDelay: time.Minute}}
+	c := Client{
+		Policy: &RetryPolicy{
+			MaxRetries:    3,
+			BaseDelay:     2 * time.Second,
+			MaxAgentDelay: 5 * time.Second,
+			MaxRetryDelay: time.Minute,
+		},
+	}
 	for i, want := range []time.Duration{2 * time.Second, 4 * time.Second, 5 * time.Second} {
 		d, n, ok := c.RetryDelay(&statusError{status: 503}, i+1)
 		if !ok || n != 3 || d != want {

@@ -13,7 +13,12 @@ import (
 
 type summarizer struct{ fail bool }
 
-func (m *summarizer) Complete(_ context.Context, messages []agent.Message, tools []agent.Tool, _ func(string)) (agent.Message, error) {
+func (m *summarizer) Complete(
+	_ context.Context,
+	messages []agent.Message,
+	tools []agent.Tool,
+	_ func(string),
+) (agent.Message, error) {
 	if m.fail {
 		return agent.Message{}, errors.New("model unavailable")
 	}
@@ -56,7 +61,8 @@ func TestCompactAndResume(t *testing.T) {
 	}
 	h := reopened.History()
 	entries, _ := reopened.Entries("")
-	if len(entries) != 7 || len(h) != 5 || session.Text(h[1]) != "recent input" || h[2].Content[0].ID != h[3].ToolCallID {
+	if len(entries) != 7 || len(h) != 5 || session.Text(h[1]) != "recent input" ||
+		h[2].Content[0].ID != h[3].ToolCallID {
 		t.Fatal(h)
 	}
 }

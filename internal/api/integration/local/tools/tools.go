@@ -49,14 +49,42 @@ func (s Set) WithShell(path, prefix string) Set { s.shellPath = path; s.prefix =
 
 func builtins() map[string]agent.Tool {
 	return map[string]agent.Tool{
-		"read":       {Name: "read", Description: "Read a text file or an image. Offset starts at line 1. Limit counts lines.", Parameters: fields([]string{"path"}, "offset", "limit")},
-		"write":      {Name: "write", Description: "Create or overwrite a text file, creating parent directories.", Parameters: fields([]string{"path", "content"})},
-		"edit":       {Name: "edit", Description: "Apply exact, unique, non-overlapping replacements against the original text.", Parameters: fields([]string{"path", "edits"})},
-		"bash":       {Name: "bash", Description: "Execute a bash command. Optional timeout in seconds.", Parameters: fields([]string{"command"}, "timeout")},
-		"powershell": {Name: "powershell", Description: "Run a PowerShell command with optional timeout in seconds.", Parameters: fields([]string{"command"}, "timeout")},
-		"ls":         {Name: "ls", Description: "List a directory.", Parameters: fields([]string{}, "path", "limit")},
-		"find":       {Name: "find", Description: "Find files by glob, including ** for nested directories.", Parameters: fields([]string{"pattern"}, "path", "limit")},
-		"grep":       {Name: "grep", Description: "Search file contents using a Go regular expression or literal text.", Parameters: fields([]string{"pattern"}, "path", "glob", "limit", "literal", "ignoreCase", "context")},
+		"read": {
+			Name:        "read",
+			Description: "Read a text file or an image. Offset starts at line 1. Limit counts lines.",
+			Parameters:  fields([]string{"path"}, "offset", "limit"),
+		},
+		"write": {
+			Name:        "write",
+			Description: "Create or overwrite a text file, creating parent directories.",
+			Parameters:  fields([]string{"path", "content"}),
+		},
+		"edit": {
+			Name:        "edit",
+			Description: "Apply exact, unique, non-overlapping replacements against the original text.",
+			Parameters:  fields([]string{"path", "edits"}),
+		},
+		"bash": {
+			Name:        "bash",
+			Description: "Execute a bash command. Optional timeout in seconds.",
+			Parameters:  fields([]string{"command"}, "timeout"),
+		},
+		"powershell": {
+			Name:        "powershell",
+			Description: "Run a PowerShell command with optional timeout in seconds.",
+			Parameters:  fields([]string{"command"}, "timeout"),
+		},
+		"ls": {Name: "ls", Description: "List a directory.", Parameters: fields([]string{}, "path", "limit")},
+		"find": {
+			Name:        "find",
+			Description: "Find files by glob, including ** for nested directories.",
+			Parameters:  fields([]string{"pattern"}, "path", "limit"),
+		},
+		"grep": {
+			Name:        "grep",
+			Description: "Search file contents using a Go regular expression or literal text.",
+			Parameters:  fields([]string{"pattern"}, "path", "glob", "limit", "literal", "ignoreCase", "context"),
+		},
 	}
 }
 
@@ -139,7 +167,7 @@ func (s Set) Execute(ctx context.Context, name string, data json.RawMessage) (st
 		if a.Content == nil {
 			return "", errors.New("missing content")
 		}
-		if err := os.MkdirAll(filepath.Dir(a.Path), 0755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(a.Path), 0o755); err != nil {
 			return "", err
 		}
 		return save(a.Path, []byte(*a.Content))
@@ -156,6 +184,7 @@ func (w *output) Write(p []byte) (int, error) {
 	w.data = append(w.data, p[:min(len(p), maxBytes+1-len(w.data))]...)
 	return len(p), nil
 }
+
 func (w *output) String() string {
 	if len(w.data) > maxBytes {
 		return strings.ToValidUTF8(string(w.data[:maxBytes]), "") + "\n[output truncated]"

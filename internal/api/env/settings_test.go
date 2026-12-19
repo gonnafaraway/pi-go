@@ -16,7 +16,7 @@ func TestTrustAndPrecedence(t *testing.T) {
 	t.Chdir(root)
 	agentDir := t.TempDir()
 	t.Setenv("PI_CODING_AGENT_DIR", agentDir)
-	if err := os.Mkdir(".pi", 0700); err != nil {
+	if err := os.Mkdir(".pi", 0o700); err != nil {
 		t.Fatal(err)
 	}
 	for name, content := range map[string]string{
@@ -27,7 +27,7 @@ func TestTrustAndPrecedence(t *testing.T) {
 		"AGENTS.md":                              "base",
 		"AGENTS.override.md":                     "preferred",
 	} {
-		if err := os.WriteFile(name, []byte(content), 0600); err != nil {
+		if err := os.WriteFile(name, []byte(content), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -44,7 +44,8 @@ func TestTrustAndPrecedence(t *testing.T) {
 		{nil, "project", true},
 	} {
 		o, err := ParseWithTrust(tt.argv, io.Discard, func(string) bool { return true })
-		if err != nil || o.Model != tt.model || (o.MCP != "") != tt.trust || (o.System == "project system") != tt.trust {
+		if err != nil || o.Model != tt.model || (o.MCP != "") != tt.trust ||
+			(o.System == "project system") != tt.trust {
 			t.Fatalf("%v: %s %s %v", tt.argv, o.Model, o.MCP, err)
 		}
 		if (o.ShellPath == "/test/bash") != tt.trust || (o.ShellCommandPrefix == "echo project") != tt.trust {

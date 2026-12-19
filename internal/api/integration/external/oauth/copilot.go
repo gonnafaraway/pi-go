@@ -28,11 +28,19 @@ func (c *client) copilot(parent context.Context, out io.Writer) (Credential, err
 		Interval     int    `json:"interval"`
 	}
 	const form = "application/x-www-form-urlencoded"
-	status, err := c.post(ctx, "https://github.com/login/device/code", form, url.Values{"client_id": {id}, "scope": {"read:user"}}.Encode(), &device)
+	status, err := c.post(
+		ctx,
+		"https://github.com/login/device/code",
+		form,
+		url.Values{"client_id": {id}, "scope": {"read:user"}}.Encode(),
+		&device,
+	)
 	if err != nil {
 		return Credential{}, err
 	}
-	if status != http.StatusOK || device.Verification != "https://github.com/login/device" || device.Code == "" || device.User == "" || device.Expires < 1 {
+	if status != http.StatusOK || device.Verification != "https://github.com/login/device" || device.Code == "" ||
+		device.User == "" ||
+		device.Expires < 1 {
 		return Credential{}, errors.New("invalid GitHub device authorization")
 	}
 	if err = c.showLogin(out, device.Verification, device.User); err != nil {
@@ -43,7 +51,11 @@ func (c *client) copilot(parent context.Context, out io.Writer) (Credential, err
 	}
 	wait, stop := context.WithTimeout(ctx, time.Duration(min(device.Expires, 900))*time.Second)
 	defer stop()
-	body := url.Values{"client_id": {id}, "device_code": {device.Code}, "grant_type": {"urn:ietf:params:oauth:grant-type:device_code"}}.Encode()
+	body := url.Values{
+		"client_id":   {id},
+		"device_code": {device.Code},
+		"grant_type":  {"urn:ietf:params:oauth:grant-type:device_code"},
+	}.Encode()
 	for {
 		select {
 		case <-wait.Done():
@@ -87,7 +99,10 @@ func (c *client) copilotToken(ctx context.Context, refresh string) (Credential, 
 		Token   string
 		Expires int64 `json:"expires_at"`
 	}
-	if res.StatusCode != 200 || json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&reply) != nil || reply.Token == "" || reply.Expires <= time.Now().Unix()+300 || reply.Expires > 253402300799 {
+	if res.StatusCode != 200 || json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&reply) != nil ||
+		reply.Token == "" ||
+		reply.Expires <= time.Now().Unix()+300 ||
+		reply.Expires > 253402300799 {
 		return Credential{}, fmt.Errorf("invalid Copilot token response (HTTP %d)", res.StatusCode)
 	}
 	return Credential{Type: "oauth", Refresh: refresh, Access: reply.Token, Expires: (reply.Expires - 300) * 1000}, nil

@@ -17,7 +17,12 @@ import (
 
 type echo struct{}
 
-func (echo) Complete(_ context.Context, msgs []agent.Message, _ []agent.Tool, delta func(string)) (agent.Message, error) {
+func (echo) Complete(
+	_ context.Context,
+	msgs []agent.Message,
+	_ []agent.Tool,
+	delta func(string),
+) (agent.Message, error) {
 	text := session.Text(msgs[len(msgs)-1])
 	delta(text)
 	return agent.Message{Content: agent.Text(text)}, nil
@@ -38,7 +43,12 @@ func TestScreen(t *testing.T) {
 		s.Update(size)
 		view := s.View()
 		if !view.AltScreen || lipgloss.Height(view.Content) > size.Height || lipgloss.Width(view.Content) > size.Width {
-			t.Fatalf("invalid layout %dx%d: %q", lipgloss.Width(view.Content), lipgloss.Height(view.Content), view.Content)
+			t.Fatalf(
+				"invalid layout %dx%d: %q",
+				lipgloss.Width(view.Content),
+				lipgloss.Height(view.Content),
+				view.Content,
+			)
 		}
 	}
 	s.editor.SetValue("привет")

@@ -35,14 +35,18 @@ func TestHTTPServer(t *testing.T) {
 			t.Error(err)
 			return
 		}
-		if req.Method != "initialize" && (r.Header.Get("Mcp-Session-Id") != "sid" || r.Header.Get("Mcp-Protocol-Version") != "2025-06-18") {
+		if req.Method != "initialize" &&
+			(r.Header.Get("Mcp-Session-Id") != "sid" || r.Header.Get("Mcp-Protocol-Version") != "2025-06-18") {
 			t.Error("lost session")
 		}
 		var result any
 		switch req.Method {
 		case "initialize":
 			w.Header().Set("Mcp-Session-Id", "sid")
-			result = object{"protocolVersion": "2025-06-18", "capabilities": object{"tools": object{}, "resources": object{}}}
+			result = object{
+				"protocolVersion": "2025-06-18",
+				"capabilities":    object{"tools": object{}, "resources": object{}},
+			}
 		case "notifications/initialized":
 			w.WriteHeader(202)
 			return
@@ -50,7 +54,11 @@ func TestHTTPServer(t *testing.T) {
 			result = object{"tools": []object{{"name": "test", "inputSchema": object{"type": "object"}}}}
 		case "tools/call":
 			w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
-			_, _ = fmt.Fprintf(w, "data: {\"method\":\"notifications/message\"}\n\ndata: {\"id\":%d,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"ok\"}]}}\n\n", req.ID)
+			_, _ = fmt.Fprintf(
+				w,
+				"data: {\"method\":\"notifications/message\"}\n\ndata: {\"id\":%d,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"ok\"}]}}\n\n",
+				req.ID,
+			)
 			return
 		case "resources/list":
 			page := object{"resources": []object{{"uri": "test://" + req.Params.Cursor}}}
@@ -61,7 +69,9 @@ func TestHTTPServer(t *testing.T) {
 		case "resources/read":
 			result = object{"contents": []object{{"text": req.Params.URI}}}
 			if req.Params.URI == "test://image" {
-				result = object{"contents": []object{{"text": "caption"}, {"mimeType": "image/png", "blob": sampleImage}}}
+				result = object{
+					"contents": []object{{"text": "caption"}, {"mimeType": "image/png", "blob": sampleImage}},
+				}
 			}
 		default:
 			t.Error(req.Method)
@@ -70,11 +80,17 @@ func TestHTTPServer(t *testing.T) {
 	}))
 	defer srv.Close()
 	path := filepath.Join(t.TempDir(), "mcp.json")
-	data, err := json.Marshal(object{"mcpServers": object{"docs": object{"url": srv.URL, "headers": object{"Authorization": "Bearer ${PI_TEST_HEADER}"}}}})
+	data, err := json.Marshal(
+		object{
+			"mcpServers": object{
+				"docs": object{"url": srv.URL, "headers": object{"Authorization": "Bearer ${PI_TEST_HEADER}"}},
+			},
+		},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = os.WriteFile(path, data, 0600); err != nil {
+	if err = os.WriteFile(path, data, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	local, err := tools.New("", "")
@@ -95,13 +111,21 @@ func TestHTTPServer(t *testing.T) {
 			t.Errorf("%s: %s %v", tt.name, got, err)
 		}
 	}
-	blocks, err := set.ExecuteContent(t.Context(), "read_mcp_resource", json.RawMessage(`{"server":"docs","uri":"test://image"}`))
+	blocks, err := set.ExecuteContent(
+		t.Context(),
+		"read_mcp_resource",
+		json.RawMessage(`{"server":"docs","uri":"test://image"}`),
+	)
 	if err != nil || len(blocks) != 2 || blocks[0].Text != "caption" || blocks[1].Type != "image" {
 		t.Fatal(blocks, err)
 	}
 	set.Select(nil, []string{"*mcp*"})
 	for _, name := range []string{"read_mcp_resource", "list_mcp_resources", "mcp__docs__test"} {
-		if _, err := set.Execute(t.Context(), name, json.RawMessage(`{"server":"docs","uri":"test://read"}`)); err == nil {
+		if _, err := set.Execute(
+			t.Context(),
+			name,
+			json.RawMessage(`{"server":"docs","uri":"test://read"}`),
+		); err == nil {
 			t.Errorf("%s still callable", name)
 		}
 	}

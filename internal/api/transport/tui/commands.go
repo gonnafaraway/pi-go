@@ -61,14 +61,33 @@ func (s *screen) command(text string) (tea.Cmd, bool) {
 			s.changeTheme(arg)
 		}
 	case "/help":
-		s.note("/copy   /trust   /hotkeys   /reload   /theme [name]   /model [provider/model]   /thinking [level]   /session   /name <title>\n/new   /resume [file]   /clone   /fork [entry]   /tree [entry]   /label <entry> [text]   /export [file.html|file.jsonl]   /import <file.jsonl>\n/retry   /compact [instructions]   /history   /quit\nType @ to find files or / for commands. Use arrows, Tab to insert, Esc to dismiss.\nEnter during a turn steers. Alt+Enter queues a follow-up. Esc cancels. PgUp/PgDown scroll.\n!command runs in the enabled shell. !!command keeps output out of model context.")
+		s.note(
+			"/copy   /trust   /hotkeys   /reload   /theme [name]   /model [provider/model]   /thinking [level]   /session   /name <title>\n/new   /resume [file]   /clone   /fork [entry]   /tree [entry]   /label <entry> [text]   /export [file.html|file.jsonl]   /import <file.jsonl>\n/retry   /compact [instructions]   /history   /quit\nType @ to find files or / for commands. Use arrows, Tab to insert, Esc to dismiss.\nEnter during a turn steers. Alt+Enter queues a follow-up. Esc cancels. PgUp/PgDown scroll.\n!command runs in the enabled shell. !!command keeps output out of model context.",
+		)
 	case "/history":
 		s.restore()
 		s.view.GotoTop()
 	case "/session":
 		stats := s.log.Stats()
 		tokens := stats.Tokens
-		s.note(fmt.Sprintf("Session %s  %s\n%d messages · %d user · %d assistant · %d tool calls · %d results\n%d tokens · %d input · %d output · %d cache read · %d cache write\nReported cost $%.6f", s.log.ID, s.log.Path, stats.TotalMessages, stats.UserMessages, stats.AssistantMessages, stats.ToolCalls, stats.ToolResults, tokens.Total, tokens.Input, tokens.Output, tokens.CacheRead, tokens.CacheWrite, stats.Cost))
+		s.note(
+			fmt.Sprintf(
+				"Session %s  %s\n%d messages · %d user · %d assistant · %d tool calls · %d results\n%d tokens · %d input · %d output · %d cache read · %d cache write\nReported cost $%.6f",
+				s.log.ID,
+				s.log.Path,
+				stats.TotalMessages,
+				stats.UserMessages,
+				stats.AssistantMessages,
+				stats.ToolCalls,
+				stats.ToolResults,
+				tokens.Total,
+				tokens.Input,
+				tokens.Output,
+				tokens.CacheRead,
+				tokens.CacheWrite,
+				stats.Cost,
+			),
+		)
 	case "/name":
 		err = s.log.Rename(arg)
 	case "/label":
@@ -194,7 +213,13 @@ func (s *screen) navigate(cmd, arg string) error {
 		return err
 	}
 	o := &s.options
-	choice := rpc.RestoreSelection(s.model, log, env.Selection{Provider: o.Provider, ID: o.Model, Thinking: o.Thinking}, o.Resume && o.ExplicitModel, o.Resume && o.ExplicitThinking)
+	choice := rpc.RestoreSelection(
+		s.model,
+		log,
+		env.Selection{Provider: o.Provider, ID: o.Model, Thinking: o.Thinking},
+		o.Resume && o.ExplicitModel,
+		o.Resume && o.ExplicitThinking,
+	)
 	o.Provider, o.Model, o.Thinking = choice.Provider, choice.ID, choice.Thinking
 	s.log = log
 	s.chat.Switch(log, log.History())

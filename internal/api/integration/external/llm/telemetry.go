@@ -8,7 +8,12 @@ import (
 	"github.com/gonnafaraway/pi-go/telemetry"
 )
 
-func (c Client) Complete(ctx context.Context, history []agent.Message, tools []agent.Tool, delta func(string)) (answer agent.Message, err error) {
+func (c Client) Complete(
+	ctx context.Context,
+	history []agent.Message,
+	tools []agent.Tool,
+	delta func(string),
+) (answer agent.Message, err error) {
 	if delta == nil {
 		delta = func(string) {}
 	}
@@ -27,7 +32,14 @@ func (c Client) Complete(ctx context.Context, history []agent.Message, tools []a
 			}
 			first = false
 			span.AddEvent("pi.ai.first_chunk", nil)
-			telemetry.Measure(child, "histogram", "pi.ai.first_chunk.duration", "ms", float64(time.Since(start))/1e6, attrs)
+			telemetry.Measure(
+				child,
+				"histogram",
+				"pi.ai.first_chunk.duration",
+				"ms",
+				float64(time.Since(start))/1e6,
+				attrs,
+			)
 		}
 		var e error
 		answer, e = c.complete(child, history, tools, func(text string) { mark(); delta(text) })
@@ -40,16 +52,37 @@ func (c Client) Complete(ctx context.Context, history []agent.Message, tools []a
 			if b.Type == "toolCall" {
 				stop = "toolUse"
 			}
-			span.AddEvent("pi.ai.block", telemetry.Attributes{"index": i, "type": b.Type, "size": len(b.Text) + len(b.Arguments) + len(b.Thinking)})
+			span.AddEvent(
+				"pi.ai.block",
+				telemetry.Attributes{
+					"index": i,
+					"type":  b.Type,
+					"size":  len(b.Text) + len(b.Arguments) + len(b.Thinking),
+				},
+			)
 		}
 		span.SetAttributes(telemetry.Attributes{"stop": stop})
-		telemetry.Measure(child, "histogram", "pi.ai.request.duration", "ms", float64(time.Since(start))/1e6, telemetry.Attributes{"model": c.Model, "provider": c.Provider, "stop": stop})
+		telemetry.Measure(
+			child,
+			"histogram",
+			"pi.ai.request.duration",
+			"ms",
+			float64(time.Since(start))/1e6,
+			telemetry.Attributes{"model": c.Model, "provider": c.Provider, "stop": stop},
+		)
 		if u := answer.Usage; u != nil {
 			for _, v := range []struct {
 				name string
 				n    int
 			}{{"input", u.Input}, {"output", u.Output}, {"cache_read", u.CacheRead}, {"cache_write", u.CacheWrite}} {
-				telemetry.Measure(child, "counter", "pi.ai.tokens", "tokens", float64(v.n), telemetry.Attributes{"model": c.Model, "provider": c.Provider, "kind": v.name})
+				telemetry.Measure(
+					child,
+					"counter",
+					"pi.ai.tokens",
+					"tokens",
+					float64(v.n),
+					telemetry.Attributes{"model": c.Model, "provider": c.Provider, "kind": v.name},
+				)
 			}
 			if u.Cost != nil {
 				telemetry.Measure(child, "counter", "pi.ai.cost", "USD", u.Cost.Total, attrs)

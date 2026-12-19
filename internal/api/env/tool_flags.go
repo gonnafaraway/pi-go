@@ -9,9 +9,11 @@ import (
 func isModifier(name string) bool {
 	return strings.HasPrefix(name, "+") || strings.HasPrefix(name, "-")
 }
+
 func onlyModifiers(items []string) bool {
 	return !slices.ContainsFunc(items, func(name string) bool { return !isModifier(name) })
 }
+
 func modifiedTools(base string, modifiers []string) []string {
 	result := []string{}
 	if base != "" {
@@ -27,6 +29,7 @@ func modifiedTools(base string, modifiers []string) []string {
 	}
 	return result
 }
+
 func (o *Options) configureTools(defaults []string, explicit bool) error {
 	base := "read,bash,edit,write"
 	if defaults != nil {

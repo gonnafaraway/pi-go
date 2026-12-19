@@ -40,7 +40,10 @@ func TestAbortBash(t *testing.T) {
 				Messages  []any
 			}
 		}
-		if err := dec.Decode(&r); err != nil || r.ID != id || !r.Success || id == "a" && !r.Data.Cancelled || len(r.Data.Messages) != 0 {
+		if err := dec.Decode(
+			&r,
+		); err != nil || r.ID != id || !r.Success || id == "a" && !r.Data.Cancelled ||
+			len(r.Data.Messages) != 0 {
 			t.Fatal(r, err)
 		}
 	}
@@ -52,7 +55,13 @@ func TestBashDisabled(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	if err := Serve(t.Context(), strings.NewReader(`{"type":"bash","command":"echo forbidden"}`), &out, chat.New(nil, local, nil, nil), State{Bash: local.Bash}); err != nil {
+	if err := Serve(
+		t.Context(),
+		strings.NewReader(`{"type":"bash","command":"echo forbidden"}`),
+		&out,
+		chat.New(nil, local, nil, nil),
+		State{Bash: local.Bash},
+	); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "bash disabled") {

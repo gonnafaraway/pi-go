@@ -58,7 +58,11 @@ func (r Registry) Authenticated(provider string) bool {
 	p := Providers()[provider]
 	c := r.Custom[provider]
 	key := r.keys[provider]
-	return key.Type == "oauth" && key.Access != "" && supportsAccount(provider) && c.BaseURL == "" || p.Key != "" && os.Getenv(p.Key) != "" || key.Type == "api_key" && key.Key != "" || c.BaseURL != "" || c.APIKey != ""
+	return key.Type == "oauth" && key.Access != "" && supportsAccount(provider) && c.BaseURL == "" ||
+		p.Key != "" && os.Getenv(p.Key) != "" ||
+		key.Type == "api_key" && key.Key != "" ||
+		c.BaseURL != "" ||
+		c.APIKey != ""
 }
 
 // Only literal strings and environment interpolation are accepted. A command
@@ -144,7 +148,8 @@ func (r Registry) Resolve(provider, id, explicit string) (Endpoint, error) {
 	if err != nil {
 		return Endpoint{}, err
 	}
-	if provider != "github-copilot" && e.API == "anthropic-messages" && !strings.HasSuffix(strings.TrimRight(e.URL, "/"), "/v1") {
+	if provider != "github-copilot" && e.API == "anthropic-messages" &&
+		!strings.HasSuffix(strings.TrimRight(e.URL, "/"), "/v1") {
 		e.URL = strings.TrimRight(e.URL, "/") + "/v1"
 	}
 	return e, nil

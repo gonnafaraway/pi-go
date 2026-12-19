@@ -17,45 +17,61 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/api/service/attachment"
 )
 
+// Options holds the merged command line, profile and trusted project settings.
 type Options struct {
-	ToolAllowlist                                                                             []string
-	NoThemes, NoBuiltinTools, Verbose                                                         bool
-	ThemePaths                                                                                []string
-	ShellPath, ShellCommandPrefix                                                             string
-	Retry                                                                                     RetrySettings
-	MaxTurns                                                                                  int
-	ModelThinkingLevels                                                                       map[string]string
-	limits                                                                                    TokenLimits
-	overrides                                                                                 modelLimits
-	scopedThinking                                                                            bool
-	ExplicitMCP                                                                               bool
-	DisabledBuiltins                                                                          map[string]bool
-	Token                                                                                     func(context.Context) (string, error)
-	ResourceDirs, ThemeFiles                                                                  []string
-	Offline                                                                                   bool
-	AutoCompact                                                                               bool
-	ReserveTokens, KeepTokens                                                                 int
-	Theme                                                                                     string
-	Patterns                                                                                  string
-	Scope                                                                                     []Selection
-	ExplicitModel, ExplicitThinking                                                           bool
-	Extensions                                                                                []string
-	NoExtensions                                                                              bool
-	Registry                                                                                  Registry
-	Headers                                                                                   map[string]string
-	Query                                                                                     string
-	AgentDir, Steering, FollowUp                                                              string
-	Approve, Deny, NoPrompts, NoSkills, NoRetry                                               bool
-	TUI                                                                                       string
-	ContextWindow                                                                             int
-	API, Thinking                                                                             string
-	Images                                                                                    []agent.Block
-	Export, Output, Name, Fork, SessionID                                                     string
-	MCP                                                                                       string
-	NoMCP                                                                                     bool
-	Prompts, Skills                                                                           string
-	Provider, Model, Key, BaseURL, System, Append, Mode, Tools, Exclude, Session, Dir, Prompt string
-	Print, NoTools, Continue, Resume, NoSession, Version, List, NoContext                     bool
+	AgentDir         string
+	ResourceDirs     []string
+	Approve, Deny    bool
+	Offline, Verbose bool
+	Version, List    bool
+	Query            string
+
+	Provider, Model                 string
+	API, BaseURL                    string
+	Key                             string
+	Token                           func(context.Context) (string, error)
+	Headers                         map[string]string
+	Registry                        Registry
+	Patterns                        string
+	Scope                           []Selection
+	Thinking                        string
+	ModelThinkingLevels             map[string]string
+	ExplicitModel, ExplicitThinking bool
+	scopedThinking                  bool
+
+	Mode, TUI                 string
+	Print                     bool
+	Prompt                    string
+	Images                    []agent.Block
+	System, Append            string
+	NoContext                 bool
+	Steering, FollowUp        string
+	MaxTurns                  int
+	Retry                     RetrySettings
+	NoRetry                   bool
+	AutoCompact               bool
+	ContextWindow             int
+	ReserveTokens, KeepTokens int
+	limits                    TokenLimits
+	overrides                 modelLimits
+
+	Session, SessionID          string
+	Dir, Name, Fork             string
+	Export, Output              string
+	Continue, Resume, NoSession bool
+
+	Tools, Exclude                              string
+	ToolAllowlist                               []string
+	DisabledBuiltins                            map[string]bool
+	NoTools, NoBuiltinTools                     bool
+	ShellPath, ShellCommandPrefix               string
+	MCP                                         string
+	NoMCP, ExplicitMCP                          bool
+	Extensions                                  []string
+	Prompts, Skills                             string
+	Theme                                       string
+	ThemePaths, ThemeFiles                      []string
+	NoExtensions, NoPrompts, NoSkills, NoThemes bool
 }
 type Provider struct{ URL, Key, Model string }
 
@@ -85,20 +101,24 @@ func Providers() map[string]Provider {
 		"minimax-cn":     {"https://api.minimaxi.com/anthropic/v1", "MINIMAX_CN_API_KEY", "MiniMax-M3"},
 		"moonshotai":     {"https://api.moonshot.ai/v1", "MOONSHOT_API_KEY", "kimi-k2.7-code"},
 		"moonshotai-cn":  {"https://api.moonshot.cn/v1", "MOONSHOT_API_KEY", "kimi-k2.7-code"},
-		"nvidia":         {"https://integrate.api.nvidia.com/v1", "NVIDIA_API_KEY", "nvidia/nemotron-3.5-super-vl-120b-a12b"},
-		"together":       {"https://api.together.ai/v1", "TOGETHER_API_KEY", "moonshotai/Kimi-K3"},
-		"xiaomi":         {"https://api.xiaomimimo.com/v1", "XIAOMI_API_KEY", "mimo-v2.6-pro"},
-		"zai":            {"https://api.z.ai/api/coding/paas/v4", "ZAI_API_KEY", "glm-5.3"},
-		"zai-coding-cn":  {"https://open.bigmodel.cn/api/coding/paas/v4", "ZAI_CODING_CN_API_KEY", "glm-5.3"},
-		"openai":         {"https://api.openai.com/v1", "OPENAI_API_KEY", "gpt-6.2-sol"},
-		"anthropic":      {"https://api.anthropic.com/v1", "ANTHROPIC_API_KEY", "claude-opus-5-5"},
-		"google":         {"https://generativelanguage.googleapis.com/v1beta", "GEMINI_API_KEY", "gemini-4-argon"},
-		"groq":           {"https://api.groq.com/openai/v1", "GROQ_API_KEY", "openai/gpt-oss-120b"},
-		"deepseek":       {"https://api.deepseek.com", "DEEPSEEK_API_KEY", "deepseek-v4-pro"},
-		"openrouter":     {"https://openrouter.ai/api/v1", "OPENROUTER_API_KEY", "moonshotai/kimi-k2.7-code"},
-		"mistral":        {"https://api.mistral.ai/v1", "MISTRAL_API_KEY", "mistral-small-latest"},
-		"xai":            {"https://api.x.ai/v1", "XAI_API_KEY", "grok-4.7"},
-		"ollama":         {"http://localhost:11434/v1", "", "qwen2.5-coder"},
+		"nvidia": {
+			"https://integrate.api.nvidia.com/v1",
+			"NVIDIA_API_KEY",
+			"nvidia/nemotron-3.5-super-vl-120b-a12b",
+		},
+		"together":      {"https://api.together.ai/v1", "TOGETHER_API_KEY", "moonshotai/Kimi-K3"},
+		"xiaomi":        {"https://api.xiaomimimo.com/v1", "XIAOMI_API_KEY", "mimo-v2.6-pro"},
+		"zai":           {"https://api.z.ai/api/coding/paas/v4", "ZAI_API_KEY", "glm-5.3"},
+		"zai-coding-cn": {"https://open.bigmodel.cn/api/coding/paas/v4", "ZAI_CODING_CN_API_KEY", "glm-5.3"},
+		"openai":        {"https://api.openai.com/v1", "OPENAI_API_KEY", "gpt-6.2-sol"},
+		"anthropic":     {"https://api.anthropic.com/v1", "ANTHROPIC_API_KEY", "claude-opus-5-5"},
+		"google":        {"https://generativelanguage.googleapis.com/v1beta", "GEMINI_API_KEY", "gemini-4-argon"},
+		"groq":          {"https://api.groq.com/openai/v1", "GROQ_API_KEY", "openai/gpt-oss-120b"},
+		"deepseek":      {"https://api.deepseek.com", "DEEPSEEK_API_KEY", "deepseek-v4-pro"},
+		"openrouter":    {"https://openrouter.ai/api/v1", "OPENROUTER_API_KEY", "moonshotai/kimi-k2.7-code"},
+		"mistral":       {"https://api.mistral.ai/v1", "MISTRAL_API_KEY", "mistral-small-latest"},
+		"xai":           {"https://api.x.ai/v1", "XAI_API_KEY", "grok-4.7"},
+		"ollama":        {"http://localhost:11434/v1", "", "qwen2.5-coder"},
 	}
 }
 
@@ -111,7 +131,10 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 	f := flag.NewFlagSet("pi", flag.ContinueOnError)
 	f.SetOutput(stderr)
 	f.Usage = func() {
-		_, _ = fmt.Fprintln(stderr, "Usage: pi auth login|logout|check [provider]\n       pi install|list|remove|update [--local] [source]\n       pi [options] [@file ...] [prompt]\nTrusted directories only. Default tools can run shell commands and modify files.")
+		_, _ = fmt.Fprintln(
+			stderr,
+			"Usage: pi auth login|logout|check [provider]\n       pi install|list|remove|update [--local] [source]\n       pi [options] [@file ...] [prompt]\nTrusted directories only. Default tools can run shell commands and modify files.",
+		)
 		f.PrintDefaults()
 	}
 	addExtension := func(file string) error { o.Extensions = append(o.Extensions, file); return nil }
@@ -124,7 +147,11 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 	f.BoolVar(&o.NoSkills, "ns", false, "alias for --no-skills")
 	f.StringVar(&o.Exclude, "xt", "", "alias for --exclude-tools")
 	f.BoolVar(&o.Verbose, "verbose", false, "show startup resources on stderr")
-	f.Func("theme", "load a theme file or directory (repeatable)", func(path string) error { o.ThemePaths = append(o.ThemePaths, path); return nil })
+	f.Func(
+		"theme",
+		"load a theme file or directory (repeatable)",
+		func(path string) error { o.ThemePaths = append(o.ThemePaths, path); return nil },
+	)
 	f.BoolVar(&o.NoThemes, "no-themes", false, "disable automatic custom theme discovery")
 	f.BoolVar(&o.Offline, "offline", os.Getenv("PI_OFFLINE") == "1", "use only cached packages")
 	f.BoolVar(&o.NoExtensions, "no-extensions", false, "disable extensions")
@@ -146,17 +173,32 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 	f.StringVar(&o.Name, "n", "", "alias for --name")
 	f.StringVar(&o.Name, "name", "", "name this session")
 	f.IntVar(&o.MaxTurns, "max-turns", 0, "optional agent turn limit (0 for unlimited)")
-	f.IntVar(&o.ContextWindow, "context-window", 0, "context window override (defaults to catalog, explicit 0 disables)")
+	f.IntVar(
+		&o.ContextWindow,
+		"context-window",
+		0,
+		"context window override (defaults to catalog, explicit 0 disables)",
+	)
 	f.StringVar(&o.Theme, "use-theme", "", "terminal theme name or light/dark pair")
 	f.StringVar(&o.TUI, "tui-mode", "fullscreen", "fullscreen or regular interactive terminal")
-	f.StringVar(&o.API, "api", os.Getenv("PI_API"), "openai-completions, openai-responses, google-generative-ai or anthropic-messages")
+	f.StringVar(
+		&o.API,
+		"api",
+		os.Getenv("PI_API"),
+		"openai-completions, openai-responses, google-generative-ai or anthropic-messages",
+	)
 	f.StringVar(&o.Thinking, "thinking", "off", "reasoning effort (model-dependent)")
 	f.StringVar(&o.Provider, "provider", os.Getenv("PI_PROVIDER"), "provider name")
 	f.StringVar(&o.Patterns, "models", "", "comma-separated model scope with optional :thinking levels")
 	f.StringVar(&o.Model, "model", os.Getenv("PI_MODEL"), "model ID or provider/model")
 	f.StringVar(&o.BaseURL, "base-url", os.Getenv("PI_BASE_URL"), "custom API root (supply a key explicitly)")
 	f.StringVar(&o.Key, "api-key", "", "API key (prefer provider environment variable)")
-	f.StringVar(&o.System, "system-prompt", "You are Pi, a coding assistant. Inspect relevant files before editing. Verify changes and report results concisely.", "system instructions")
+	f.StringVar(
+		&o.System,
+		"system-prompt",
+		"You are Pi, a coding assistant. Inspect relevant files before editing. Verify changes and report results concisely.",
+		"system instructions",
+	)
 	f.Func("append-system-prompt", "extra instructions or file (repeatable)", func(input string) error {
 		if o.Append != "" {
 			o.Append += "\n\n"
@@ -275,7 +317,10 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 			o.API = "openai-completions"
 		}
 	}
-	if !slices.Contains([]string{"openai-completions", "openai-responses", "google-generative-ai", "anthropic-messages"}, o.API) {
+	if !slices.Contains(
+		[]string{"openai-completions", "openai-responses", "google-generative-ai", "anthropic-messages"},
+		o.API,
+	) {
 		return o, fmt.Errorf("unknown API %q", o.API)
 	}
 	if o.Provider == "google" && o.API == "openai-completions" && o.BaseURL == p.URL {

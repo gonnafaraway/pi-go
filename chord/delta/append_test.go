@@ -8,9 +8,16 @@ import (
 
 func TestAppendRun(t *testing.T) {
 	base := map[string]any{"a": "base", "b": "second"}
-	ops := Batch{{"a", []any{"a"}, "1"}, {"a", []any{"a"}, "🌍"}, {"a", []any{"b"}, "2"}, {"s", []any{"a"}, "reset"}, {"a", []any{"a"}, "!"}}
+	ops := Batch{
+		{"a", []any{"a"}, "1"},
+		{"a", []any{"a"}, "🌍"},
+		{"a", []any{"b"}, "2"},
+		{"s", []any{"a"}, "reset"},
+		{"a", []any{"a"}, "!"},
+	}
 	got, err := Apply(base, ops)
-	if err != nil || !reflect.DeepEqual(got, map[string]any{"a": "reset!", "b": "second2"}) || base["a"] != "base" || ops[0][2] != "1" {
+	if err != nil || !reflect.DeepEqual(got, map[string]any{"a": "reset!", "b": "second2"}) || base["a"] != "base" ||
+		ops[0][2] != "1" {
 		t.Fatal(got, err)
 	}
 	got, err = Apply(base, ops[:2])

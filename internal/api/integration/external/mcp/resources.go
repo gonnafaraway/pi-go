@@ -25,7 +25,14 @@ func (s *Set) addResources() {
 		} else {
 			props["cursor"] = object{"type": "string"}
 		}
-		s.defs = append(s.defs, agent.Tool{Name: spec.name, Description: spec.desc, Parameters: object{"type": "object", "properties": props, "required": required}})
+		s.defs = append(
+			s.defs,
+			agent.Tool{
+				Name:        spec.name,
+				Description: spec.desc,
+				Parameters:  object{"type": "object", "properties": props, "required": required},
+			},
+		)
 	}
 }
 

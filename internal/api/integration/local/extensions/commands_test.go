@@ -10,7 +10,11 @@ import (
 
 func TestCommandMetadata(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "example.js")
-	if err := os.WriteFile(path, []byte(`export default pi=>pi.registerCommand("check",{description:"Check files",handler(){}})`), 0600); err != nil {
+	if err := os.WriteFile(
+		path,
+		[]byte(`export default pi=>pi.registerCommand("check",{description:"Check files",handler(){}})`),
+		0o600,
+	); err != nil {
 		t.Fatal(err)
 	}
 	base, err := tools.New("read", "")
@@ -22,7 +26,9 @@ func TestCommandMetadata(t *testing.T) {
 		t.Fatal(err)
 	}
 	defs := set.Commands()
-	if len(defs) != 1 || defs[0].Name != "check" || defs[0].Source != "extension" || defs[0].Description != "Check files" || defs[0].SourceInfo.Path != path {
+	if len(defs) != 1 || defs[0].Name != "check" || defs[0].Source != "extension" ||
+		defs[0].Description != "Check files" ||
+		defs[0].SourceInfo.Path != path {
 		t.Fatal(defs)
 	}
 	if _, err = New(t.Context(), base, []string{path, path}, false, ""); err == nil {

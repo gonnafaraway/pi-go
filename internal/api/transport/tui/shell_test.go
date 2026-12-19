@@ -43,7 +43,8 @@ func TestEditorShellContext(t *testing.T) {
 		t.Fatal(err)
 	}
 	entries, _ := restored.Entries("")
-	if len(entries) != 1 || entries[0].Message.Role != "bashExecution" || !strings.Contains(session.Text(restored.History()[0]), "exited with code 3") {
+	if len(entries) != 1 || entries[0].Message.Role != "bashExecution" ||
+		!strings.Contains(session.Text(restored.History()[0]), "exited with code 3") {
 		t.Fatal(entries)
 	}
 	s.send = func(v tea.Msg) { s.Update(v) }

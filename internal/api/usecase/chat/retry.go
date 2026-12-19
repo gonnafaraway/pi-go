@@ -12,7 +12,11 @@ type retryModel interface {
 	WaitRetry(context.Context, time.Duration) error
 }
 
-func (c *Chat) retry(ctx context.Context, emit func(agent.Event), request func() (agent.Message, error)) (agent.Message, error) {
+func (c *Chat) retry(
+	ctx context.Context,
+	emit func(agent.Event),
+	request func() (agent.Message, error),
+) (agent.Message, error) {
 	m, err := request()
 	policy, ok := c.model.(retryModel)
 	if !ok {
@@ -25,7 +29,15 @@ func (c *Chat) retry(ctx context.Context, emit func(agent.Event), request func()
 			break
 		}
 		attempts++
-		emit(agent.Event{Type: "auto_retry_start", Attempt: attempts, MaxAttempts: limit, DelayMS: delay.Milliseconds(), ErrorMessage: err.Error()})
+		emit(
+			agent.Event{
+				Type:         "auto_retry_start",
+				Attempt:      attempts,
+				MaxAttempts:  limit,
+				DelayMS:      delay.Milliseconds(),
+				ErrorMessage: err.Error(),
+			},
+		)
 		if waitErr := policy.WaitRetry(ctx, delay); waitErr != nil {
 			err = waitErr
 			break

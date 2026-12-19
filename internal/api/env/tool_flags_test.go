@@ -11,11 +11,11 @@ func TestToolSelectionLayers(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
 	t.Setenv("PI_CODING_AGENT_DIR", dir)
-	if err := os.Mkdir(".pi", 0700); err != nil {
+	if err := os.Mkdir(".pi", 0o700); err != nil {
 		t.Fatal(err)
 	}
 	for file, data := range map[string]string{"settings.json": `{"defaultProvider":"ollama","defaultTools":["read","find"]}`, filepath.Join(".pi", "settings.json"): `{"defaultTools":["-read","+ls"]}`} {
-		if err := os.WriteFile(file, []byte(data), 0600); err != nil {
+		if err := os.WriteFile(file, []byte(data), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}

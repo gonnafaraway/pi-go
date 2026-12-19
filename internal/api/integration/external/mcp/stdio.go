@@ -62,7 +62,12 @@ type Set struct {
 type object = map[string]any
 
 func Connect(ctx context.Context, local chat.Tools, file string) (*Set, error) {
-	set := &Set{resources: map[string]*server{}, local: local, defs: slices.Clone(local.Definitions()), bindings: map[string]binding{}}
+	set := &Set{
+		resources: map[string]*server{},
+		local:     local,
+		defs:      slices.Clone(local.Definitions()),
+		bindings:  map[string]binding{},
+	}
 	if file == "" {
 		return set, nil
 	}
@@ -153,7 +158,13 @@ func (s *Set) add(ctx context.Context, name string, c config) error {
 	if !validExposure(c.Exposure) {
 		return fmt.Errorf("unknown exposure %q", c.Exposure)
 	}
-	p := &server{description: c.Description, rules: c.ToolExposure, exposure: c.Exposure, stateless: c.Protocol == statelessVersion, timeout: time.Duration(c.Timeout) * time.Second}
+	p := &server{
+		description: c.Description,
+		rules:       c.ToolExposure,
+		exposure:    c.Exposure,
+		stateless:   c.Protocol == statelessVersion,
+		timeout:     time.Duration(c.Timeout) * time.Second,
+	}
 	if c.URL != "" {
 		if c.Command != "" {
 			return errors.New("choose either command or url")
@@ -266,7 +277,11 @@ func (p *server) request(ctx context.Context, method string, params object, dst 
 	if params == nil {
 		params = object{}
 	}
-	params["_meta"] = object{"io.modelcontextprotocol/protocolVersion": statelessVersion, "io.modelcontextprotocol/clientInfo": clientInfo(), "io.modelcontextprotocol/clientCapabilities": object{}}
+	params["_meta"] = object{
+		"io.modelcontextprotocol/protocolVersion":    statelessVersion,
+		"io.modelcontextprotocol/clientInfo":         clientInfo(),
+		"io.modelcontextprotocol/clientCapabilities": object{},
+	}
 	var raw json.RawMessage
 	if err := p.exchange(ctx, method, params, &raw); err != nil {
 		return err

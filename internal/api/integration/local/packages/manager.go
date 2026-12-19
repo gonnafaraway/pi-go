@@ -41,7 +41,7 @@ func read(dir string) (settings, error) {
 
 func (cfg settings) save() error {
 	dir := filepath.Dir(cfg.path)
-	if err := os.MkdirAll(dir, 0700); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
 	raw, err := json.Marshal(cfg.entries)

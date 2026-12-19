@@ -48,6 +48,7 @@ func (s Store) Get(provider string) (Credential, error) {
 	}
 	return decode(entries[provider])
 }
+
 func decode(raw json.RawMessage) (Credential, error) {
 	var c Credential
 	if raw != nil && json.Unmarshal(raw, &c) != nil {
@@ -58,7 +59,7 @@ func decode(raw json.RawMessage) (Credential, error) {
 
 // Re-read under the lock to keep unrelated provider fields and rotated tokens.
 func (s Store) update(ctx context.Context, provider string, change func(Credential) (Credential, error)) error {
-	if err := os.MkdirAll(s.Dir, 0700); err != nil {
+	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
 		return err
 	}
 	path := filepath.Join(s.Dir, "auth.json")

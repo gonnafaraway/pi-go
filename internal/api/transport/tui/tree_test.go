@@ -26,7 +26,8 @@ func TestFilterAndSelectBranch(t *testing.T) {
 	s.command("/tree")
 	s.Update(tea.KeyPressMsg{Code: 'п', Text: "п"})
 	v := s.View()
-	if !strings.Contains(v.Content, "первый") || len(s.picker.visible) != 1 || lipgloss.Width(v.Content) > 40 || lipgloss.Height(v.Content) > 14 {
+	if !strings.Contains(v.Content, "первый") || len(s.picker.visible) != 1 || lipgloss.Width(v.Content) > 40 ||
+		lipgloss.Height(v.Content) > 14 {
 		t.Fatal(v.Content)
 	}
 	s.Update(tea.KeyPressMsg{Code: tea.KeyEnter})

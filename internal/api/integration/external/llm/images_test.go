@@ -24,16 +24,21 @@ func TestImageProtocols(t *testing.T) {
 		t.Run(tc.path, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				var body map[string]any
-				if r.Method != "POST" || r.URL.Path != tc.path || r.Header.Get("Authorization") != "Bearer test" || json.NewDecoder(r.Body).Decode(&body) != nil || body["model"] != tc.id {
+				if r.Method != "POST" || r.URL.Path != tc.path || r.Header.Get("Authorization") != "Bearer test" ||
+					json.NewDecoder(r.Body).Decode(&body) != nil ||
+					body["model"] != tc.id {
 					t.Error(r.URL, body)
 				}
 				switch tc.path {
 				case "/images":
-					if body["prompt"] != "one\n\ntwo" || body["resolution"] != "1K" || body["input_references"] == nil || body["aspect_ratio"] != "1:1" {
+					if body["prompt"] != "one\n\ntwo" || body["resolution"] != "1K" ||
+						body["input_references"] == nil ||
+						body["aspect_ratio"] != "1:1" {
 						t.Error(body)
 					}
 				case "/chat/completions":
-					if body["stream"] != false || fmt.Sprint(body["modalities"]) != "[image text]" || body["image_config"] == nil {
+					if body["stream"] != false || fmt.Sprint(body["modalities"]) != "[image text]" ||
+						body["image_config"] == nil {
 						t.Error(body)
 					}
 				case "/image":
@@ -45,19 +50,31 @@ func TestImageProtocols(t *testing.T) {
 			}))
 			defer server.Close()
 			c := pi.Client{HTTP: server.Client(), BaseURL: server.URL, Provider: tc.provider, Model: tc.id, Key: "test"}
-			result, err := c.GenerateImages(t.Context(), []pi.Block{{Type: "text", Text: "one"}, {Type: "image", MIMEType: "image/png", Data: "YQ=="}, {Type: "text", Text: "two"}}, pi.ImagesOptions{Size: "1K", AspectRatio: "1:1"})
-			if err != nil || result.StopReason != "stop" || len(result.Output) != tc.want || result.Usage == nil || result.Usage.Cost.Total != 0.25 {
+			result, err := c.GenerateImages(
+				t.Context(),
+				[]pi.Block{
+					{Type: "text", Text: "one"},
+					{Type: "image", MIMEType: "image/png", Data: "YQ=="},
+					{Type: "text", Text: "two"},
+				},
+				pi.ImagesOptions{Size: "1K", AspectRatio: "1:1"},
+			)
+			if err != nil || result.StopReason != "stop" || len(result.Output) != tc.want || result.Usage == nil ||
+				result.Usage.Cost.Total != 0.25 {
 				t.Fatalf("%+v %v", result, err)
 			}
-			if tc.path == "/images" && (result.Usage.CacheRead != 5 || result.Usage.Input != 5 || result.Usage.CacheWrite != 2) {
+			if tc.path == "/images" &&
+				(result.Usage.CacheRead != 5 || result.Usage.Input != 5 || result.Usage.CacheWrite != 2) {
 				t.Fatal(result.Usage)
 			}
-			if tc.path == "/chat/completions" && (result.ResponseID != "c1" || result.Usage.Reasoning != 2 || *result.Usage.ImageOutput != 9 || result.Usage.TotalTokens != 12) {
+			if tc.path == "/chat/completions" &&
+				(result.ResponseID != "c1" || result.Usage.Reasoning != 2 || *result.Usage.ImageOutput != 9 || result.Usage.TotalTokens != 12) {
 				t.Fatal(result)
 			}
 		})
 	}
 }
+
 func TestImageErrors(t *testing.T) {
 	for _, tc := range []struct {
 		api, body string
@@ -80,7 +97,8 @@ func TestImageErrors(t *testing.T) {
 		if err == nil || result.StopReason != "error" || len(result.Output) != 0 {
 			t.Fatal(result)
 		}
-		if tc.api == "openrouter-chat-images" && (result.Usage == nil || !result.Usage.Cost.TotalFromProvider || result.Usage.Cost.Total != 0) {
+		if tc.api == "openrouter-chat-images" &&
+			(result.Usage == nil || !result.Usage.Cost.TotalFromProvider || result.Usage.Cost.Total != 0) {
 			t.Fatal(result)
 		}
 		ctx, cancel := context.WithCancel(t.Context())

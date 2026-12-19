@@ -107,6 +107,7 @@ func clone(value any) (any, error) {
 	err = json.Unmarshal(data, &out)
 	return out, err
 }
+
 func Track(initial any) (*Tracker, error) {
 	v, err := clone(initial)
 	if err != nil {
@@ -137,6 +138,7 @@ func (t *Tracker) Prepare(edit func(any) (any, error)) (*Prepared, error) {
 	}
 	return &Prepared{t, version, base, value, Diff(base, value)}, nil
 }
+
 func (t *Tracker) Adopt(p *Prepared) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()

@@ -12,7 +12,12 @@ func (s *server) runBash(ctx context.Context, r request, resp object) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err == nil && !r.ExcludeFromContext && s.state.Log != nil {
-		m := agent.Message{Role: "bashExecution", Command: r.Command, ShellResult: &result, Timestamp: time.Now().UnixMilli()}
+		m := agent.Message{
+			Role:        "bashExecution",
+			Command:     r.Command,
+			ShellResult: &result,
+			Timestamp:   time.Now().UnixMilli(),
+		}
 		if err = s.state.Log.Append(m); err == nil {
 			s.history = s.state.Log.History()
 			s.chat.Switch(s.state.Log, append([]agent.Message(nil), s.history...))

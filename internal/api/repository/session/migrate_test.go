@@ -19,7 +19,7 @@ func TestLegacyMigration(t *testing.T) {
 {"type":"message","id":"b","parentId":"a","message":{"role":"hookMessage","content":"hook"}}`,
 	} {
 		path := filepath.Join(t.TempDir(), "old.jsonl")
-		if err := os.WriteFile(path, []byte(src), 0600); err != nil {
+		if err := os.WriteFile(path, []byte(src), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		log, err := Load(path)
@@ -46,7 +46,7 @@ func TestLegacyMigration(t *testing.T) {
 
 func TestAppendAfterMissingNewline(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "log.jsonl")
-	if err := os.WriteFile(path, []byte(`{"type":"session","id":"a","version":3}`), 0600); err != nil {
+	if err := os.WriteFile(path, []byte(`{"type":"session","id":"a","version":3}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	log, err := Load(path)

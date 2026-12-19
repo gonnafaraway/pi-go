@@ -12,7 +12,7 @@ func TestTrustInheritance(t *testing.T) {
 	dir := t.TempDir()
 	root := t.TempDir()
 	child := filepath.Join(root, "project")
-	if err := os.Mkdir(child, 0700); err != nil {
+	if err := os.Mkdir(child, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	t.Chdir(child)
@@ -56,11 +56,12 @@ func TestTrustInheritance(t *testing.T) {
 		t.Fatal("case sensitive Windows lookup")
 	}
 }
+
 func TestMalformedTrust(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "trust.json")
 	for _, bad := range []string{"null", "[", `{"path":"yes"}`} {
-		if err := os.WriteFile(path, []byte(bad), 0600); err != nil {
+		if err := os.WriteFile(path, []byte(bad), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := TrustCommand(t.Context(), dir, "allow"); err == nil {
@@ -71,7 +72,7 @@ func TestMalformedTrust(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := os.WriteFile(path, []byte("\ufeff{}"), 0600); err != nil {
+	if err := os.WriteFile(path, []byte("\ufeff{}"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := TrustCommand(t.Context(), dir, ""); err != nil {

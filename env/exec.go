@@ -55,6 +55,7 @@ func (o *output) Write(p []byte) (int, error) {
 	}
 	return n, nil
 }
+
 func (o *output) emit(p []byte) error {
 	data := []byte(strings.ToValidUTF8(string(p), "�"))
 	return o.sink.push(o.stream, data)
@@ -62,7 +63,6 @@ func (o *output) emit(p []byte) error {
 
 func shellArgs(shell, command string) []string {
 	if runtime.GOOS == "windows" {
-
 		name := strings.ToLower(filepath.Base(shell))
 		if strings.HasPrefix(name, "powershell") || strings.HasPrefix(name, "pwsh") {
 			return []string{shell, "-NoProfile", "-NonInteractive", "-Command", command}
@@ -83,7 +83,8 @@ func execFrame(parent context.Context, id uint32, q operation, send func(Frame) 
 	if (q.Command == nil) == (len(q.Argv) == 0) || !filepath.IsAbs(q.CWD) {
 		return fail("EINVAL", "expected command or argv and an absolute cwd")
 	}
-	if q.Window != nil && (q.Window.MaxBytes > MaxFrame/8 || q.Window.MaxLines > MaxFrame || q.Window.MinIntervalMS > 2147483647) {
+	if q.Window != nil &&
+		(q.Window.MaxBytes > MaxFrame/8 || q.Window.MaxLines > MaxFrame || q.Window.MinIntervalMS > 2147483647) {
 		return fail("EINVAL", "output window too large")
 	}
 	args := q.Argv

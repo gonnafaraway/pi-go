@@ -28,7 +28,12 @@ func clientInfo() object { return object{"name": "pi-go", "version": "0.1.0"} }
 func (p *server) handshake(ctx context.Context) (handshake, error) {
 	var hello handshake
 	if !p.stateless {
-		err := p.request(ctx, "initialize", object{"protocolVersion": "2025-06-18", "capabilities": object{}, "clientInfo": clientInfo()}, &hello)
+		err := p.request(
+			ctx,
+			"initialize",
+			object{"protocolVersion": "2025-06-18", "capabilities": object{}, "clientInfo": clientInfo()},
+			&hello,
+		)
 		if err == nil {
 			if hello.ProtocolVersion == "" {
 				return hello, errors.New("missing protocol version")
@@ -72,7 +77,8 @@ func statelessHeaders(method string, params object) http.Header {
 	default:
 		return headers
 	}
-	if name != strings.TrimSpace(name) || strings.ContainsFunc(name, func(r rune) bool { return r < 32 || r > 126 }) || strings.HasPrefix(name, "=?base64?") && strings.HasSuffix(name, "?=") {
+	if name != strings.TrimSpace(name) || strings.ContainsFunc(name, func(r rune) bool { return r < 32 || r > 126 }) ||
+		strings.HasPrefix(name, "=?base64?") && strings.HasSuffix(name, "?=") {
 		name = "=?base64?" + base64.StdEncoding.EncodeToString([]byte(name)) + "?="
 	}
 	headers.Set("Mcp-Name", name)

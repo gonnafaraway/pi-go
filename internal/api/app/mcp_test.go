@@ -49,7 +49,11 @@ func TestMCPManagement(t *testing.T) {
 	}))
 	defer srv.Close()
 	path := filepath.Join(dir, "mcp.json")
-	if err := os.WriteFile(path, []byte(`{"autoEnableCodemode":false,"mcpServers":{"off":{"enabled":false}}}`), 0600); err != nil {
+	if err := os.WriteFile(
+		path,
+		[]byte(`{"autoEnableCodemode":false,"mcpServers":{"off":{"enabled":false}}}`),
+		0o600,
+	); err != nil {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
@@ -66,14 +70,25 @@ func TestMCPManagement(t *testing.T) {
 		t.Fatal("connected during add")
 	}
 	run("list", "--json")
-	if calls.Load() != 3 || !strings.Contains(out.String(), `"tools":["fetch"]`) || strings.Contains(out.String(), "secret-example") || strings.Contains(out.String(), "bad") {
+	if calls.Load() != 3 || !strings.Contains(out.String(), `"tools":["fetch"]`) ||
+		strings.Contains(out.String(), "secret-example") ||
+		strings.Contains(out.String(), "bad") {
 		t.Fatal(out.String())
 	}
-	if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"defaultProjectTrust":"always"}`), 0600); err != nil {
+	if err := os.WriteFile(
+		filepath.Join(dir, "settings.json"),
+		[]byte(`{"defaultProjectTrust":"always"}`),
+		0o600,
+	); err != nil {
 		t.Fatal(err)
 	}
 	out.Reset()
-	if err := mcpCommand(t.Context(), []string{"list", "--json"}, &out); err == nil || !strings.Contains(out.String(), "fetch") || !strings.Contains(out.String(), "bad") {
+	if err := mcpCommand(
+		t.Context(),
+		[]string{"list", "--json"},
+		&out,
+	); err == nil || !strings.Contains(out.String(), "fetch") ||
+		!strings.Contains(out.String(), "bad") {
 		t.Fatal(out.String(), err)
 	}
 	run("remove", "bad", "-l")
@@ -83,11 +98,12 @@ func TestMCPManagement(t *testing.T) {
 		t.Fatal(string(data), err)
 	}
 }
+
 func TestInvalidMCPConfigPreserved(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("PI_CODING_AGENT_DIR", dir)
 	path := filepath.Join(dir, "mcp.json")
-	if err := os.WriteFile(path, []byte("{"), 0600); err != nil {
+	if err := os.WriteFile(path, []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := mcpCommand(t.Context(), []string{"add", "docs", "--", "server"}, new(bytes.Buffer)); err == nil {

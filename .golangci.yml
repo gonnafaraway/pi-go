@@ -1,9 +1,29 @@
 version: "2"
+linters:
+  enable:
+    - asciicheck
+    - bodyclose
+    - copyloopvar
+    - durationcheck
+    - errname
+    - errorlint
+    - makezero
+    - misspell
+    - nilerr
+    - predeclared
+    - unconvert
+    - unparam
+    - usetesting
+    - whitespace
 formatters:
   enable:
-    - gofmt
+    - gofumpt
+    - golines
     - gci
   settings:
+    golines:
+      max-len: 120
+      reformat-tags: false
     gci:
       sections:
         - standard

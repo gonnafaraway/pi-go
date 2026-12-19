@@ -41,19 +41,42 @@ func normalizeKey(key string) string {
 
 func loadKeys(dir string) (bindings, error) {
 	b := bindings{
-		"app.clear": {"ctrl+c"}, "app.interrupt": {"esc"}, "app.exit": {"ctrl+d"},
-		"app.model.cycleForward": {"ctrl+p"}, "app.model.cycleBackward": {"ctrl+shift+p"},
-		"app.model.select": {"ctrl+l"}, "app.thinking.cycle": {"shift+tab"}, "app.thinking.toggle": {"ctrl+t"},
-		"app.message.copy": {"ctrl+x"}, "app.tools.expand": {"ctrl+o"}, "app.message.followUp": {"alt+enter"},
-		"app.session.resume": {}, "app.session.new": {}, "app.session.tree": {},
-		"tui.input.tab": {"tab"}, "tui.input.submit": {"enter"}, "tui.input.newLine": {"shift+enter", "ctrl+j"},
-		"tui.editor.cursorUp": {"up"}, "tui.editor.cursorDown": {"down"},
-		"tui.editor.historyNext": {}, "tui.editor.historyPrevious": {},
-		"tui.altScreen.pageUp": {"pgup"}, "tui.altScreen.pageDown": {"pgdown"},
-		"tui.altScreen.lineUp": {}, "tui.altScreen.lineDown": {}, "tui.altScreen.halfPageUp": {}, "tui.altScreen.halfPageDown": {},
-		"tui.altScreen.top": {"ctrl+home"}, "tui.altScreen.bottom": {"ctrl+end"},
-		"tui.altScreen.search": {"ctrl+shift+f"}, "tui.altScreen.searchClose": {"esc"},
-		"tui.altScreen.searchNext": {"enter", "ctrl+g"}, "tui.altScreen.searchPrevious": {"shift+enter", "ctrl+shift+g"},
+		"app.clear":                  {"ctrl+c"},
+		"app.interrupt":              {"esc"},
+		"app.exit":                   {"ctrl+d"},
+		"app.model.cycleForward":     {"ctrl+p"},
+		"app.model.cycleBackward":    {"ctrl+shift+p"},
+		"app.model.select":           {"ctrl+l"},
+		"app.thinking.cycle":         {"shift+tab"},
+		"app.thinking.toggle":        {"ctrl+t"},
+		"app.message.copy":           {"ctrl+x"},
+		"app.tools.expand":           {"ctrl+o"},
+		"app.message.followUp":       {"alt+enter"},
+		"app.session.resume":         {},
+		"app.session.new":            {},
+		"app.session.tree":           {},
+		"tui.input.tab":              {"tab"},
+		"tui.input.submit":           {"enter"},
+		"tui.input.newLine":          {"shift+enter", "ctrl+j"},
+		"tui.editor.cursorUp":        {"up"},
+		"tui.editor.cursorDown":      {"down"},
+		"tui.editor.historyNext":     {},
+		"tui.editor.historyPrevious": {},
+		"tui.altScreen.pageUp":       {"pgup"},
+		"tui.altScreen.pageDown":     {"pgdown"},
+		"tui.altScreen.lineUp":       {},
+		"tui.altScreen.lineDown":     {},
+		"tui.altScreen.halfPageUp":   {},
+		"tui.altScreen.halfPageDown": {},
+		"tui.altScreen.top":          {"ctrl+home"},
+		"tui.altScreen.bottom":       {"ctrl+end"},
+		"tui.altScreen.search":       {"ctrl+shift+f"},
+		"tui.altScreen.searchClose":  {"esc"},
+		"tui.altScreen.searchNext": {
+			"enter",
+			"ctrl+g",
+		},
+		"tui.altScreen.searchPrevious": {"shift+enter", "ctrl+shift+g"},
 	}
 	if runtime.GOOS == "windows" || os.Getenv("WSL_DISTRO_NAME") != "" {
 		b["app.message.followUp"] = append(b["app.message.followUp"], "ctrl+q")
@@ -111,6 +134,7 @@ func (b bindings) action(key string, search bool) string {
 	}
 	return ""
 }
+
 func (b bindings) help() string {
 	var lines []string
 	for _, id := range slices.Sorted(maps.Keys(b)) {

@@ -73,7 +73,15 @@ func OpenSearch(ctx context.Context, root string, opts SearchOptions) (*FileSear
 		opts.GitIgnore = &v
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	s := &FileSearch{ctx: ctx, cancel: cancel, root: root, options: opts, directories: map[string]string{}, deferred: map[string]indexedPath{}, busy: 1}
+	s := &FileSearch{
+		ctx:         ctx,
+		cancel:      cancel,
+		root:        root,
+		options:     opts,
+		directories: map[string]string{},
+		deferred:    map[string]indexedPath{},
+		busy:        1,
+	}
 	go func() {
 		if opts.GitIgnore == nil || *opts.GitIgnore {
 			s.ignored = tools.IgnoredPaths(ctx, root)
@@ -91,6 +99,7 @@ func (s *FileSearch) delay(name string) bool {
 	}
 	return false
 }
+
 func (s *FileSearch) walk(start indexedPath) {
 	defer func() { s.mu.Lock(); s.busy--; s.mu.Unlock() }()
 	limit := 500000
@@ -119,7 +128,8 @@ func (s *FileSearch) walk(start indexedPath) {
 					return
 				}
 				name := child.Name()
-				if name == ".git" || slices.Contains(s.options.Exclude, name) || s.ignored[filepath.Join(absolute, name)] {
+				if name == ".git" || slices.Contains(s.options.Exclude, name) ||
+					s.ignored[filepath.Join(absolute, name)] {
 					continue
 				}
 				rel := name
@@ -190,7 +200,12 @@ func (s *FileSearch) Query(ctx context.Context, text string, limit int) (SearchR
 	s.mu.Lock()
 	scope, rest := s.scope(strings.TrimPrefix(text, "./"))
 	items := s.entries
-	result := SearchResults{Scanned: len(items), Complete: s.busy == 0, Truncated: s.truncated, Matches: []SearchMatch{}}
+	result := SearchResults{
+		Scanned:   len(items),
+		Complete:  s.busy == 0,
+		Truncated: s.truncated,
+		Matches:   []SearchMatch{},
+	}
 	s.mu.Unlock()
 	matches, err := rankPaths(ctx, s.ctx, items, scope, rest, max(1, min(200, limit)))
 	if err != nil {
@@ -199,6 +214,7 @@ func (s *FileSearch) Query(ctx context.Context, text string, limit int) (SearchR
 	result.Matches = matches
 	return result, nil
 }
+
 func searchFrame(ctx context.Context, id uint32, s *FileSearch, q operation) Frame {
 	var err error
 	var result SearchResults

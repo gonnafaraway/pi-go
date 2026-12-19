@@ -17,7 +17,13 @@ type fixture struct{ release chan struct{} }
 func (f fixture) Append(agent.Message) error                                       { return nil }
 func (f fixture) Definitions() []agent.Tool                                        { return nil }
 func (f fixture) Execute(context.Context, string, json.RawMessage) (string, error) { return "", nil }
-func (f fixture) Complete(ctx context.Context, h []agent.Message, _ []agent.Tool, delta func(string)) (agent.Message, error) {
+
+func (f fixture) Complete(
+	ctx context.Context,
+	h []agent.Message,
+	_ []agent.Tool,
+	delta func(string),
+) (agent.Message, error) {
 	select {
 	case <-ctx.Done():
 		return agent.Message{}, ctx.Err()

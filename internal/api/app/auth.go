@@ -18,9 +18,9 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/api/integration/local/packages"
 )
 
-type AuthStatus struct{ Code int }
+type AuthStatusError struct{ Code int }
 
-func (s *AuthStatus) Error() string { return "provider authentication not ready" }
+func (s *AuthStatusError) Error() string { return "provider authentication not ready" }
 
 func authCommand(ctx context.Context, args []string, in *os.File, out, stderr io.Writer) error {
 	if len(args) == 0 {
@@ -90,9 +90,9 @@ func authCommand(ctx context.Context, args []string, in *os.File, out, stderr io
 		case "ready":
 			return nil
 		case "not_ready":
-			return &AuthStatus{1}
+			return &AuthStatusError{1}
 		default:
-			return &AuthStatus{2}
+			return &AuthStatusError{2}
 		}
 	}
 	reg, err := env.LoadRegistry(base)
@@ -153,7 +153,8 @@ func authCommand(ctx context.Context, args []string, in *os.File, out, stderr io
 	if err != nil {
 		return err
 	}
-	if secret == "" || action == "print-api-key" && kind != "api_key" || action == "print-bearer-token" && kind != "oauth" {
+	if secret == "" || action == "print-api-key" && kind != "api_key" ||
+		action == "print-bearer-token" && kind != "oauth" {
 		return errors.New("requested credential type unavailable")
 	}
 	_, err = fmt.Fprintln(out, secret)

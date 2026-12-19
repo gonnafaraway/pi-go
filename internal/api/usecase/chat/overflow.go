@@ -10,8 +10,14 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 )
 
-var overflow = regexp.MustCompile(`(?i)^(?:[\w .-]+: )?413(?:\s|:|$)|^[\w -]+ API error \(413\):|^400\s*(?:status code)?\s*\(no body\)|prompt (?:is )?too long|prompt exceeds max length|\brequest_too_large\b|decoded body exceeds \d+ bytes|input is too long for requested model|exceeds the context window|exceeds (?:the )?(?:model'?s )?maximum context length|context window exceeded|input token count.*exceeds the maximum|maximum prompt length is \d+|reduce the length of the messages|maximum context length is \d+ tokens|exceeds (?:the )?maximum allowed input length|input \(\d+ tokens\) is longer than the model'?s context length|exceeds the limit of \d+|exceeds the available context size|greater than the context length|context window exceeds limit|exceeded model token limit|too large for model with \d+ maximum context length|prompt has [\d,]+ tokens?, but the configured context size|model_context_window_exceeded|range of input length should be|context[_ ]length[_ ]exceeded|too many tokens|token limit exceeded`)
-var rateLimit = regexp.MustCompile(`(?i)^(?:throttling error|service unavailable):|rate limit|too many requests|^(?:[\w .-]+: )?429\b`)
+var (
+	overflow = regexp.MustCompile(
+		`(?i)^(?:[\w .-]+: )?413(?:\s|:|$)|^[\w -]+ API error \(413\):|^400\s*(?:status code)?\s*\(no body\)|prompt (?:is )?too long|prompt exceeds max length|\brequest_too_large\b|decoded body exceeds \d+ bytes|input is too long for requested model|exceeds the context window|exceeds (?:the )?(?:model'?s )?maximum context length|context window exceeded|input token count.*exceeds the maximum|maximum prompt length is \d+|reduce the length of the messages|maximum context length is \d+ tokens|exceeds (?:the )?maximum allowed input length|input \(\d+ tokens\) is longer than the model'?s context length|exceeds the limit of \d+|exceeds the available context size|greater than the context length|context window exceeds limit|exceeded model token limit|too large for model with \d+ maximum context length|prompt has [\d,]+ tokens?, but the configured context size|model_context_window_exceeded|range of input length should be|context[_ ]length[_ ]exceeded|too many tokens|token limit exceeded`,
+	)
+	rateLimit = regexp.MustCompile(
+		`(?i)^(?:throttling error|service unavailable):|rate limit|too many requests|^(?:[\w .-]+: )?429\b`,
+	)
+)
 
 func IsContextOverflow(err error) bool {
 	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
@@ -29,6 +35,7 @@ func (c *Chat) window() int {
 	}
 	return c.contextWindow
 }
+
 func (c *Chat) autoCompactHistory(ctx context.Context, reason string, retry bool, emit func(agent.Event)) error {
 	emit(agent.Event{Type: "auto_compaction_start", Reason: reason})
 	_, err := c.Compact(ctx, "")
@@ -39,6 +46,7 @@ func (c *Chat) autoCompactHistory(ctx context.Context, reason string, retry bool
 	emit(end)
 	return err
 }
+
 func (c *Chat) earlyLength(m agent.Message) bool {
 	if m.StopReason != "length" {
 		return false
@@ -82,7 +90,13 @@ func (c *Chat) completeTurn(ctx context.Context, emit func(agent.Event)) (agent.
 			})
 		}
 		return c.model.Complete(ctx, c.history, c.tools.Definitions(), func(s string) {
-			emit(agent.Event{Type: "message_update", Delta: s, AssistantMessageEvent: &agent.Update{Type: "text_delta", Delta: s}})
+			emit(
+				agent.Event{
+					Type:                  "message_update",
+					Delta:                 s,
+					AssistantMessageEvent: &agent.Update{Type: "text_delta", Delta: s},
+				},
+			)
 		})
 	}
 	m, err := c.retry(ctx, emit, request)
@@ -106,7 +120,10 @@ func (c *Chat) completeTurn(ctx context.Context, emit func(agent.Event)) (agent.
 	}
 	m, err = c.retry(ctx, emit, request)
 	if err == nil && c.earlyLength(m) {
-		return agent.Message{}, errors.Join(errors.New("truncated response recovery failed after one compact-and-retry attempt"), c.saveAttempt(m))
+		return agent.Message{}, errors.Join(
+			errors.New("truncated response recovery failed after one compact-and-retry attempt"),
+			c.saveAttempt(m),
+		)
 	}
 	if IsContextOverflow(err) {
 		return agent.Message{}, fmt.Errorf("context still exceeds the limit after compaction: %w", err)

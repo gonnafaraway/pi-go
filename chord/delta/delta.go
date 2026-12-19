@@ -12,11 +12,15 @@ import (
 	"unicode/utf16"
 )
 
-type Op []any
-type Batch []Op
+type (
+	Op    []any
+	Batch []Op
+)
 
-var ErrPath = errors.New("invalid delta path")
-var ErrShape = errors.New("invalid delta operation")
+var (
+	ErrPath  = errors.New("invalid delta path")
+	ErrShape = errors.New("invalid delta operation")
+)
 
 func index(v any) (int, bool) {
 	switch x := v.(type) {
@@ -46,6 +50,7 @@ func safe(value any) ([]any, bool) {
 	}
 	return path, true
 }
+
 func shape(op Op) error {
 	if len(op) < 2 {
 		return ErrShape
@@ -167,6 +172,7 @@ func Apply(base any, batches ...Batch) (any, error) {
 	}
 	return value, nil
 }
+
 func change(v any, path []any, op Op) (any, error) {
 	if len(path) == 0 {
 		return replace(v, op)
@@ -215,6 +221,7 @@ func change(v any, path []any, op Op) (any, error) {
 	}
 	return nil, ErrPath
 }
+
 func replace(v any, op Op) (any, error) {
 	switch op[0] {
 	case "s":

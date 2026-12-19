@@ -47,11 +47,21 @@ func TestStdio(t *testing.T) {
 		t.Fatal(err)
 	}
 	file := filepath.Join(t.TempDir(), "mcp.json")
-	data, err := json.Marshal(object{"mcpServers": object{"example": config{Command: exe, Args: []string{"-test.run=^TestStdio$"}, Env: map[string]string{"PI_GO_MCP_HELPER": "1"}}}})
+	data, err := json.Marshal(
+		object{
+			"mcpServers": object{
+				"example": config{
+					Command: exe,
+					Args:    []string{"-test.run=^TestStdio$"},
+					Env:     map[string]string{"PI_GO_MCP_HELPER": "1"},
+				},
+			},
+		},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = os.WriteFile(file, data, 0600); err != nil {
+	if err = os.WriteFile(file, data, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	local, err := tools.New("read", "")

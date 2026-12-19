@@ -42,7 +42,12 @@ func (c *Chat) invoke(ctx context.Context, b agent.Block) agent.Message {
 	return agent.Message{Role: "toolResult", ToolCallID: b.ID, ToolName: b.Name, Content: content, IsError: err != nil}
 }
 
-func (c *Chat) execute(ctx context.Context, blocks []agent.Block, truncated bool, emit func(agent.Event)) ([]agent.Message, error) {
+func (c *Chat) execute(
+	ctx context.Context,
+	blocks []agent.Block,
+	truncated bool,
+	emit func(agent.Event),
+) ([]agent.Message, error) {
 	var meta agent.ShellContext
 	if log, ok := c.log.(interface{ SessionIdentity() (string, string) }); ok {
 		meta.ID, meta.File = log.SessionIdentity()
@@ -67,13 +72,32 @@ func (c *Chat) execute(ctx context.Context, blocks []agent.Block, truncated bool
 		emit(agent.Event{Type: "tool_execution_start", ToolCallID: b.ID, ToolName: b.Name, Args: b.Arguments})
 	}
 	finish := func(result agent.Message) error {
-		emit(agent.Event{Type: "tool_execution_end", ToolCallID: result.ToolCallID, ToolName: result.ToolName, Result: &result, IsError: result.IsError})
+		emit(
+			agent.Event{
+				Type:       "tool_execution_end",
+				ToolCallID: result.ToolCallID,
+				ToolName:   result.ToolName,
+				Result:     &result,
+				IsError:    result.IsError,
+			},
+		)
 		return c.record(result, emit)
 	}
 	if truncated {
 		for i, b := range calls {
 			start(b)
-			results[i] = agent.Message{Role: "toolResult", ToolCallID: b.ID, ToolName: b.Name, IsError: true, Content: agent.Text(fmt.Sprintf("Tool call %q was skipped because the response reached the output token limit. Re-issue the tool call with complete arguments.", b.Name))}
+			results[i] = agent.Message{
+				Role:       "toolResult",
+				ToolCallID: b.ID,
+				ToolName:   b.Name,
+				IsError:    true,
+				Content: agent.Text(
+					fmt.Sprintf(
+						"Tool call %q was skipped because the response reached the output token limit. Re-issue the tool call with complete arguments.",
+						b.Name,
+					),
+				),
+			}
 			if err := finish(results[i]); err != nil {
 				return nil, err
 			}

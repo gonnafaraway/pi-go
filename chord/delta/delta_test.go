@@ -53,6 +53,7 @@ func TestUpstreamBatches(t *testing.T) {
 		t.Fatal("dictionary survived replacement")
 	}
 }
+
 func TestDraftAndStaleAdoption(t *testing.T) {
 	tracker, err := Track(map[string]any{"text": "a", "items": []any{1, 2}, "old": 1})
 	if err != nil {
@@ -85,6 +86,7 @@ func TestDraftAndStaleAdoption(t *testing.T) {
 		t.Fatal(replica, err)
 	}
 }
+
 func TestRejectUnsafePaths(t *testing.T) {
 	for _, wire := range []Batch{{{"d"}}, {{"s", []any{"constructor"}, 1}}, {{"#", 0, []any{"__proto__"}}}, {{"m", []any{}, []any{0, 0}}}, {{"t", []any{"name"}, -1}}} {
 		if _, err := new(Decoder).Decode(wire); err == nil {
@@ -92,6 +94,7 @@ func TestRejectUnsafePaths(t *testing.T) {
 		}
 	}
 }
+
 func FuzzDiffRoundTrip(f *testing.F) {
 	f.Add(`{"x":[],"nested":{"a":1}}`, `{"y":true,"nested":{"a":2}}`)
 	f.Add(`["a",42]`, `[]`)

@@ -101,7 +101,11 @@ func ProjectTrusted(dir string) (bool, error) {
 
 func toolList(items []string) string {
 	var tools []string
-	if !slices.ContainsFunc(items, func(s string) bool { return !strings.HasPrefix(s, "+") && !strings.HasPrefix(s, "-") }) && len(items) > 0 {
+	if !slices.ContainsFunc(
+		items,
+		func(s string) bool { return !strings.HasPrefix(s, "+") && !strings.HasPrefix(s, "-") },
+	) &&
+		len(items) > 0 {
 		tools = []string{"read", "bash", "edit", "write"}
 	}
 	for _, v := range items {

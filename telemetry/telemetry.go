@@ -11,12 +11,15 @@ import (
 	"time"
 )
 
-type Attributes map[string]any
-type Carrier map[string]string
-type Link struct {
-	Context    Carrier    `json:"context"`
-	Attributes Attributes `json:"attributes,omitempty"`
-}
+type (
+	Attributes map[string]any
+	Carrier    map[string]string
+	Link       struct {
+		Context    Carrier    `json:"context"`
+		Attributes Attributes `json:"attributes,omitempty"`
+	}
+)
+
 type Event struct {
 	Name       string     `json:"name"`
 	Attributes Attributes `json:"attributes,omitempty"`
@@ -55,12 +58,14 @@ type Adapter interface {
 	Extract(Carrier) Carrier
 	Record(Record)
 }
-type Metrics interface{ Measure(Measurement) }
-type key struct{}
-type scope struct {
-	adapter Adapter
-	parent  Carrier
-}
+type (
+	Metrics interface{ Measure(Measurement) }
+	key     struct{}
+	scope   struct {
+		adapter Adapter
+		parent  Carrier
+	}
+)
 
 func WithAdapter(ctx context.Context, a Adapter) context.Context {
 	return context.WithValue(ctx, key{}, scope{adapter: a})
@@ -115,6 +120,7 @@ func (s *Span) SetAttributes(a Attributes) {
 		maps.Copy(s.record.Attributes, clone(a))
 	}
 }
+
 func (s *Span) SetStatus(status, errorName string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -123,6 +129,7 @@ func (s *Span) SetStatus(status, errorName string) {
 		s.record.ErrorName = errorName
 	}
 }
+
 func (s *Span) AddEvent(name string, a Attributes) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -130,6 +137,7 @@ func (s *Span) AddEvent(name string, a Attributes) {
 		s.record.Events = append(s.record.Events, Event{name, clone(a), time.Now()})
 	}
 }
+
 func (s *Span) AddLink(link Link) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -164,7 +172,16 @@ func Trace(ctx context.Context, opts Options, fn func(context.Context, *Span) er
 		return fn(ctx, &Span{})
 	}
 	id := parent.adapter.Child(maps.Clone(parent.parent))
-	s := &Span{adapter: parent.adapter, record: &Record{Name: opts.Name, Start: time.Now(), Context: maps.Clone(id), Parent: maps.Clone(parent.parent), Attributes: clone(opts.Attributes)}}
+	s := &Span{
+		adapter: parent.adapter,
+		record: &Record{
+			Name:       opts.Name,
+			Start:      time.Now(),
+			Context:    maps.Clone(id),
+			Parent:     maps.Clone(parent.parent),
+			Attributes: clone(opts.Attributes),
+		},
+	}
 	for _, link := range opts.Links {
 		s.AddLink(link)
 	}
@@ -175,6 +192,7 @@ func Trace(ctx context.Context, opts Options, fn func(context.Context, *Span) er
 	returned = true
 	return err
 }
+
 func Measure(ctx context.Context, kind, name, unit string, value float64, a Attributes) {
 	v := current(ctx)
 	sink, ok := v.adapter.(Metrics)
@@ -190,5 +208,15 @@ func Measure(ctx context.Context, kind, name, unit string, value float64, a Attr
 	default:
 		return
 	}
-	sink.Measure(Measurement{Kind: kind, Name: name, Unit: unit, Value: value, Attributes: clone(a), Context: maps.Clone(v.parent), At: time.Now()})
+	sink.Measure(
+		Measurement{
+			Kind:       kind,
+			Name:       name,
+			Unit:       unit,
+			Value:      value,
+			Attributes: clone(a),
+			Context:    maps.Clone(v.parent),
+			At:         time.Now(),
+		},
+	)
 }

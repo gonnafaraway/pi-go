@@ -41,7 +41,27 @@ func TestRPCWorkflow(t *testing.T) {
 	stop := context.AfterFunc(ctx, func() { _ = events.CloseWithError(ctx.Err()); _ = commands.Close() })
 	defer stop()
 	done := make(chan error, 1)
-	argv := []string{"--agent-dir", dir, "--session-dir", dir, "--mode", "rpc", "--provider", "openai", "--base-url", endpoint.URL + "/v1", "--api-key", "fixture", "--models", "openai/chat-latest,openai/gpt-4o", "--no-approve", "--no-context-files", "--no-extensions", "--no-mcp", "--no-tools"}
+	argv := []string{
+		"--agent-dir",
+		dir,
+		"--session-dir",
+		dir,
+		"--mode",
+		"rpc",
+		"--provider",
+		"openai",
+		"--base-url",
+		endpoint.URL + "/v1",
+		"--api-key",
+		"fixture",
+		"--models",
+		"openai/chat-latest,openai/gpt-4o",
+		"--no-approve",
+		"--no-context-files",
+		"--no-extensions",
+		"--no-mcp",
+		"--no-tools",
+	}
 	go func() {
 		err := Run(ctx, argv, in, out, io.Discard)
 		done <- err

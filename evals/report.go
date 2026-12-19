@@ -33,14 +33,16 @@ func (r Result) validate() error {
 	default:
 		return errors.New("unknown outcome")
 	}
-	for _, v := range []*float64{r.Score, r.InputTokens,
+	for _, v := range []*float64{
+		r.Score, r.InputTokens,
 		r.OutputTokens,
 		r.CacheReadTokens,
 		r.CacheWriteTokens,
 		r.TotalTokens,
 		r.ToolCalls,
 		r.TotalMS,
-		r.EstimatedCostUSD} {
+		r.EstimatedCostUSD,
+	} {
 		if v != nil && (*v < 0 || math.IsNaN(*v) || math.IsInf(*v, 0)) {
 			return errors.New("invalid score or metric")
 		}
@@ -120,6 +122,7 @@ func difference(t, c float64) *float64 {
 	v, _ := strconv.ParseFloat(strconv.FormatFloat(t-c, 'g', 15, 64), 64)
 	return &v
 }
+
 func metric(pairs []pair, get func(Result) *float64) Summary {
 	var n int
 	var a, b float64
@@ -140,7 +143,13 @@ func metric(pairs []pair, get func(Result) *float64) Summary {
 }
 
 func compare(name string, total int, pairs []pair, flaky bool) Comparison {
-	c := Comparison{EvalSet: name, TotalPairs: total, EligiblePairs: len(pairs), BlockedPairs: total - len(pairs), Flags: []string{}}
+	c := Comparison{
+		EvalSet:       name,
+		TotalPairs:    total,
+		EligiblePairs: len(pairs),
+		BlockedPairs:  total - len(pairs),
+		Flags:         []string{},
+	}
 	if total == len(pairs) && total > 0 {
 		var pass [2]float64
 		for _, p := range pairs {
@@ -178,7 +187,15 @@ func compare(name string, total int, pairs []pair, flaky bool) Comparison {
 }
 
 func Summarize(digest string, tasks []Task, observations []Observation) (Report, error) {
-	report := Report{SchemaVersion: 3, ProtocolDigest: digest, Control: Control, Treatment: Treatment, Comparisons: []Comparison{}, BlockedPairs: []Blocked{}, OperationalTotals: [2]Totals{{Variant: Control}, {Variant: Treatment}}}
+	report := Report{
+		SchemaVersion:     3,
+		ProtocolDigest:    digest,
+		Control:           Control,
+		Treatment:         Treatment,
+		Comparisons:       []Comparison{},
+		BlockedPairs:      []Blocked{},
+		OperationalTotals: [2]Totals{{Variant: Control}, {Variant: Treatment}},
+	}
 	ids := map[Identity]bool{}
 	expected := map[Run]int{}
 	actual := map[Run][]Result{}
@@ -212,7 +229,12 @@ func Summarize(digest string, tasks []Task, observations []Observation) (Report,
 		t.EstimatedCostUSD.add(o.EstimatedCostUSD)
 	}
 	ordered := slices.SortedFunc(maps.Keys(ids), func(a, b Identity) int {
-		return cmp.Or(cmp.Compare(a.EvalSet, b.EvalSet), cmp.Compare(a.CaseID, b.CaseID), cmp.Compare(a.Model, b.Model), cmp.Compare(a.RunNumber, b.RunNumber))
+		return cmp.Or(
+			cmp.Compare(a.EvalSet, b.EvalSet),
+			cmp.Compare(a.CaseID, b.CaseID),
+			cmp.Compare(a.Model, b.Model),
+			cmp.Compare(a.RunNumber, b.RunNumber),
+		)
 	})
 	for len(ordered) > 0 {
 		name := ordered[0].EvalSet

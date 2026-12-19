@@ -58,6 +58,7 @@ func loadPackages(ctx context.Context, o *env.Options, w io.Writer) error {
 	}
 	return nil
 }
+
 func themeSources(path string, explicit bool) ([]string, error) {
 	info, err := os.Stat(path)
 	if !explicit && os.IsNotExist(err) {
@@ -85,6 +86,7 @@ func themeSources(path string, explicit bool) ([]string, error) {
 func joinPaths(paths []string, others string) string {
 	return strings.Join(unique(append(paths, filepath.SplitList(others)...)), string(os.PathListSeparator))
 }
+
 func unique(paths []string) []string {
 	var result []string
 	seen := map[string]bool{}

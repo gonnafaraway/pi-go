@@ -17,7 +17,11 @@ func TestAccountCommands(t *testing.T) {
 	t.Setenv("PI_CODING_AGENT_DIR", dir)
 	t.Setenv("OPENROUTER_API_KEY", "")
 	path := filepath.Join(dir, "auth.json")
-	if err := os.WriteFile(path, []byte(`{"openrouter":{"type":"oauth","access":"sample-secret","expires":9007199254740991}}`), 0600); err != nil {
+	if err := os.WriteFile(
+		path,
+		[]byte(`{"openrouter":{"type":"oauth","access":"sample-secret","expires":9007199254740991}}`),
+		0o600,
+	); err != nil {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
@@ -25,7 +29,13 @@ func TestAccountCommands(t *testing.T) {
 		out.Reset()
 		return Run(t.Context(), append([]string{"auth"}, args...), nil, &out, io.Discard)
 	}
-	if err := command("check", "--provider", "openrouter", "--json"); err != nil || !strings.Contains(out.String(), "ready") || strings.Contains(out.String(), "sample-secret") {
+	if err := command(
+		"check",
+		"--provider",
+		"openrouter",
+		"--json",
+	); err != nil || !strings.Contains(out.String(), "ready") ||
+		strings.Contains(out.String(), "sample-secret") {
 		t.Fatal("unexpected auth status", err)
 	}
 	o, err := env.Parse([]string{"--provider", "openrouter", "--base-url", "https://example.invalid"}, io.Discard)
@@ -37,11 +47,11 @@ func TestAccountCommands(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	var status *AuthStatus
+	var status *AuthStatusError
 	if !errors.As(command("check", "openrouter"), &status) || status.Code != 1 {
 		t.Fatal("expected not_ready")
 	}
-	if err := os.WriteFile(path, []byte("{"), 0600); err != nil {
+	if err := os.WriteFile(path, []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if !errors.As(command("check", "openrouter"), &status) || status.Code != 2 {

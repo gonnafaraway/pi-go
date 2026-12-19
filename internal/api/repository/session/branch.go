@@ -141,6 +141,7 @@ func (l *Log) LoadCode() json.RawMessage {
 	data, _ := json.Marshal(values)
 	return data
 }
+
 func (l *Log) SaveCode(data json.RawMessage) error {
 	return l.appendEntry(Entry{Type: "custom", CustomType: "codemode-store", Data: data})
 }
@@ -153,7 +154,10 @@ func (l *Log) History() []agent.Message {
 		if e.Type != "compaction" {
 			continue
 		}
-		history = append(history, agent.Message{Role: "user", Content: agent.Text("Summary of previous conversation:\n" + e.Summary)})
+		history = append(
+			history,
+			agent.Message{Role: "user", Content: agent.Text("Summary of previous conversation:\n" + e.Summary)},
+		)
 		start := i
 		for j := 0; j < i; j++ {
 			if path[j].ID == e.FirstKept {
@@ -223,7 +227,9 @@ func (l *Log) SaveSummary(summary string, keep, tokens int, usage *agent.Usage) 
 		}
 		keep--
 		if keep == 0 {
-			return path[i].ID, l.appendEntry(Entry{Type: "compaction", Summary: summary, FirstKept: path[i].ID, TokensBefore: tokens, Usage: usage})
+			return path[i].ID, l.appendEntry(
+				Entry{Type: "compaction", Summary: summary, FirstKept: path[i].ID, TokensBefore: tokens, Usage: usage},
+			)
 		}
 	}
 	return "", errors.New("compaction boundary missing")
@@ -255,6 +261,7 @@ func Load(file string) (*Log, error) {
 func (l *Log) Fork(id string, clone bool) (*Log, string, error) {
 	return l.fork(id, clone, filepath.Dir(l.Path), "")
 }
+
 func (l *Log) fork(id string, clone bool, dir, target string) (*Log, string, error) {
 	leaf := l.parent
 	var text string

@@ -32,8 +32,11 @@ func (s *screen) copyText(text string) tea.Cmd {
 		s.status = "Cannot copy text containing NUL"
 		return nil
 	}
-	remote := os.Getenv("PI_CLIPBOARD_OSC52") == "1" || os.Getenv("SSH_CONNECTION") != "" || os.Getenv("SSH_CLIENT") != "" || os.Getenv("MOSH_CONNECTION") != ""
-	headless := runtime.GOOS == "linux" && os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" && os.Getenv("TERMUX_VERSION") == ""
+	remote := os.Getenv("PI_CLIPBOARD_OSC52") == "1" || os.Getenv("SSH_CONNECTION") != "" ||
+		os.Getenv("SSH_CLIENT") != "" ||
+		os.Getenv("MOSH_CONNECTION") != ""
+	headless := runtime.GOOS == "linux" && os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" &&
+		os.Getenv("TERMUX_VERSION") == ""
 	if remote || headless {
 		if base64.StdEncoding.EncodedLen(len(text)) > 100000 {
 			s.status = "Text exceeds the OSC 52 size limit"

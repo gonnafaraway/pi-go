@@ -59,6 +59,7 @@ func (s *screen) openSessions() tea.Cmd {
 		return sessionsLoaded{p, items, err}
 	}
 }
+
 func (s *screen) showSessions(items []session.Info) {
 	p := s.picker
 	p.loading = false
@@ -72,7 +73,14 @@ func (s *screen) showSessions(items []session.Info) {
 		if item.ID == s.log.ID {
 			mark = "●"
 		}
-		text := fmt.Sprintf("%s %s  %d  %s  %s", mark, item.Modified.Local().Format("2006-01-02 15:04"), item.Count, strings.Join(strings.Fields(safe(name)), " "), item.ID)
+		text := fmt.Sprintf(
+			"%s %s  %d  %s  %s",
+			mark,
+			item.Modified.Local().Format("2006-01-02 15:04"),
+			item.Count,
+			strings.Join(strings.Fields(safe(name)), " "),
+			item.ID,
+		)
 		p.rows = append(p.rows, treeRow{item.Path, text})
 		item.Messages = strings.ToLower(item.Messages)
 		p.sessions[item.Path] = item
@@ -90,13 +98,15 @@ func subsequence(query, field string) bool {
 	}
 	return true
 }
+
 func sessionMatcher(query string) func(session.Info) bool {
 	query = strings.TrimSpace(query)
 	if pattern, ok := strings.CutPrefix(query, "re:"); ok {
 		pattern = strings.TrimSpace(pattern)
 		re, err := regexp.Compile("(?i)" + pattern)
 		return func(i session.Info) bool {
-			return pattern != "" && err == nil && (re.MatchString(i.Name) || re.MatchString(i.ID) || re.MatchString(i.Messages))
+			return pattern != "" && err == nil &&
+				(re.MatchString(i.Name) || re.MatchString(i.ID) || re.MatchString(i.Messages))
 		}
 	}
 	query = strings.ToLower(query)
@@ -123,7 +133,8 @@ func sessionMatcher(query string) func(session.Info) bool {
 			normalized := strings.Join(strings.Fields(i.Messages), " ")
 			name = strings.Join(strings.Fields(name), " ")
 			for _, phrase := range phrases {
-				if !strings.Contains(normalized, phrase) && !strings.Contains(name, phrase) && !strings.Contains(id, phrase) {
+				if !strings.Contains(normalized, phrase) && !strings.Contains(name, phrase) &&
+					!strings.Contains(id, phrase) {
 					return false
 				}
 			}
@@ -131,6 +142,7 @@ func sessionMatcher(query string) func(session.Info) bool {
 		return true
 	}
 }
+
 func (p *treePicker) filterSessions() {
 	matches := sessionMatcher(p.query)
 	for _, row := range p.rows {

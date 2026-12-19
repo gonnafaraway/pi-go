@@ -28,6 +28,7 @@ type Set struct {
 func New(base chat.Tools, indirect map[string]string, enabled bool) *Set {
 	return &Set{base: base, indirect: indirect, search: enabled, loaded: map[string]bool{}}
 }
+
 func (s *Set) SetJournal(j chat.Journal) {
 	if h, ok := s.base.(interface{ SetJournal(chat.Journal) }); ok {
 		h.SetJournal(j)
@@ -42,13 +43,32 @@ func (s *Set) SetJournal(j chat.Journal) {
 		}
 	}
 }
+
 func (s *Set) Definitions() []agent.Tool {
-	defs := slices.DeleteFunc(slices.Clone(s.base.Definitions()), func(t agent.Tool) bool { return s.indirect[t.Name] != "" && !s.loaded[t.Name] })
+	defs := slices.DeleteFunc(
+		slices.Clone(s.base.Definitions()),
+		func(t agent.Tool) bool { return s.indirect[t.Name] != "" && !s.loaded[t.Name] },
+	)
 	if s.search {
-		defs = append(defs, agent.Tool{Name: "tool_search", Description: "Search deferred tools and load matches for the next request.", Parameters: map[string]any{"type": "object", "properties": map[string]any{"query": map[string]string{"type": "string"}, "limit": map[string]string{"type": "integer"}}, "required": []string{"query"}}})
+		defs = append(
+			defs,
+			agent.Tool{
+				Name:        "tool_search",
+				Description: "Search deferred tools and load matches for the next request.",
+				Parameters: map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"query": map[string]string{"type": "string"},
+						"limit": map[string]string{"type": "integer"},
+					},
+					"required": []string{"query"},
+				},
+			},
+		)
 	}
 	return defs
 }
+
 func (s *Set) Input(ctx context.Context, text, source string) (string, bool, []string, error) {
 	if h, ok := s.base.(interface {
 		Input(context.Context, string, string) (string, bool, []string, error)
@@ -57,10 +77,12 @@ func (s *Set) Input(ctx context.Context, text, source string) (string, bool, []s
 	}
 	return text, false, nil, nil
 }
+
 func (s *Set) Parallel(name string) bool {
 	p, ok := s.base.(chat.ParallelTools)
 	return ok && name != "tool_search" && p.Parallel(name)
 }
+
 func (s *Set) Execute(ctx context.Context, name string, args json.RawMessage) (string, error) {
 	blocks, err := s.ExecuteCall(ctx, agent.Block{Name: name, Arguments: args})
 	var text []string
@@ -71,6 +93,7 @@ func (s *Set) Execute(ctx context.Context, name string, args json.RawMessage) (s
 	}
 	return strings.Join(text, "\n"), err
 }
+
 func (s *Set) ExecuteCall(ctx context.Context, b agent.Block) ([]agent.Block, error) {
 	if b.Name == "tool_search" && s.search {
 		var args struct {

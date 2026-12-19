@@ -32,7 +32,7 @@ func TestRepairProject(t *testing.T) {
 		"sum.go":      "package repair\nfunc sum(a,b int) int { return a-b }\n",
 		"sum_test.go": "package repair\nimport (\"testing\";\"os\";\"path/filepath\")\nfunc TestSum(t *testing.T){if os.Getenv(\"PI_SESSION_ID\")==\"\"||os.Getenv(\"PI_SESSION_ID\")==\"stale\"||filepath.Base(os.Getenv(\"PI_SESSION_FILE\"))!=\"repair.jsonl\"||os.Getenv(\"PI_MODEL\")!=\"repair-model\"||os.Getenv(\"PI_PROVIDER\")!=\"openai\"||os.Getenv(\"PI_REASONING_LEVEL\")!=\"high\"{t.Fatal(\"wrong session environment\")};if sum(4,3)!=7{t.Fatal(\"incorrect sum\")}}\n",
 	} {
-		if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+		if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -71,7 +71,13 @@ func TestRepairProject(t *testing.T) {
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
 		if current.name != "" {
-			_, _ = fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"step%d\",\"function\":{\"name\":%q,\"arguments\":%q}}]}}]}\n\n", i, current.name, current.args)
+			_, _ = fmt.Fprintf(
+				w,
+				"data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"step%d\",\"function\":{\"name\":%q,\"arguments\":%q}}]}}]}\n\n",
+				i,
+				current.name,
+				current.args,
+			)
 		} else {
 			_, _ = fmt.Fprintln(w, `data: {"choices":[{"delta":{"content":"Repaired"}}]}`)
 		}
@@ -85,7 +91,25 @@ func TestRepairProject(t *testing.T) {
 	defer func() { _ = in.Close() }()
 	log := filepath.Join(agentDir, "repair.jsonl")
 	var out, stderr bytes.Buffer
-	argv := []string{"--provider", "openai", "--model", "repair-model", "--thinking", "high", "--api-key", "unit-test", "--base-url", server.URL + "/v1", "--no-context-files", "--tools", "read,edit," + shell, "--session", log, "-p", "Repair sum"}
+	argv := []string{
+		"--provider",
+		"openai",
+		"--model",
+		"repair-model",
+		"--thinking",
+		"high",
+		"--api-key",
+		"unit-test",
+		"--base-url",
+		server.URL + "/v1",
+		"--no-context-files",
+		"--tools",
+		"read,edit," + shell,
+		"--session",
+		log,
+		"-p",
+		"Repair sum",
+	}
 	err = Run(t.Context(), argv, in, &out, &stderr)
 	if err != nil || out.String() != "Repaired\n" || int(count.Load()) != len(steps) {
 		t.Fatal(err, out.String(), stderr.String())

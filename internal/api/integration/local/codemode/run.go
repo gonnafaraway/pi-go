@@ -38,7 +38,18 @@ type Set struct {
 func New(base chat.Tools) *Set           { return &Set{base: base} }
 func (s *Set) SetJournal(j chat.Journal) { s.log, _ = j.(storage) }
 func (s *Set) Definitions() []agent.Tool {
-	return append(s.base.Definitions(), agent.Tool{Name: "codemode", Description: "Run an async JavaScript body. Use await tools.name(args), ALL_TOOLS, text(value), image(dataURL), store(key,value), load(key) and return.", Parameters: map[string]any{"type": "object", "properties": map[string]any{"code": map[string]string{"type": "string"}}, "required": []string{"code"}}})
+	return append(
+		s.base.Definitions(),
+		agent.Tool{
+			Name:        "codemode",
+			Description: "Run an async JavaScript body. Use await tools.name(args), ALL_TOOLS, text(value), image(dataURL), store(key,value), load(key) and return.",
+			Parameters: map[string]any{
+				"type":       "object",
+				"properties": map[string]any{"code": map[string]string{"type": "string"}},
+				"required":   []string{"code"},
+			},
+		},
+	)
 }
 
 func (s *Set) Input(ctx context.Context, text, source string) (string, bool, []string, error) {
@@ -122,7 +133,8 @@ func (s *Set) run(parent context.Context, code string) (output []agent.Block, er
 		}
 		code = rest
 	}
-	if strings.TrimSpace(code) == "" || options.Timeout < 1 || options.Timeout > 3600000 || options.Tokens < 1 || options.Tokens > 4000000 {
+	if strings.TrimSpace(code) == "" || options.Timeout < 1 || options.Timeout > 3600000 || options.Tokens < 1 ||
+		options.Tokens > 4000000 {
 		return nil, errors.New("invalid script or options")
 	}
 	for line := range strings.Lines(code) {
@@ -146,7 +158,17 @@ func (s *Set) run(parent context.Context, code string) (output []agent.Block, er
 		return nil, err
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
-	rt, err := qjs.New(qjs.Option{CWD: dir, Context: ctx, CloseOnContextDone: true, MemoryLimit: 64 << 20, MaxStackSize: 512 << 10, Stdout: io.Discard, Stderr: io.Discard})
+	rt, err := qjs.New(
+		qjs.Option{
+			CWD:                dir,
+			Context:            ctx,
+			CloseOnContextDone: true,
+			MemoryLimit:        64 << 20,
+			MaxStackSize:       512 << 10,
+			Stdout:             io.Discard,
+			Stderr:             io.Discard,
+		},
+	)
 	if err != nil {
 		return nil, err
 	}

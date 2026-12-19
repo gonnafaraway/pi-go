@@ -54,6 +54,7 @@ func latest(dir string) (string, error) {
 func Open(dir, file string, resume, disabled bool) (*Log, []agent.Message, error) {
 	return open(dir, file, resume, disabled, "", "")
 }
+
 func open(dir, file string, resume, disabled bool, parent, id string) (*Log, []agent.Message, error) {
 	if id == "" {
 		generated, err := uuid.NewV7()
@@ -94,7 +95,7 @@ func open(dir, file string, resume, disabled bool, parent, id string) (*Log, []a
 	} else {
 		l.Path = filepath.Join(dir, time.Now().UTC().Format("2006-01-02T15-04-05.000Z")+"_"+l.ID+".jsonl")
 	}
-	if err := os.MkdirAll(filepath.Dir(l.Path), 0700); err != nil {
+	if err := os.MkdirAll(filepath.Dir(l.Path), 0o700); err != nil {
 		return nil, nil, err
 	}
 	err = l.write(Entry{ParentSession: parent, Type: "session", ID: l.ID, Version: 3, CWD: cwd}, os.O_CREATE|os.O_EXCL)
@@ -166,11 +167,12 @@ func (l *Log) load() ([]agent.Message, error) {
 	}
 	return l.History(), nil
 }
+
 func (l *Log) write(e Entry, flags int) error {
 	if e.Timestamp == "" {
 		e.Timestamp = time.Now().UTC().Format(time.RFC3339Nano)
 	}
-	f, err := os.OpenFile(l.Path, flags|os.O_WRONLY, 0600)
+	f, err := os.OpenFile(l.Path, flags|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}

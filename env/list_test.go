@@ -13,12 +13,12 @@ import (
 func TestListingBounds(t *testing.T) {
 	dir := t.TempDir()
 	for _, sub := range []string{"a", ".git", "exclude"} {
-		if err := os.Mkdir(filepath.Join(dir, sub), 0700); err != nil {
+		if err := os.Mkdir(filepath.Join(dir, sub), 0o700); err != nil {
 			t.Fatal(err)
 		}
 	}
 	for _, name := range []string{"a/x", ".git/config", "exclude/b", ".hidden", "z"} {
-		if err := os.WriteFile(filepath.Join(dir, name), nil, 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}

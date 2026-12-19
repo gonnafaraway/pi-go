@@ -23,6 +23,7 @@ func trustedLogin(link string) bool {
 	}
 	return false
 }
+
 func (c *client) showLogin(out io.Writer, link, code string) error {
 	if _, err := fmt.Fprintln(out, link); err != nil {
 		return err

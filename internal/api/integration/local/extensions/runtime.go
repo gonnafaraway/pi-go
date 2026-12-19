@@ -56,6 +56,7 @@ const prelude = `(function(){
  };
  const ctx={hasUI:false,ui:{notify(text){notes.push(String(text))}}};
  `
+
 const postlude = `
  const factory=module.exports.default||module.exports;
  return async function(raw){
@@ -95,7 +96,14 @@ type runtime struct {
 
 func load(ctx context.Context, file string) (*runtime, []agent.Tool, error) {
 	code := api.Build(api.BuildOptions{
-		EntryPoints: []string{file}, Bundle: true, Write: false, Format: api.FormatCommonJS, Target: api.ES2020, Platform: api.PlatformNode,
+		EntryPoints: []string{
+			file,
+		},
+		Bundle:   true,
+		Write:    false,
+		Format:   api.FormatCommonJS,
+		Target:   api.ES2020,
+		Platform: api.PlatformNode,
 		External: []string{"@earendil-works/*", "@mariozechner/*", "@sinclair/typebox", "typebox"},
 		LogLevel: api.LogLevelSilent,
 	})

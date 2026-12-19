@@ -32,10 +32,14 @@ func TestBranchNavigation(t *testing.T) {
 	if err = log.LabelEntry(newLeaf, "keep"); err != nil {
 		t.Fatal(err)
 	}
-	if err = log.appendEntry(Entry{Type: "context_edit", TargetID: start, Replacement: json.RawMessage(`"changed"`)}); err != nil {
+	if err = log.appendEntry(
+		Entry{Type: "context_edit", TargetID: start, Replacement: json.RawMessage(`"changed"`)},
+	); err != nil {
 		t.Fatal(err)
 	}
-	if err = log.appendEntry(Entry{Type: "context_edit", TargetID: answer, Replacement: json.RawMessage(`null`)}); err != nil {
+	if err = log.appendEntry(
+		Entry{Type: "context_edit", TargetID: answer, Replacement: json.RawMessage(`null`)},
+	); err != nil {
 		t.Fatal(err)
 	}
 	restored, err := Load(log.Path)

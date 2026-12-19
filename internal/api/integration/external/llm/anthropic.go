@@ -18,16 +18,27 @@ func (c Client) anthropic(history []agent.Message, tools []agent.Tool) (string, 
 		for _, b := range m.Content {
 			switch b.Type {
 			case "thinking":
-				if m.Role != "assistant" || m.Provider != c.Provider || m.Model != c.Model || m.API != "anthropic-messages" || b.ThinkingSignature == "" {
+				if m.Role != "assistant" || m.Provider != c.Provider || m.Model != c.Model ||
+					m.API != "anthropic-messages" ||
+					b.ThinkingSignature == "" {
 					continue
 				}
 				if b.Redacted {
 					blocks = append(blocks, object{"type": "redacted_thinking", "data": b.ThinkingSignature})
 				} else {
-					blocks = append(blocks, object{"type": "thinking", "thinking": b.Thinking, "signature": b.ThinkingSignature})
+					blocks = append(
+						blocks,
+						object{"type": "thinking", "thinking": b.Thinking, "signature": b.ThinkingSignature},
+					)
 				}
 			case "image":
-				blocks = append(blocks, object{"type": "image", "source": object{"type": "base64", "media_type": b.MIMEType, "data": b.Data}})
+				blocks = append(
+					blocks,
+					object{
+						"type":   "image",
+						"source": object{"type": "base64", "media_type": b.MIMEType, "data": b.Data},
+					},
+				)
 			case "text":
 				blocks = append(blocks, object{"type": "text", "text": b.Text})
 			case "toolCall":
@@ -36,7 +47,9 @@ func (c Client) anthropic(history []agent.Message, tools []agent.Tool) (string, 
 		}
 		if role == "toolResult" {
 			role = "user"
-			blocks = []object{{"type": "tool_result", "tool_use_id": m.ToolCallID, "content": blocks, "is_error": m.IsError}}
+			blocks = []object{
+				{"type": "tool_result", "tool_use_id": m.ToolCallID, "content": blocks, "is_error": m.IsError},
+			}
 			if n := len(messages); n > 0 && messages[n-1]["role"] == "user" {
 				existing, _ := messages[n-1]["content"].([]object)
 				messages[n-1]["content"] = append(existing, blocks...)
@@ -74,7 +87,10 @@ func (c Client) anthropic(history []agent.Message, tools []agent.Tool) (string, 
 	}
 	var functions []object
 	for _, t := range tools {
-		functions = append(functions, object{"name": t.Name, "description": t.Description, "input_schema": t.Parameters})
+		functions = append(
+			functions,
+			object{"name": t.Name, "description": t.Description, "input_schema": t.Parameters},
+		)
 	}
 	if len(functions) > 0 {
 		body["tools"] = functions
@@ -85,6 +101,7 @@ func (c Client) anthropic(history []agent.Message, tools []agent.Tool) (string, 
 func readAnthropic(r io.Reader, delta func(string)) ([]agent.Block, error) {
 	return anthropicStream(r, delta, &agent.Message{})
 }
+
 func anthropicStream(r io.Reader, delta func(string), m *agent.Message, listeners ...*updates) ([]agent.Block, error) {
 	var u *updates
 	if len(listeners) > 0 {
@@ -176,7 +193,15 @@ func anthropicStream(r io.Reader, delta func(string), m *agent.Message, listener
 		case "content_block_stop":
 			switch kind {
 			case "thinking", "redacted_thinking":
-				blocks = append(blocks, agent.Block{Type: "thinking", Thinking: value.String(), ThinkingSignature: signature.String(), Redacted: kind == "redacted_thinking"})
+				blocks = append(
+					blocks,
+					agent.Block{
+						Type:              "thinking",
+						Thinking:          value.String(),
+						ThinkingSignature: signature.String(),
+						Redacted:          kind == "redacted_thinking",
+					},
+				)
 			case "text":
 				blocks = append(blocks, agent.Block{Type: "text", Text: value.String()})
 			case "tool_use":

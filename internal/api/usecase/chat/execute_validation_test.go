@@ -15,10 +15,12 @@ type checked struct{ calls []string }
 func (c *checked) Definitions() []agent.Tool {
 	return []agent.Tool{{Name: "save", Parameters: schema.Object(map[string]schema.Schema{"count": schema.Int()})}}
 }
+
 func (c *checked) Execute(_ context.Context, _ string, data json.RawMessage) (string, error) {
 	c.calls = append(c.calls, string(data))
 	return "done", nil
 }
+
 func TestValidateBeforeExecution(t *testing.T) {
 	tools := new(checked)
 	c := New(nil, tools, nil, nil)

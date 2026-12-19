@@ -23,7 +23,7 @@ func TestRefreshSerializesAndPreservesOtherCredentials(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "auth.json")
 	data := `{"other":{"type":"oauth","sensitiveField":"retained"},"kimi-coding":{"type":"oauth","access":"expired","refresh":"old","expires":1}}`
-	if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var requests atomic.Int32
@@ -55,7 +55,8 @@ func TestRefreshSerializesAndPreservesOtherCredentials(t *testing.T) {
 		}
 	}
 	raw, err := os.ReadFile(path)
-	if err != nil || !strings.Contains(string(raw), "retained") || !strings.Contains(string(raw), "rotated") || requests.Load() != 1 {
+	if err != nil || !strings.Contains(string(raw), "retained") || !strings.Contains(string(raw), "rotated") ||
+		requests.Load() != 1 {
 		t.Fatal("lost credential or repeated refresh", err, requests.Load())
 	}
 }
@@ -66,7 +67,8 @@ func TestBrowserCallback(t *testing.T) {
 	challenges := make(chan string, 1)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]string
-		if json.NewDecoder(r.Body).Decode(&body) != nil || body["code"] != "example" || oauth2.S256ChallengeFromVerifier(body["code_verifier"]) != <-challenges {
+		if json.NewDecoder(r.Body).Decode(&body) != nil || body["code"] != "example" ||
+			oauth2.S256ChallengeFromVerifier(body["code_verifier"]) != <-challenges {
 			t.Error("wrong PKCE exchange")
 		}
 		_, _ = io.WriteString(w, `{"key":"sample"}`)
@@ -108,7 +110,10 @@ func TestBrowserCallback(t *testing.T) {
 func TestDeviceFlow(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/device_authorization" {
-			_, _ = io.WriteString(w, `{"verification_uri_complete":"https://example.invalid/confirm","device_code":"test","user_code":"ABC","interval":1,"expires_in":10}`)
+			_, _ = io.WriteString(
+				w,
+				`{"verification_uri_complete":"https://example.invalid/confirm","device_code":"test","user_code":"ABC","interval":1,"expires_in":10}`,
+			)
 			return
 		}
 		if r.FormValue("device_code") != "test" {

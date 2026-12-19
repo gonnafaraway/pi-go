@@ -19,7 +19,7 @@ func TestSearchProtocol(t *testing.T) {
 	}
 	defer func() { _ = c.Close() }()
 	root := t.TempDir()
-	if err = os.WriteFile(filepath.Join(root, "test.txt"), nil, 0600); err != nil {
+	if err = os.WriteFile(filepath.Join(root, "test.txt"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var opened struct{ Handle int }

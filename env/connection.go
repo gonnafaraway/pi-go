@@ -96,6 +96,7 @@ func Connect(ctx context.Context, stream io.ReadWriteCloser, token string) (*Con
 	go c.keepAlive()
 	return c, nil
 }
+
 func (c *Connection) keepAlive() {
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
@@ -110,6 +111,7 @@ func (c *Connection) keepAlive() {
 		}
 	}
 }
+
 func (c *Connection) stop(err error) {
 	c.mu.Lock()
 	if c.cause != nil {
@@ -133,7 +135,14 @@ func (c *Connection) write(f Frame) error {
 }
 
 // Call delivers progress in wire order. A handler must return promptly.
-func (c *Connection) Call(ctx context.Context, op string, fields map[string]any, data []byte, out any, event func(Frame)) ([]byte, error) {
+func (c *Connection) Call(
+	ctx context.Context,
+	op string,
+	fields map[string]any,
+	data []byte,
+	out any,
+	event func(Frame),
+) ([]byte, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

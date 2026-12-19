@@ -94,7 +94,10 @@ func Execute(ctx context.Context, tasks []Task, run Runner) ([]Observation, erro
 			err = result.validate()
 		}
 		if err != nil {
-			failures = append(failures, fmt.Errorf("%s %s run %d: %w", task.FullName, task.Variant, task.RunNumber, err))
+			failures = append(
+				failures,
+				fmt.Errorf("%s %s run %d: %w", task.FullName, task.Variant, task.RunNumber, err),
+			)
 			result = Result{Outcome: "errored"}
 		}
 		observations = append(observations, Observation{task.Run, result})

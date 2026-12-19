@@ -9,7 +9,10 @@ import (
 )
 
 func TestPinnedCatalog(t *testing.T) {
-	if fmt.Sprintf("sha256-%x", sha256.Sum256(bundled)) != "sha256-06f4aa900bf508b51715f729198d49f942a0f4e07cfb4b628bf28c00d32b371b" {
+	if fmt.Sprintf(
+		"sha256-%x",
+		sha256.Sum256(bundled),
+	) != "sha256-06f4aa900bf508b51715f729198d49f942a0f4e07cfb4b628bf28c00d32b371b" {
 		t.Fatal("catalog differs from upstream nix/model-catalog.json")
 	}
 	for kind, n := range map[string]int{"chat": 1695, "classifier": 103, "image": 88} {

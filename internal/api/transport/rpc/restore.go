@@ -10,7 +10,12 @@ import (
 
 // RestoreSelection only changes models on the active provider. Opening an
 // imported transcript must not redirect future prompts to another provider.
-func RestoreSelection(control ModelControl, log *session.Log, current env.Selection, keepModel, keepLevel bool) env.Selection {
+func RestoreSelection(
+	control ModelControl,
+	log *session.Log,
+	current env.Selection,
+	keepModel, keepLevel bool,
+) env.Selection {
 	if control == nil || log == nil {
 		return current
 	}

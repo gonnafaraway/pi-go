@@ -50,6 +50,7 @@ func project(path []Entry) []Entry {
 	}
 	return path
 }
+
 func (l *Log) entry(id string) (Entry, error) {
 	i := slices.IndexFunc(l.entries, func(e Entry) bool { return e.ID == id })
 	if i < 0 {
@@ -80,12 +81,14 @@ func (l *Log) Navigate(id string) (string, error) {
 	l.parent = &e.ID
 	return "", nil
 }
+
 func (l *Log) LabelEntry(id, label string) error {
 	if _, err := l.entry(id); err != nil {
 		return err
 	}
 	return l.appendEntry(Entry{Type: "label", TargetID: id, Label: strings.TrimSpace(label)})
 }
+
 func (l *Log) Labels() map[string]string {
 	result := map[string]string{}
 	for _, e := range l.entries {

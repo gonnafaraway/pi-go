@@ -69,6 +69,7 @@ func chroma(l, a, b, s float64) float64 {
 	gain := .3125 * mid * mid / base
 	return mid + t*gain/(1-(1-gain/(top-mid))*t)
 }
+
 func perceptual(h, s, l float64, hsl bool) string {
 	b, a := math.Sincos(h * math.Pi / 180)
 	if hsl {

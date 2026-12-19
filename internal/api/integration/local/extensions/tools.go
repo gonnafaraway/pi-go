@@ -26,8 +26,21 @@ type Set struct {
 func New(ctx context.Context, base chat.Tools, paths []string, disabled bool, exclude string) (*Set, error) {
 	return NewSelected(ctx, base, paths, disabled, exclude, nil)
 }
-func NewSelected(ctx context.Context, base chat.Tools, paths []string, disabled bool, exclude string, allow []string) (*Set, error) {
-	set := &Set{commands: map[string]*runtime{}, base: base, defs: slices.Clone(base.Definitions()), custom: map[string]*runtime{}}
+
+func NewSelected(
+	ctx context.Context,
+	base chat.Tools,
+	paths []string,
+	disabled bool,
+	exclude string,
+	allow []string,
+) (*Set, error) {
+	set := &Set{
+		commands: map[string]*runtime{},
+		base:     base,
+		defs:     slices.Clone(base.Definitions()),
+		custom:   map[string]*runtime{},
+	}
 	for _, file := range paths {
 		rt, defs, err := load(ctx, file)
 		if err != nil {
@@ -41,7 +54,8 @@ func NewSelected(ctx context.Context, base chat.Tools, paths []string, disabled 
 			set.commands[cmd.Name] = rt
 		}
 		for _, def := range defs {
-			if disabled || agent.MatchTool(strings.Split(exclude, ","), def.Name) || allow != nil && !agent.MatchTool(allow, def.Name) {
+			if disabled || agent.MatchTool(strings.Split(exclude, ","), def.Name) ||
+				allow != nil && !agent.MatchTool(allow, def.Name) {
 				continue
 			}
 			if slices.ContainsFunc(set.defs, func(t agent.Tool) bool { return t.Name == def.Name }) {
@@ -97,7 +111,11 @@ func (s *Set) Input(ctx context.Context, text, source string) (string, bool, []s
 	if strings.HasPrefix(text, "/") {
 		name, args, _ := strings.Cut(strings.ReplaceAll(text[1:], "\t", " "), " ")
 		if rt := s.commands[name]; rt != nil {
-			notes, err := rt.call(ctx, object{"type": "command", "name": name, "args": strings.TrimSpace(args)}, new(any))
+			notes, err := rt.call(
+				ctx,
+				object{"type": "command", "name": name, "args": strings.TrimSpace(args)},
+				new(any),
+			)
 			return "", true, notes, err
 		}
 	}

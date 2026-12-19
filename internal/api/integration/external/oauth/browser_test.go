@@ -23,7 +23,12 @@ func TestLoginLinkPolicy(t *testing.T) {
 			return errors.New("test")
 		}}
 		var out strings.Builder
-		if err := c.showLogin(&out, link, "code"); err != nil || (calls == 1) != want || !strings.Contains(out.String(), link) || strings.Contains(out.String(), "above") != want {
+		if err := c.showLogin(
+			&out,
+			link,
+			"code",
+		); err != nil || (calls == 1) != want || !strings.Contains(out.String(), link) ||
+			strings.Contains(out.String(), "above") != want {
 			t.Fatal(link, out.String(), calls, err)
 		}
 		c.openURL = nil

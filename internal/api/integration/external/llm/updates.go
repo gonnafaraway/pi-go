@@ -23,11 +23,27 @@ type updates struct {
 }
 
 // Stream reports typed content events. The returned message is authoritative.
-func (c Client) Stream(ctx context.Context, h []agent.Message, tools []agent.Tool, emit func(agent.Update)) (agent.Message, error) {
+func (c Client) Stream(
+	ctx context.Context,
+	h []agent.Message,
+	tools []agent.Tool,
+	emit func(agent.Update),
+) (agent.Message, error) {
 	if emit == nil {
 		return c.Complete(ctx, h, tools, nil)
 	}
-	c.updates = &updates{emit: emit, indices: map[streamKey]int{}, closed: map[int]bool{}, partial: agent.Message{Role: "assistant", Provider: c.Provider, Model: c.Model, API: c.API, Timestamp: time.Now().UnixMilli()}}
+	c.updates = &updates{
+		emit:    emit,
+		indices: map[streamKey]int{},
+		closed:  map[int]bool{},
+		partial: agent.Message{
+			Role:      "assistant",
+			Provider:  c.Provider,
+			Model:     c.Model,
+			API:       c.API,
+			Timestamp: time.Now().UnixMilli(),
+		},
+	}
 	m, err := c.Complete(ctx, h, tools, nil)
 	if err == nil {
 		c.updates.finish(m)
@@ -52,6 +68,7 @@ func (u *updates) send(i int, kind, suffix, text string) {
 	}
 	u.emit(event)
 }
+
 func (u *updates) push(index int, kind, text, id, name string) {
 	if u == nil {
 		return
@@ -98,6 +115,7 @@ func (u *updates) push(index int, kind, text, id, name string) {
 	}
 	u.send(pos, kind, "delta", text)
 }
+
 func (u *updates) end(i int, b agent.Block) {
 	if u == nil || u.closed[i] {
 		return
@@ -106,6 +124,7 @@ func (u *updates) end(i int, b agent.Block) {
 	u.closed[i] = true
 	u.send(i, strings.ToLower(b.Type), "end", "")
 }
+
 func (u *updates) finish(m agent.Message) {
 	used := map[int]bool{}
 	for _, b := range m.Content {

@@ -45,7 +45,19 @@ func openSQLite(path string, readOnly bool) (backend, error) {
 	if !readOnly {
 		_, err = db.Exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL")
 		if err == nil {
-			err = migrations.Apply(context.Background(), db, "pi_go_schema", []migrations.Migration{{Version: 1, Statements: []string{"CREATE TABLE IF NOT EXISTS pi_go_conversations (id TEXT PRIMARY KEY, checkpoint BLOB NOT NULL)"}}})
+			err = migrations.Apply(
+				context.Background(),
+				db,
+				"pi_go_schema",
+				[]migrations.Migration{
+					{
+						Version: 1,
+						Statements: []string{
+							"CREATE TABLE IF NOT EXISTS pi_go_conversations (id TEXT PRIMARY KEY, checkpoint BLOB NOT NULL)",
+						},
+					},
+				},
+			)
 		}
 	} else {
 		_, err = db.Exec("PRAGMA query_only=ON")
@@ -74,8 +86,13 @@ func (s sqlite) load() (map[string][]byte, error) {
 	}
 	return result, rows.Err()
 }
+
 func (s sqlite) save(id string, data []byte) error {
-	_, err := s.db.Exec("INSERT INTO pi_go_conversations VALUES(?,?) ON CONFLICT(id) DO UPDATE SET checkpoint=excluded.checkpoint", id, data)
+	_, err := s.db.Exec(
+		"INSERT INTO pi_go_conversations VALUES(?,?) ON CONFLICT(id) DO UPDATE SET checkpoint=excluded.checkpoint",
+		id,
+		data,
+	)
 	return err
 }
 func (s sqlite) close() error { return s.db.Close() }
@@ -143,7 +160,7 @@ func openBackend(path string, readOnly bool) (backend, *flock.Flock, error) {
 	}
 	var lock *flock.Flock
 	if !readOnly {
-		if err = os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		if err = os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 			return nil, nil, err
 		}
 		lock = flock.New(path + ".lock")
@@ -157,7 +174,7 @@ func openBackend(path string, readOnly bool) (backend, *flock.Flock, error) {
 	if !readOnly {
 		flags = os.O_CREATE | os.O_RDWR
 	}
-	file, err := os.OpenFile(path, flags, 0600)
+	file, err := os.OpenFile(path, flags, 0o600)
 	var storage backend
 	if err == nil {
 		if strings.EqualFold(filepath.Ext(path), ".jsonl") {

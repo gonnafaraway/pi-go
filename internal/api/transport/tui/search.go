@@ -28,6 +28,7 @@ func (s *screen) highlight() {
 		s.view.SetHighlights(ranges)
 	}
 }
+
 func (s *screen) searchKey(v tea.KeyPressMsg) {
 	switch s.keys.action(v.String(), true) {
 	case "tui.altScreen.searchClose":

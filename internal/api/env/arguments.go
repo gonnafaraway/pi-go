@@ -17,6 +17,7 @@ func appendPath(dest *string) func(string) error {
 		return nil
 	}
 }
+
 func promptSource(input string, stderr io.Writer) string {
 	if info, err := os.Stat(input); err == nil && info.Mode().IsRegular() {
 		data, err := os.ReadFile(input)

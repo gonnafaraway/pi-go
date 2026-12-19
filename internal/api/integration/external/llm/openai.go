@@ -25,7 +25,14 @@ func (c Client) openAI(history []agent.Message, tools []agent.Tool) (string, obj
 				text.WriteString(b.Text)
 			}
 			if b.Type == "toolCall" {
-				calls = append(calls, object{"type": "function", "id": b.ID, "function": object{"name": b.Name, "arguments": string(b.Arguments)}})
+				calls = append(
+					calls,
+					object{
+						"type":     "function",
+						"id":       b.ID,
+						"function": object{"name": b.Name, "arguments": string(b.Arguments)},
+					},
+				)
 			}
 		}
 		item["content"] = text.String()
@@ -76,6 +83,7 @@ type fragment struct {
 func readOpenAI(r io.Reader, delta func(string)) ([]agent.Block, error) {
 	return completionStream(r, delta, &agent.Message{})
 }
+
 func completionStream(r io.Reader, delta func(string), m *agent.Message, listeners ...*updates) ([]agent.Block, error) {
 	var u *updates
 	if len(listeners) > 0 {

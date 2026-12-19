@@ -59,6 +59,7 @@ func TestFileService(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
 func TestInvalidFrames(t *testing.T) {
 	for _, data := range [][]byte{{0, 0, 0, 8}, {1, 0, 0, 1}, {0, 0, 0, 9, 1, 0, 0, 0, 1, 0, 0, 0, 1}} {
 		if _, err := ReadFrame(bytes.NewReader(data)); err == nil {
@@ -66,6 +67,7 @@ func TestInvalidFrames(t *testing.T) {
 		}
 	}
 }
+
 func TestCancellation(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()

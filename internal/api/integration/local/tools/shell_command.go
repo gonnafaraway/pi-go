@@ -13,7 +13,13 @@ import (
 )
 
 func shellEnvironment(inherited []string, meta agent.ShellContext) []string {
-	values := map[string]string{"PI_SESSION_ID": meta.ID, "PI_SESSION_FILE": meta.File, "PI_PROVIDER": meta.Provider, "PI_MODEL": meta.Model, "PI_REASONING_LEVEL": meta.Thinking}
+	values := map[string]string{
+		"PI_SESSION_ID":      meta.ID,
+		"PI_SESSION_FILE":    meta.File,
+		"PI_PROVIDER":        meta.Provider,
+		"PI_MODEL":           meta.Model,
+		"PI_REASONING_LEVEL": meta.Thinking,
+	}
 	result := make([]string, 0, len(inherited)+len(values))
 	for _, pair := range inherited {
 		key, _, _ := strings.Cut(pair, "=")
@@ -115,7 +121,11 @@ func BashCommand(custom, command string, environ []string) (*exec.Cmd, error) {
 	}
 	// MSYS may truncate long quoted argv values. Expand once inside Bash and
 	// clear the transport variable before running the first command.
-	cmd := exec.Command(path, "-c", `: "${PI_BASH_COMMAND?missing command}"; eval -- "unset PI_BASH_COMMAND; $PI_BASH_COMMAND"`)
+	cmd := exec.Command(
+		path,
+		"-c",
+		`: "${PI_BASH_COMMAND?missing command}"; eval -- "unset PI_BASH_COMMAND; $PI_BASH_COMMAND"`,
+	)
 	cmd.Env = append(environ, "PI_BASH_COMMAND="+command)
 	return cmd, nil
 }

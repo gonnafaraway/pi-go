@@ -62,10 +62,11 @@ func TestFileProtocol(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
 func TestRemoveDoesNotFollowLink(t *testing.T) {
 	parent := t.TempDir()
 	target := filepath.Join(parent, "target")
-	if err := os.Mkdir(target, 0700); err != nil {
+	if err := os.Mkdir(target, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	link := filepath.Join(parent, "alias")

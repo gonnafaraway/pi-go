@@ -34,7 +34,13 @@ func (u tokenUsage) normalized() *agent.Usage {
 	if u.Prompt != 0 {
 		d = u.PromptDetails
 	}
-	v := &agent.Usage{CacheWrite1h: u.CacheCreation.Long, Input: max(0, u.Input+u.Prompt-d.Cached-d.Written), Output: u.Output + u.Completion, CacheRead: d.Cached + u.Read, CacheWrite: d.Written + u.Write}
+	v := &agent.Usage{
+		CacheWrite1h: u.CacheCreation.Long,
+		Input:        max(0, u.Input+u.Prompt-d.Cached-d.Written),
+		Output:       u.Output + u.Completion,
+		CacheRead:    d.Cached + u.Read,
+		CacheWrite:   d.Written + u.Write,
+	}
 	v.TotalTokens = v.Input + v.Output + v.CacheRead + v.CacheWrite
 	return v
 }
@@ -87,14 +93,31 @@ func (c Client) responses(history []agent.Message, tools []agent.Tool) (string, 
 				case "thinking":
 					if m.Provider == c.Provider && m.Model == c.Model && m.API == c.API {
 						var item reasoningItem
-						if json.Unmarshal([]byte(b.ThinkingSignature), &item) == nil && item.Type == "reasoning" && item.Encrypted != "" {
-							input = append(input, object{"type": "reasoning", "id": item.ID, "summary": item.Summary, "encrypted_content": item.Encrypted})
+						if json.Unmarshal([]byte(b.ThinkingSignature), &item) == nil && item.Type == "reasoning" &&
+							item.Encrypted != "" {
+							input = append(
+								input,
+								object{
+									"type":              "reasoning",
+									"id":                item.ID,
+									"summary":           item.Summary,
+									"encrypted_content": item.Encrypted,
+								},
+							)
 						}
 					}
 				case "text":
 					input = append(input, object{"role": "assistant", "content": b.Text})
 				case "toolCall":
-					input = append(input, object{"type": "function_call", "call_id": b.ID, "name": b.Name, "arguments": string(b.Arguments)})
+					input = append(
+						input,
+						object{
+							"type":      "function_call",
+							"call_id":   b.ID,
+							"name":      b.Name,
+							"arguments": string(b.Arguments),
+						},
+					)
 				}
 			}
 		case "toolResult":
@@ -112,7 +135,16 @@ func (c Client) responses(history []agent.Message, tools []agent.Tool) (string, 
 	}
 	var defs []object
 	for _, t := range tools {
-		defs = append(defs, object{"type": "function", "name": t.Name, "description": t.Description, "parameters": t.Parameters, "strict": false})
+		defs = append(
+			defs,
+			object{
+				"type":        "function",
+				"name":        t.Name,
+				"description": t.Description,
+				"parameters":  t.Parameters,
+				"strict":      false,
+			},
+		)
 	}
 	if len(defs) > 0 {
 		body["tools"] = defs
@@ -156,7 +188,10 @@ func responsesStream(r io.Reader, delta func(string), m *agent.Message, listener
 			byID[item.ID] = index
 		}
 		prev := items[index]
-		if prev.ID != "" && item.ID != "" && prev.ID != item.ID || prev.CallID != "" && item.CallID != "" && prev.CallID != item.CallID || prev.Type != "" && item.Type != "" && prev.Type != item.Type || prev.Name != "" && item.Name != "" && prev.Name != item.Name {
+		if prev.ID != "" && item.ID != "" && prev.ID != item.ID ||
+			prev.CallID != "" && item.CallID != "" && prev.CallID != item.CallID ||
+			prev.Type != "" && item.Type != "" && prev.Type != item.Type ||
+			prev.Name != "" && item.Name != "" && prev.Name != item.Name {
 			return fmt.Errorf("conflicting response item at index %d", index)
 		}
 		if item.Type == "" {
@@ -208,7 +243,9 @@ func responsesStream(r io.Reader, delta func(string), m *agent.Message, listener
 			u.push(e.Index, "text", e.Delta, "", "")
 			partial[e.Index] += e.Delta
 			delta(e.Delta)
-		case "response.reasoning_summary_text.delta", "response.reasoning_text.delta", "response.reasoning_summary_part.done":
+		case "response.reasoning_summary_text.delta",
+			"response.reasoning_text.delta",
+			"response.reasoning_summary_part.done":
 			if e.Type == "response.reasoning_summary_part.done" {
 				e.Delta = "\n\n"
 			}
@@ -248,9 +285,11 @@ func responsesStream(r io.Reader, delta func(string), m *agent.Message, listener
 		case "response.failed", "error":
 			return fmt.Errorf("%s: %s%s", e.Type, e.Message, e.Response.Error.Message)
 		case "response.completed", "response.incomplete":
-			if e.Type == "response.incomplete" && e.Response.Incomplete.Reason == "max_output_tokens" && (e.Response.Status == "" || e.Response.Status == "incomplete") {
+			if e.Type == "response.incomplete" && e.Response.Incomplete.Reason == "max_output_tokens" &&
+				(e.Response.Status == "" || e.Response.Status == "incomplete") {
 				m.StopReason = "length"
-			} else if e.Type == "response.incomplete" || e.Response.Status != "" && e.Response.Status != "completed" {
+			} else if e.Type == "response.incomplete" ||
+				e.Response.Status != "" && e.Response.Status != "completed" {
 				return fmt.Errorf("response status: %s", e.Response.Status)
 			}
 			if e.Response.Usage != nil {

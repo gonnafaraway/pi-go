@@ -23,6 +23,7 @@ func TestExecChild(t *testing.T) {
 	}
 	os.Exit(7)
 }
+
 func TestExecution(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
@@ -38,7 +39,12 @@ func TestExecution(t *testing.T) {
 		t.Fatal(err)
 	}
 	vars := map[string]string{"PI_ENV_PROCESS_FIXTURE": "test"}
-	spec := object{"argv": []string{exe, "-test.run=^TestExecChild$"}, "cwd": t.TempDir(), "env": vars, "inheritEnv": false}
+	spec := object{
+		"argv":       []string{exe, "-test.run=^TestExecChild$"},
+		"cwd":        t.TempDir(),
+		"env":        vars,
+		"inheritEnv": false,
+	}
 	streams := map[string]string{}
 	var result struct{ ExitCode int }
 	_, err = c.Call(ctx, "exec", spec, nil, &result, func(f Frame) {
@@ -48,7 +54,8 @@ func TestExecution(t *testing.T) {
 		}
 		streams[meta.Stream] += string(f.Data)
 	})
-	if err != nil || result.ExitCode != 7 || !strings.Contains(streams["stdout"], "hello 数据") || streams["stderr"] != "diagnostic" {
+	if err != nil || result.ExitCode != 7 || !strings.Contains(streams["stdout"], "hello 数据") ||
+		streams["stderr"] != "diagnostic" {
 		t.Fatal(result, streams, err)
 	}
 	vars["WAIT_TEST"] = "yes"

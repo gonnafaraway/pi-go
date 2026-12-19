@@ -58,7 +58,13 @@ func imageUsage(raw json.RawMessage, m catalog.Model) *agent.Usage {
 	}
 	write := max(0, r.PromptDetails.Written)
 	read := max(0, r.PromptDetails.Cached-write)
-	u := &agent.Usage{Input: max(0, r.Prompt-read-write), Output: max(0, r.Completion), CacheRead: read, CacheWrite: write, Reasoning: max(0, r.CompletionDetails.Reasoning)}
+	u := &agent.Usage{
+		Input:      max(0, r.Prompt-read-write),
+		Output:     max(0, r.Completion),
+		CacheRead:  read,
+		CacheWrite: write,
+		Reasoning:  max(0, r.CompletionDetails.Reasoning),
+	}
 	if images := r.CompletionDetails.Images; images != nil && *images >= 0 {
 		u.ImageOutput = images
 	}

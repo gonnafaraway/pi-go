@@ -19,20 +19,32 @@ func (*sequence) Execute(context.Context, string, json.RawMessage) (string, erro
 	return strings.Repeat("x", 280), nil
 }
 func (*sequence) ContextSize() int { return 180 }
-func (m *sequence) Complete(_ context.Context, h []agent.Message, tools []agent.Tool, _ func(string)) (agent.Message, error) {
+
+func (m *sequence) Complete(
+	_ context.Context,
+	h []agent.Message,
+	tools []agent.Tool,
+	_ func(string),
+) (agent.Message, error) {
 	if len(tools) == 0 {
 		m.summaries++
 		return agent.Message{Content: agent.Text("goal and first result")}, nil
 	}
 	m.calls++
 	if m.calls == 3 {
-		if len(h) != 3 || h[1].Content[0].ID != "call2" || h[2].ToolCallID != "call2" || !strings.Contains(session.Text(h[0]), "first result") {
+		if len(h) != 3 || h[1].Content[0].ID != "call2" || h[2].ToolCallID != "call2" ||
+			!strings.Contains(session.Text(h[0]), "first result") {
 			return agent.Message{}, fmt.Errorf("invalid split: %v", h)
 		}
 		return agent.Message{Content: agent.Text("complete")}, nil
 	}
-	return agent.Message{Content: []agent.Block{{Type: "toolCall", Name: "read", ID: fmt.Sprintf("call%d", m.calls), Arguments: json.RawMessage(`{}`)}}}, nil
+	return agent.Message{
+		Content: []agent.Block{
+			{Type: "toolCall", Name: "read", ID: fmt.Sprintf("call%d", m.calls), Arguments: json.RawMessage(`{}`)},
+		},
+	}, nil
 }
+
 func TestCompactInsideTurn(t *testing.T) {
 	log, _, err := session.Open(t.TempDir(), "", false, false)
 	if err != nil {

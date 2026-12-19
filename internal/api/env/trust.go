@@ -24,7 +24,11 @@ func loadTrust(path string) (map[string]*bool, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err = json.Unmarshal(bytes.TrimPrefix(data, []byte{0xef, 0xbb, 0xbf}), &decisions); err != nil || decisions == nil {
+	if err = json.Unmarshal(
+		bytes.TrimPrefix(data, []byte{0xef, 0xbb, 0xbf}),
+		&decisions,
+	); err != nil ||
+		decisions == nil {
 		return nil, fmt.Errorf("invalid trust file %q", path)
 	}
 	return decisions, nil
@@ -73,7 +77,13 @@ func TrustCommand(ctx context.Context, agentDir, action string) (string, error) 
 		if dir, decision := nearest(store, cwd); decision != nil {
 			state = fmt.Sprintf("Saved decision for %q: %t", dir, *decision)
 		}
-		return fmt.Sprintf("%s\n/trust allow  %q\n/trust parent  %q and its descendants\n/trust deny  %q\n/trust clear  remove this folder's decision\nChanges apply at next startup.", state, cwd, filepath.Dir(cwd), cwd), nil
+		return fmt.Sprintf(
+			"%s\n/trust allow  %q\n/trust parent  %q and its descendants\n/trust deny  %q\n/trust clear  remove this folder's decision\nChanges apply at next startup.",
+			state,
+			cwd,
+			filepath.Dir(cwd),
+			cwd,
+		), nil
 	}
 	target := cwd
 	switch action {
@@ -86,7 +96,7 @@ func TrustCommand(ctx context.Context, agentDir, action string) (string, error) 
 	default:
 		return "", errors.New("expected /trust allow, parent, deny or clear")
 	}
-	if err = os.MkdirAll(agentDir, 0700); err != nil {
+	if err = os.MkdirAll(agentDir, 0o700); err != nil {
 		return "", err
 	}
 	lock := flock.New(path + ".pi-go.lock")

@@ -53,6 +53,7 @@ func (r *sessionRuntime) notify(kind string) {
 		_, _ = fmt.Fprintln(r.stderr, note)
 	}
 }
+
 func (r *sessionRuntime) close() {
 	if r.current != nil {
 		r.notify("session_shutdown")
@@ -60,6 +61,7 @@ func (r *sessionRuntime) close() {
 		r.current = nil
 	}
 }
+
 func (r *sessionRuntime) load() error {
 	next, err := prepareRuntime(r.ctx, r.base, r.stderr)
 	if err != nil {
@@ -70,6 +72,7 @@ func (r *sessionRuntime) load() error {
 	r.notify("session_start")
 	return nil
 }
+
 func (r *sessionRuntime) bind(c *chat.Chat, client *llm.Client) {
 	c.SetObserver(nil)
 	if r.current.hooks != nil {
@@ -175,7 +178,6 @@ func prepareRuntime(ctx context.Context, o env.Options, stderr io.Writer) (*runt
 		active = ext
 		hooks = ext
 		commands = append(ext.Commands(), commands...)
-
 	}
 	if (enabled || auto) && !disabled && !o.NoTools {
 		active = codemode.New(active)
@@ -185,5 +187,13 @@ func prepareRuntime(ctx context.Context, o env.Options, stderr io.Writer) (*runt
 	}
 
 	ready = true
-	return &runtimeResources{options: o, servers: set, hooks: hooks, active: active, local: local, commands: commands, library: lib}, nil
+	return &runtimeResources{
+		options:  o,
+		servers:  set,
+		hooks:    hooks,
+		active:   active,
+		local:    local,
+		commands: commands,
+		library:  lib,
+	}, nil
 }

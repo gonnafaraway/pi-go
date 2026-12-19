@@ -9,10 +9,14 @@ import (
 
 func TestUserTheme(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.Mkdir(filepath.Join(dir, "themes"), 0700); err != nil {
+	if err := os.Mkdir(filepath.Join(dir, "themes"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "themes", "mine.json"), []byte(`{"name":"mine","vars":{"a":42},"colors":{"accent":"a","text":""}}`), 0600); err != nil {
+	if err := os.WriteFile(
+		filepath.Join(dir, "themes", "mine.json"),
+		[]byte(`{"name":"mine","vars":{"a":42},"colors":{"accent":"a","text":""}}`),
+		0o600,
+	); err != nil {
 		t.Fatal(err)
 	}
 	p, err := loadPalette(dir, "mine", true)

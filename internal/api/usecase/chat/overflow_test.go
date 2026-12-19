@@ -16,7 +16,12 @@ type overflowing struct {
 	repeat bool
 }
 
-func (m *overflowing) Complete(_ context.Context, h []agent.Message, tools []agent.Tool, _ func(string)) (agent.Message, error) {
+func (m *overflowing) Complete(
+	_ context.Context,
+	h []agent.Message,
+	tools []agent.Tool,
+	_ func(string),
+) (agent.Message, error) {
 	if len(tools) == 0 {
 		m.summaries++
 		return agent.Message{Content: agent.Text("previous work")}, nil
@@ -30,6 +35,7 @@ func (m *overflowing) Complete(_ context.Context, h []agent.Message, tools []age
 	}
 	return agent.Message{Content: agent.Text("success")}, nil
 }
+
 func TestOverflowRecovery(t *testing.T) {
 	for _, repeat := range []bool{false, true} {
 		log, _, err := session.Open(t.TempDir(), "", false, false)
@@ -62,6 +68,7 @@ func TestOverflowRecovery(t *testing.T) {
 		}
 	}
 }
+
 func TestOverflowDetection(t *testing.T) {
 	for _, s := range []string{"prompt is too long: 4000 tokens", "request_too_large", "context_length_exceeded", "Input token count exceeds the maximum", "413: request", "input length exceeds model's maximum context length (2000)"} {
 		if !chat.IsContextOverflow(errors.New(s)) {

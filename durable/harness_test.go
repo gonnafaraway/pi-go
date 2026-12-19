@@ -33,13 +33,19 @@ func (f *fixture) Execute(ctx context.Context, _ string, _ json.RawMessage) (str
 	}
 	return "written", nil
 }
+
 func (f *fixture) Complete(_ context.Context, m []pi.Message, _ []pi.Tool, _ func(string)) (pi.Message, error) {
 	f.requests.Add(1)
 	last := m[len(m)-1]
 	if last.Role == "user" && last.Content[0].Text == "run" {
-		return pi.Message{Content: []pi.Block{{Type: "toolCall", ID: "one", Name: "write", Arguments: json.RawMessage("{}")}}}, nil
+		return pi.Message{
+			Content: []pi.Block{{Type: "toolCall", ID: "one", Name: "write", Arguments: json.RawMessage("{}")}},
+		}, nil
 	}
-	return pi.Message{Content: []pi.Block{{Type: "text", Text: "answer"}}, Usage: &pi.Usage{Input: 2, Output: 1, TotalTokens: 3}}, nil
+	return pi.Message{
+		Content: []pi.Block{{Type: "text", Text: "answer"}},
+		Usage:   &pi.Usage{Input: 2, Output: 1, TotalTokens: 3},
+	}, nil
 }
 
 func open(t *testing.T, path string, opts durable.Options) *durable.Harness {
@@ -61,7 +67,11 @@ func TestInterruptedTool(t *testing.T) {
 		for _, safe := range []bool{false, true} {
 			path := filepath.Join(t.TempDir(), "state"+ext)
 			f := &fixture{started: make(chan struct{})}
-			opts := durable.Options{Model: f, Tools: f, ReplaySafe: func(name string) bool { return safe && name == "write" }}
+			opts := durable.Options{
+				Model:      f,
+				Tools:      f,
+				ReplaySafe: func(name string) bool { return safe && name == "write" },
+			}
 			h := open(t, path, opts)
 			if _, err := durable.Open(path, opts); !errors.Is(err, durable.ErrBusy) {
 				t.Fatal("second writer", err)
@@ -90,7 +100,7 @@ func TestInterruptedTool(t *testing.T) {
 				t.Fatal(err)
 			}
 			if ext == ".jsonl" {
-				file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0600)
+				file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o600)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -124,6 +134,7 @@ func TestInterruptedTool(t *testing.T) {
 		}
 	}
 }
+
 func TestQueueForkAndTransaction(t *testing.T) {
 	f := &fixture{started: make(chan struct{}), proceed: make(chan struct{})}
 	h := open(t, "", durable.Options{Model: f, Tools: f})
@@ -149,11 +160,18 @@ func TestQueueForkAndTransaction(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = root.Commit(func(d map[string]json.RawMessage) error { d["cursor"] = json.RawMessage("1"); return nil }); err != nil {
+	if err = root.Commit(
+		func(d map[string]json.RawMessage) error { d["cursor"] = json.RawMessage("1"); return nil },
+	); err != nil {
 		t.Fatal(err)
 	}
 	rollback := errors.New("rollback")
-	if err = root.Commit(func(d map[string]json.RawMessage) error { delete(d, "cursor"); return rollback }); !errors.Is(err, rollback) {
+	if err = root.Commit(
+		func(d map[string]json.RawMessage) error { delete(d, "cursor"); return rollback },
+	); !errors.Is(
+		err,
+		rollback,
+	) {
 		t.Fatal(err)
 	}
 	close(f.proceed)
@@ -163,7 +181,9 @@ func TestQueueForkAndTransaction(t *testing.T) {
 		}
 	}
 	v, err := root.View()
-	if err != nil || string(v.Documents["cursor"]) != "1" || v.Usage.TotalTokens != 6 || len(v.Messages) != 7 || v.Messages[3].Content[0].Text != "first" || v.Messages[5].Content[0].Text != "later" {
+	if err != nil || string(v.Documents["cursor"]) != "1" || v.Usage.TotalTokens != 6 || len(v.Messages) != 7 ||
+		v.Messages[3].Content[0].Text != "first" ||
+		v.Messages[5].Content[0].Text != "later" {
 		t.Fatal(v, err)
 	}
 	if _, err = root.Fork(2); err == nil {

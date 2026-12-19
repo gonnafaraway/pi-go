@@ -14,6 +14,7 @@ func identity(stat os.FileInfo) (uint64, uint64) {
 	}
 	return uint64(raw.Dev), uint64(raw.Ino)
 }
+
 func syncDirectory(path string) error {
 	dir, err := os.Open(path)
 	if err != nil {

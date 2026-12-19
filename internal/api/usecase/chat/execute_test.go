@@ -28,6 +28,7 @@ func (t *concurrentTools) Execute(ctx context.Context, _ string, data json.RawMe
 	}
 	return string(data), nil
 }
+
 func (t *concurrentTools) Append(m agent.Message) error {
 	t.results = append(t.results, m.ToolCallID)
 	return nil
@@ -44,7 +45,9 @@ func TestOrderedParallelResults(t *testing.T) {
 	}
 	go func() { <-tc.entered; <-tc.entered; close(tc.unblock) }()
 	results, err := c.execute(ctx, calls, false, func(agent.Event) {})
-	if err != nil || ctx.Err() != nil || len(results) != 2 || results[0].IsError || results[1].IsError || tc.results[0] != "one" || tc.results[1] != "two" {
+	if err != nil || ctx.Err() != nil || len(results) != 2 || results[0].IsError || results[1].IsError ||
+		tc.results[0] != "one" ||
+		tc.results[1] != "two" {
 		t.Fatalf("results %v err %v", results, err)
 	}
 }

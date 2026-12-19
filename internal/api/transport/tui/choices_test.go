@@ -21,6 +21,7 @@ type pickerModels struct {
 func (m *pickerModels) Available() []rpc.Model {
 	return []rpc.Model{{Provider: "local", ID: "test/a"}, {Provider: "local", ID: "test/b"}}
 }
+
 func (m *pickerModels) Select(p, id string) (rpc.Model, error) {
 	m.selected = p + "/" + id
 	return rpc.Model{Provider: p, ID: id}, nil
@@ -32,7 +33,13 @@ func (m *pickerModels) SetRetry(bool)         {}
 func TestModelAndThinkingSelection(t *testing.T) {
 	log := new(session.Log)
 	models := new(pickerModels)
-	s := newScreen(t.Context(), env.Options{AgentDir: t.TempDir(), Provider: "local", Model: "test/b", Thinking: "off"}, chat.New(echo{}, echo{}, log, nil), log, models)
+	s := newScreen(
+		t.Context(),
+		env.Options{AgentDir: t.TempDir(), Provider: "local", Model: "test/b", Thinking: "off"},
+		chat.New(echo{}, echo{}, log, nil),
+		log,
+		models,
+	)
 	s.editor.SetValue("draft")
 	s.command("/model")
 	if s.picker.cursor != 1 {
@@ -65,7 +72,7 @@ func TestResumeSearchAndCancel(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err = os.WriteFile(filepath.Join(dir, "bad.jsonl"), []byte("{"), 0600); err != nil {
+	if err = os.WriteFile(filepath.Join(dir, "bad.jsonl"), []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	blank := new(session.Log)

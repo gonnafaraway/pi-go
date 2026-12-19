@@ -47,6 +47,7 @@ func (s *checkpoint) admit(req request) {
 	}
 	s.Active = append(s.Active, req.ID)
 }
+
 func (s *checkpoint) finish(answer *pi.Message, reason string) {
 	status := "done"
 	if answer == nil {
@@ -62,12 +63,23 @@ func (s *checkpoint) finish(answer *pi.Message, reason string) {
 	s.Attempts = 0
 	s.Phase = ""
 }
+
 func (s *checkpoint) result(blocks []pi.Block, err error) {
 	b := s.Pending[0]
 	if err != nil {
 		blocks = []pi.Block{{Type: "text", Text: err.Error()}}
 	}
-	s.Messages = append(s.Messages, pi.Message{Role: "toolResult", ToolCallID: b.ID, ToolName: b.Name, Content: blocks, IsError: err != nil, Timestamp: time.Now().UnixMilli()})
+	s.Messages = append(
+		s.Messages,
+		pi.Message{
+			Role:       "toolResult",
+			ToolCallID: b.ID,
+			ToolName:   b.Name,
+			Content:    blocks,
+			IsError:    err != nil,
+			Timestamp:  time.Now().UnixMilli(),
+		},
+	)
 	s.Pending = s.Pending[1:]
 	s.Phase = ""
 	s.Attempts = 0
@@ -166,7 +178,8 @@ func (h *Harness) work(ctx context.Context, id string) {
 		}
 		if len(s.Pending) > 0 {
 			call := s.Pending[0]
-			if s.Phase == "tool" && (h.options.ReplaySafe == nil || !h.options.ReplaySafe(call.Name) || s.Attempts >= h.options.RestartLimit) {
+			if s.Phase == "tool" &&
+				(h.options.ReplaySafe == nil || !h.options.ReplaySafe(call.Name) || s.Attempts >= h.options.RestartLimit) {
 				reason := "interrupted"
 				if s.Attempts >= h.options.RestartLimit {
 					reason = "restart_limit"
@@ -183,7 +196,12 @@ func (h *Harness) work(ctx context.Context, id string) {
 				return
 			}
 			h.mu.Unlock()
-			blocks, callErr := phase(ctx, s, "pi.tool", func(child context.Context) ([]pi.Block, error) { return h.invoke(child, call) })
+			blocks, callErr := phase(
+				ctx,
+				s,
+				"pi.tool",
+				func(child context.Context) ([]pi.Block, error) { return h.invoke(child, call) },
+			)
 			h.mu.Lock()
 			if h.closed || h.failed != nil {
 				return
@@ -220,7 +238,12 @@ func (h *Harness) work(ctx context.Context, id string) {
 				return
 			}
 			h.mu.Unlock()
-			answer, modelErr := phase(ctx, s, "pi.generation", func(child context.Context) (pi.Message, error) { return h.generate(child, s.Messages[s.ContextStart:]) })
+			answer, modelErr := phase(
+				ctx,
+				s,
+				"pi.generation",
+				func(child context.Context) (pi.Message, error) { return h.generate(child, s.Messages[s.ContextStart:]) },
+			)
 			h.mu.Lock()
 			if h.closed || h.failed != nil {
 				return

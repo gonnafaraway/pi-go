@@ -5,8 +5,10 @@ import (
 	"errors"
 )
 
-type TokenLimits struct{ ReserveTokens, KeepRecentTokens *int }
-type modelLimits map[string]TokenLimits
+type (
+	TokenLimits struct{ ReserveTokens, KeepRecentTokens *int }
+	modelLimits map[string]TokenLimits
+)
 
 func (l TokenLimits) valid() bool {
 	for _, v := range []*int{l.ReserveTokens, l.KeepRecentTokens} {
@@ -38,6 +40,7 @@ func (m *modelLimits) UnmarshalJSON(data []byte) error {
 	}
 	return nil
 }
+
 func (o Options) CompactionTokens(provider, id string) (int, int) {
 	v := o.overrides[provider+"/"+id]
 	choose := func(local, global *int, fallback int) int {
@@ -49,5 +52,13 @@ func (o Options) CompactionTokens(provider, id string) (int, int) {
 		}
 		return fallback
 	}
-	return choose(v.ReserveTokens, o.limits.ReserveTokens, 16384), choose(v.KeepRecentTokens, o.limits.KeepRecentTokens, 20000)
+	return choose(
+			v.ReserveTokens,
+			o.limits.ReserveTokens,
+			16384,
+		), choose(
+			v.KeepRecentTokens,
+			o.limits.KeepRecentTokens,
+			20000,
+		)
 }

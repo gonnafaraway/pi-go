@@ -20,6 +20,7 @@ func (f *fake) Execute(context.Context, string, json.RawMessage) (string, error)
 	f.calls++
 	return "file", nil
 }
+
 func TestScript(t *testing.T) {
 	f := new(fake)
 	s := New(f)

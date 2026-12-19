@@ -26,6 +26,7 @@ func themeDir(o env.Options) string {
 	}
 	return o.AgentDir
 }
+
 func terminalDark() bool {
 	parts := strings.Split(os.Getenv("COLORFGBG"), ";")
 	bg, err := strconv.Atoi(parts[len(parts)-1])
@@ -121,7 +122,18 @@ func loadPalette(dir, selection string, dark bool, files ...string) (palette, er
 		name = alt
 	}
 	if name == "" || name == "system" {
-		return palette{"accent": "5", "userMessageText": "6", "borderMuted": "8", "success": "2", "error": "1", "muted": "8", "mdHeading": "3", "mdCode": "5", "mdCodeBlock": "2", "mdQuote": "8"}, nil
+		return palette{
+			"accent":          "5",
+			"userMessageText": "6",
+			"borderMuted":     "8",
+			"success":         "2",
+			"error":           "1",
+			"muted":           "8",
+			"mdHeading":       "3",
+			"mdCode":          "5",
+			"mdCodeBlock":     "2",
+			"mdQuote":         "8",
+		}, nil
 	}
 	if !filepath.IsLocal(name) || strings.ContainsAny(name, "/\\:") {
 		return nil, fmt.Errorf("invalid theme name %q", name)

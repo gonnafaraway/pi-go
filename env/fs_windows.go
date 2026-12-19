@@ -15,6 +15,7 @@ func identity(stat os.FileInfo) (uint64, uint64) {
 	}
 	return 0, uint64(raw.CreationTime.HighDateTime)<<32 | uint64(raw.CreationTime.LowDateTime)
 }
+
 func syncDirectory(path string) error {
 	st, err := os.Stat(path)
 	if err != nil {
@@ -27,7 +28,15 @@ func syncDirectory(path string) error {
 	if err != nil {
 		return err
 	}
-	handle, err := windows.CreateFile(p, windows.GENERIC_READ|windows.GENERIC_WRITE, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE, nil, windows.OPEN_EXISTING, windows.FILE_FLAG_BACKUP_SEMANTICS, 0)
+	handle, err := windows.CreateFile(
+		p,
+		windows.GENERIC_READ|windows.GENERIC_WRITE,
+		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE,
+		nil,
+		windows.OPEN_EXISTING,
+		windows.FILE_FLAG_BACKUP_SEMANTICS,
+		0,
+	)
 	if err != nil {
 		return &os.PathError{Op: "open", Path: path, Err: err}
 	}

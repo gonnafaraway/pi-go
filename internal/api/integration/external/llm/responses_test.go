@@ -18,7 +18,8 @@ data: {"type":"response.completed","response":{"status":"completed","usage":{"in
 	if err != nil || len(blocks) != 2 || blocks[1].ID != "c" || blocks[0].Text != "hi" || text.String() != "hi" {
 		t.Fatalf("stream: %v %v", blocks, err)
 	}
-	if m.Usage == nil || m.Usage.TotalTokens != 104 || m.Usage.Input != 65 || m.Usage.CacheRead != 30 || m.Usage.CacheWrite != 5 {
+	if m.Usage == nil || m.Usage.TotalTokens != 104 || m.Usage.Input != 65 || m.Usage.CacheRead != 30 ||
+		m.Usage.CacheWrite != 5 {
 		t.Fatal(m.Usage)
 	}
 }
@@ -34,7 +35,9 @@ func TestResponsesRejectTruncation(t *testing.T) {
 }
 
 func TestImageEncoding(t *testing.T) {
-	history := []agent.Message{{Role: "user", Content: []agent.Block{{Type: "image", Data: "abcd", MIMEType: "image/png"}}}}
+	history := []agent.Message{
+		{Role: "user", Content: []agent.Block{{Type: "image", Data: "abcd", MIMEType: "image/png"}}},
+	}
 	c := Client{}
 	for _, fn := range []func([]agent.Message, []agent.Tool) (string, object){c.openAI, c.anthropic, c.responses} {
 		path, body := fn(history, nil)
@@ -47,14 +50,26 @@ func TestImageEncoding(t *testing.T) {
 
 func TestProviderUsage(t *testing.T) {
 	var m agent.Message
-	_, err := completionStream(strings.NewReader(`data: {"choices":[],"usage":{"prompt_tokens":12,"completion_tokens":4,"prompt_tokens_details":{"cached_tokens":2}}}
-data: [DONE]`), func(string) {}, &m)
+	_, err := completionStream(
+		strings.NewReader(
+			`data: {"choices":[],"usage":{"prompt_tokens":12,"completion_tokens":4,"prompt_tokens_details":{"cached_tokens":2}}}
+data: [DONE]`,
+		),
+		func(string) {},
+		&m,
+	)
 	if err != nil || m.Usage.Input != 10 || m.Usage.TotalTokens != 16 {
 		t.Fatal(m.Usage, err)
 	}
-	_, err = anthropicStream(strings.NewReader(`data: {"type":"message_start","message":{"usage":{"input_tokens":10,"cache_read_input_tokens":5,"cache_creation_input_tokens":4}}}
+	_, err = anthropicStream(
+		strings.NewReader(
+			`data: {"type":"message_start","message":{"usage":{"input_tokens":10,"cache_read_input_tokens":5,"cache_creation_input_tokens":4}}}
 data: {"type":"message_delta","usage":{"output_tokens":6}}
-data: {"type":"message_stop"}`), func(string) {}, &m)
+data: {"type":"message_stop"}`,
+		),
+		func(string) {},
+		&m,
+	)
 	if err != nil || m.Usage.TotalTokens != 25 || m.Usage.CacheRead != 5 {
 		t.Fatal(m.Usage, err)
 	}

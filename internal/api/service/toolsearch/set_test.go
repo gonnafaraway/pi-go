@@ -13,6 +13,7 @@ type catalog []agent.Tool
 
 func (c catalog) Definitions() []agent.Tool                                        { return c }
 func (c catalog) Execute(context.Context, string, json.RawMessage) (string, error) { return "ok", nil }
+
 func TestDiscoveryAndResume(t *testing.T) {
 	const name = "mcp__dev_radius__get_issue"
 	tools := catalog{{Name: name, Description: "retrieve ticket"}, {Name: "mcp__b__get_issue"}}

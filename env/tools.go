@@ -42,6 +42,7 @@ func (c *Connection) Tools(cwd string, names ...string) (*Tools, error) {
 	}
 	return &Tools{c, root, base.Definitions()}, nil
 }
+
 func resolve(info Hello, cwd, name string) (string, error) {
 	if name == "" || strings.ContainsRune(name, 0) {
 		return "", errors.New("invalid environment path")
@@ -140,6 +141,7 @@ func (t *Tools) Execute(ctx context.Context, name string, raw json.RawMessage) (
 	}
 	return fmt.Sprintf("Wrote %d bytes to %s", len(next), file), nil
 }
+
 func (t *Tools) shell(ctx context.Context, name, command string, seconds *float64) (string, error) {
 	timeout, err := processgroup.Timeout(seconds)
 	if err != nil {

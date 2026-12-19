@@ -11,7 +11,7 @@ import (
 func TestMixedEndings(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "mixed.txt")
 	original := "\ufeffstart\n“hello” — 世界  \r\nnext\r\nend\n"
-	if err := os.WriteFile(file, []byte(original), 0600); err != nil {
+	if err := os.WriteFile(file, []byte(original), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	replacement := "updated\nline"
@@ -28,7 +28,7 @@ func TestMixedEndings(t *testing.T) {
 func TestReadContinuation(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "lines.txt")
 	content := strings.Repeat("x", maxBytes-3) + "\nsecond\nthird"
-	if err := os.WriteFile(file, []byte(content), 0600); err != nil {
+	if err := os.WriteFile(file, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	first, err := read(args{Path: file})
@@ -66,7 +66,7 @@ func TestIgnore(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, data := range map[string]string{".gitignore": "ignored.txt\n", "ignored.txt": "test", "visible.txt": "test"} {
-		if err := os.WriteFile(name, []byte(data), 0600); err != nil {
+		if err := os.WriteFile(name, []byte(data), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -18,7 +18,11 @@ func TestWindowAccounting(t *testing.T) {
 	var counts omitted
 	var after, full strings.Builder
 	var skipped int
-	sink := outputSink{spill: &spillOptions{AfterBytes: 500, AfterLines: 10}, window: &windowOptions{MaxBytes: 10, MaxLines: 2, MinIntervalMS: 60000}, next: time.Now().Add(time.Minute)}
+	sink := outputSink{
+		spill:  &spillOptions{AfterBytes: 500, AfterLines: 10},
+		window: &windowOptions{MaxBytes: 10, MaxLines: 2, MinIntervalMS: 60000},
+		next:   time.Now().Add(time.Minute),
+	}
 	sink.send = func(frame Frame) error {
 		var meta struct{ Skipped *omitted }
 		if err := json.Unmarshal(frame.JSON, &meta); err != nil {
@@ -56,7 +60,9 @@ func TestWindowAccounting(t *testing.T) {
 	sink.mu.Lock()
 	sink.close()
 	sink.mu.Unlock()
-	if sink.err != nil || skipped == 0 || counts.Bytes != uint64(full.Len()) || counts.Newlines != 500 || !strings.HasSuffix(full.String(), after.String()) || after.Len() <= 10 && strings.Count(after.String(), "\n") <= 2 {
+	if sink.err != nil || skipped == 0 || counts.Bytes != uint64(full.Len()) || counts.Newlines != 500 ||
+		!strings.HasSuffix(full.String(), after.String()) ||
+		after.Len() <= 10 && strings.Count(after.String(), "\n") <= 2 {
 		t.Fatal(counts, after.String(), sink.err)
 	}
 	data, err := os.ReadFile(sink.path)
@@ -64,6 +70,7 @@ func TestWindowAccounting(t *testing.T) {
 		t.Fatal(err, len(data))
 	}
 }
+
 func TestSpillThresholdAndBinary(t *testing.T) {
 	for _, key := range []string{"TMP", "TEMP", "TMPDIR"} {
 		t.Setenv(key, t.TempDir())
@@ -80,16 +87,21 @@ func TestSpillThresholdAndBinary(t *testing.T) {
 		t.Fatal(raw, err)
 	}
 }
+
 func TestWindowKeepsStreams(t *testing.T) {
 	var streams []string
-	sink := outputSink{window: &windowOptions{MaxBytes: 1000, MaxLines: 1000}, next: time.Now().Add(time.Minute), send: func(f Frame) error {
-		var event struct{ Stream string }
-		if err := json.Unmarshal(f.JSON, &event); err != nil {
-			return err
-		}
-		streams = append(streams, event.Stream)
-		return nil
-	}}
+	sink := outputSink{
+		window: &windowOptions{MaxBytes: 1000, MaxLines: 1000},
+		next:   time.Now().Add(time.Minute),
+		send: func(f Frame) error {
+			var event struct{ Stream string }
+			if err := json.Unmarshal(f.JSON, &event); err != nil {
+				return err
+			}
+			streams = append(streams, event.Stream)
+			return nil
+		},
+	}
 	for _, name := range []string{"stdout", "stderr", "stdout"} {
 		if err := sink.push(name, []byte("x")); err != nil {
 			t.Fatal(err)

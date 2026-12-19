@@ -22,11 +22,19 @@ data: {"type":"response.completed","response":{"status":"completed"}}`
 		}
 	}}
 	result, err := responsesStream(strings.NewReader(raw), func(string) {}, &agent.Message{}, u)
-	if err != nil || len(result) != 2 || result[0].ID != "A" || result[1].ID != "B" || string(result[0].Arguments) != "{}" || string(result[1].Arguments) != `{"path":"file"}` || deltas.String() != string(result[1].Arguments) {
+	if err != nil || len(result) != 2 || result[0].ID != "A" || result[1].ID != "B" ||
+		string(result[0].Arguments) != "{}" ||
+		string(result[1].Arguments) != `{"path":"file"}` ||
+		deltas.String() != string(result[1].Arguments) {
 		t.Fatal(result, deltas.String(), err)
 	}
 	for _, bad := range []string{strings.Replace(raw, "response.completed", "response.incomplete", 1), strings.Replace(raw, `"delta":"{}"`, `"delta":"{"`, 1), strings.Replace(raw, `"status":"completed"`, `"output":[{"type":"function_call","call_id":"changed"}]`, 1)} {
-		if b, err := responsesStream(strings.NewReader(bad), func(string) {}, &agent.Message{}); err == nil || len(b) != 0 {
+		if b, err := responsesStream(
+			strings.NewReader(bad),
+			func(string) {},
+			&agent.Message{},
+		); err == nil ||
+			len(b) != 0 {
 			t.Fatal("unsafe partial calls", b)
 		}
 	}

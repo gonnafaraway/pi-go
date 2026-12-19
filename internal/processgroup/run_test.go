@@ -71,6 +71,7 @@ func TestCancellationReachesGrandchild(t *testing.T) {
 		t.Fatal("grandchild connection survived", err)
 	}
 }
+
 func TestTimeout(t *testing.T) {
 	if d, err := Timeout(nil); err != nil || d != 0 {
 		t.Fatal(d, err)

@@ -38,7 +38,15 @@ func Inspect(ctx context.Context, files string) ([]Status, error) {
 	result := []Status{}
 	for _, name := range slices.Sorted(maps.Keys(specs)) {
 		c := specs[name]
-		row := Status{Name: name, State: "disabled", Exposure: rules(nil).mode("", c.Exposure), Tools: []string{}, ToolExposure: map[string]string{}, Scope: "user", Transport: "stdio"}
+		row := Status{
+			Name:         name,
+			State:        "disabled",
+			Exposure:     rules(nil).mode("", c.Exposure),
+			Tools:        []string{},
+			ToolExposure: map[string]string{},
+			Scope:        "user",
+			Transport:    "stdio",
+		}
 		if c.source == filepath.Join(".pi", "mcp.json") {
 			row.Scope = "project"
 		}
@@ -113,7 +121,7 @@ func Edit(path, name string, entry map[string]any) error {
 		return err
 	}
 	dir := filepath.Dir(path)
-	if err = os.MkdirAll(dir, 0700); err != nil {
+	if err = os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
 	f, err := os.CreateTemp(dir, ".mcp-*")

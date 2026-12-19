@@ -67,11 +67,13 @@ func backoff(attempt int, base, limit time.Duration) time.Duration {
 func transient(err error) bool {
 	var response *statusError
 	if errors.As(err, &response) {
-		return response.status == 408 || response.status == 409 || response.status == 429 || response.status >= 500 && response.status < 600
+		return response.status == 408 || response.status == 409 || response.status == 429 ||
+			response.status >= 500 && response.status < 600
 	}
 	var network net.Error
 	return errors.As(err, &network) && network.Timeout() && !errors.Is(err, context.Canceled)
 }
+
 func (c Client) RetryDelay(err error, attempt int) (time.Duration, int, bool) {
 	p := c.Policy
 	if p == nil || c.DisableRetry || attempt < 1 || attempt > p.MaxRetries || !transient(err) {
@@ -80,14 +82,17 @@ func (c Client) RetryDelay(err error, attempt int) (time.Duration, int, bool) {
 	delay := backoff(attempt, p.BaseDelay, p.MaxAgentDelay)
 	var response *statusError
 	if errors.As(err, &response) {
-		if p.MaxRetryDelay > 0 && response.delay > p.MaxRetryDelay || p.MaxAgentDelay > 0 && response.delay > p.MaxAgentDelay {
+		if p.MaxRetryDelay > 0 && response.delay > p.MaxRetryDelay ||
+			p.MaxAgentDelay > 0 && response.delay > p.MaxAgentDelay {
 			return 0, 0, false
 		}
 		delay = max(delay, response.delay)
 	}
 	return delay, p.MaxRetries, true
 }
+
 func (c Client) WaitRetry(ctx context.Context, d time.Duration) error { return c.Retry.wait(ctx, d) }
+
 func (c Client) providerDelay(err error, attempt int) (time.Duration, bool) {
 	if !transient(err) {
 		return 0, false
@@ -114,6 +119,11 @@ func (c Client) providerDelay(err error, attempt int) (time.Duration, bool) {
 	}
 	return delay, true
 }
+
 func (c Client) responseError(resp *http.Response, msg []byte) error {
-	return &statusError{fmt.Sprintf("%s: %s: %s", c.Provider, resp.Status, msg), resp.StatusCode, retryAfter(resp.Header, time.Now())}
+	return &statusError{
+		fmt.Sprintf("%s: %s: %s", c.Provider, resp.Status, msg),
+		resp.StatusCode,
+		retryAfter(resp.Header, time.Now()),
+	}
 }

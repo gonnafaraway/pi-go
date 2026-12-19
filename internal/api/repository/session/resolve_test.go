@@ -48,6 +48,7 @@ func TestResolveIDsAndForkDestination(t *testing.T) {
 		t.Fatal(mem, err)
 	}
 }
+
 func TestConcurrentSessionCreation(t *testing.T) {
 	dir := t.TempDir()
 	paths := make(chan string, 6)

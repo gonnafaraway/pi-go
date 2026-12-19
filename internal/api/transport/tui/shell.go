@@ -10,13 +10,15 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 )
 
-type shellRunner func(context.Context, string) (agent.ShellResult, error)
-type shellFinished struct {
-	command string
-	exclude bool
-	result  agent.ShellResult
-	err     error
-}
+type (
+	shellRunner   func(context.Context, string) (agent.ShellResult, error)
+	shellFinished struct {
+		command string
+		exclude bool
+		result  agent.ShellResult
+		err     error
+	}
+)
 
 // Only the editor submit action can run a shell. Queued and startup prompts
 // always remain model input even when their first character is '!'.
@@ -61,7 +63,12 @@ func (s *screen) finishShell(v shellFinished) {
 		s.status = "Excluded from context"
 		return
 	}
-	m := agent.Message{Role: "bashExecution", ShellResult: &v.result, Command: v.command, Timestamp: time.Now().UnixMilli()}
+	m := agent.Message{
+		Role:        "bashExecution",
+		ShellResult: &v.result,
+		Command:     v.command,
+		Timestamp:   time.Now().UnixMilli(),
+	}
 	if err := s.log.Append(m); err != nil {
 		s.status = safe(err.Error())
 		return

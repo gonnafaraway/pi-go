@@ -16,11 +16,20 @@ func TestUpstreamExtensions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ext, err := New(t.Context(), base, []string{"testdata/hello.ts", "testdata/protected-paths.ts", "testdata/input-transform.ts"}, false, "")
+	ext, err := New(
+		t.Context(),
+		base,
+		[]string{"testdata/hello.ts", "testdata/protected-paths.ts", "testdata/input-transform.ts"},
+		false,
+		"",
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := ext.ExecuteCall(t.Context(), agent.Block{ID: "a", Name: "hello", Arguments: json.RawMessage(`{"name":"Pi"}`)})
+	result, err := ext.ExecuteCall(
+		t.Context(),
+		agent.Block{ID: "a", Name: "hello", Arguments: json.RawMessage(`{"name":"Pi"}`)},
+	)
 	if err != nil || len(result) != 1 || result[0].Text != "Hello, Pi!" {
 		t.Fatal(result, err)
 	}
@@ -44,7 +53,11 @@ func TestUpstreamExtensions(t *testing.T) {
 
 func TestUnsupportedImport(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "example.ts")
-	if err := os.WriteFile(path, []byte(`import fs from "node:fs"; export default () => fs.readFileSync("missing")`), 0600); err != nil {
+	if err := os.WriteFile(
+		path,
+		[]byte(`import fs from "node:fs"; export default () => fs.readFileSync("missing")`),
+		0o600,
+	); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := load(t.Context(), path); err == nil {

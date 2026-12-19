@@ -10,15 +10,17 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/api/repository/session"
 )
 
-type treeRow struct{ id, text string }
-type treePicker struct {
-	command, query string
-	sessions       map[string]session.Info
-	loading        bool
-	cancel         func()
-	rows, visible  []treeRow
-	cursor         int
-}
+type (
+	treeRow    struct{ id, text string }
+	treePicker struct {
+		command, query string
+		sessions       map[string]session.Info
+		loading        bool
+		cancel         func()
+		rows, visible  []treeRow
+		cursor         int
+	}
+)
 
 func (s *screen) openTree(command string) {
 	p := &treePicker{command: command}
@@ -43,7 +45,15 @@ func (s *screen) openTree(command string) {
 				if label != "" {
 					label = "[" + label + "] "
 				}
-				text := fmt.Sprintf("%s %s%s%s  %s  %s", mark, strings.Repeat("  ", min(depth, 8)), label, head, strings.Join(strings.Fields(safe(description)), " "), e.ID)
+				text := fmt.Sprintf(
+					"%s %s%s%s  %s  %s",
+					mark,
+					strings.Repeat("  ", min(depth, 8)),
+					label,
+					head,
+					strings.Join(strings.Fields(safe(description)), " "),
+					e.ID,
+				)
 				p.rows = append(p.rows, treeRow{e.ID, strings.NewReplacer("\n", " ", "\t", " ").Replace(safe(text))})
 			}
 			level := depth
@@ -64,6 +74,7 @@ func (s *screen) openTree(command string) {
 	}
 	s.picker = p
 }
+
 func (s *screen) treeKey(key tea.KeyPressMsg) {
 	p := s.picker
 	switch key.String() {
@@ -91,7 +102,14 @@ func (s *screen) treeKey(key tea.KeyPressMsg) {
 		}
 		return
 	case "up", "down", "pgup", "pgdown", "home", "end":
-		step := map[string]int{"up": -1, "down": 1, "pgup": -s.view.Height(), "pgdown": s.view.Height(), "home": -len(p.visible), "end": len(p.visible)}
+		step := map[string]int{
+			"up":     -1,
+			"down":   1,
+			"pgup":   -s.view.Height(),
+			"pgdown": s.view.Height(),
+			"home":   -len(p.visible),
+			"end":    len(p.visible),
+		}
 		p.cursor = max(0, min(len(p.visible)-1, p.cursor+step[key.String()]))
 		return
 	case "backspace":
@@ -105,6 +123,7 @@ func (s *screen) treeKey(key tea.KeyPressMsg) {
 	}
 	p.filter()
 }
+
 func (p *treePicker) filter() {
 	p.cursor = 0
 	p.visible = nil
@@ -118,6 +137,7 @@ func (p *treePicker) filter() {
 		}
 	}
 }
+
 func (s *screen) treeView() tea.View {
 	p := s.picker
 	height := s.view.Height() + 4
@@ -139,7 +159,13 @@ func (s *screen) treeView() tea.View {
 		}
 		lines = append(lines, s.colors.style("text").MaxWidth(s.width).MaxHeight(1).Render(row))
 	}
-	lines = append(lines, s.colors.style("muted").MaxWidth(s.width).MaxHeight(1).Render("↑↓ select   Type to filter   Enter open   Esc back"))
+	lines = append(
+		lines,
+		s.colors.style("muted").
+			MaxWidth(s.width).
+			MaxHeight(1).
+			Render("↑↓ select   Type to filter   Enter open   Esc back"),
+	)
 	v := tea.NewView(strings.Join(lines, "\n"))
 	v.AltScreen = true
 	return v

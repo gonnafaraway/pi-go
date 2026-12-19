@@ -20,7 +20,7 @@ func TestCustomEndpoint(t *testing.T) {
 		"models.json": `{"providers":{"custom":{"baseUrl":"https://example.org/v1","api":"openai-responses","apiKey":"fallback","headers":{"X-Example":"${TEST_PI_HEADER}"},"models":[{"id":"demo"}]}}}`,
 		"auth.json":   `{"custom":{"type":"api_key","key":"$TEST_PI_KEY"}}`,
 	} {
-		if err := os.WriteFile(filepath.Join(dir, file), []byte(data), 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, file), []byte(data), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}

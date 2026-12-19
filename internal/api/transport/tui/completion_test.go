@@ -40,7 +40,7 @@ func TestCompletion(t *testing.T) {
 		}
 	}
 	root := t.TempDir()
-	if err := os.WriteFile(filepath.Join(root, "мой тест.go"), nil, 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "мой тест.go"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	s.files, err = pienv.OpenSearch(t.Context(), root, pienv.SearchOptions{})
@@ -58,7 +58,8 @@ func TestCompletion(t *testing.T) {
 		t.Fatal(s.View().Content)
 	}
 	s.Update(tea.KeyPressMsg{Code: tea.KeyTab})
-	if got := s.editor.Value(); got != "запрос @\"мой тест.go\" дальше\nещё" || s.editor.Line() != 0 || s.editor.Column() != 21 {
+	if got := s.editor.Value(); got != "запрос @\"мой тест.go\" дальше\nещё" || s.editor.Line() != 0 ||
+		s.editor.Column() != 21 {
 		t.Fatalf("%q %d/%d", got, s.editor.Line(), s.editor.Column())
 	}
 	s.editor.SetValue("@")

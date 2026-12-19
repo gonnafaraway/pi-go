@@ -28,7 +28,14 @@ func (s Store) transport() *client {
 	if s.client != nil {
 		return s.client
 	}
-	return &client{http: &http.Client{Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, kimi: "https://auth.kimi.com/api/oauth", router: "https://openrouter.ai/api/v1/auth/keys"}
+	return &client{
+		http: &http.Client{
+			Timeout:       30 * time.Second,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
+		kimi:   "https://auth.kimi.com/api/oauth",
+		router: "https://openrouter.ai/api/v1/auth/keys",
+	}
 }
 
 func (c *client) post(ctx context.Context, endpoint, contentType, body string, dst any) (int, error) {
@@ -80,26 +87,33 @@ func (c *client) pkce(parent context.Context, out io.Writer) (Credential, error)
 	callback := "/oauth/callback/" + rand.Text()
 	verifier := oauth2.GenerateVerifier()
 	codes := make(chan string, 1)
-	server := &http.Server{ReadHeaderTimeout: 5 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != "GET" || r.URL.Path != callback || r.Host != listener.Addr().String() {
-			http.NotFound(w, r)
-			return
-		}
-		code := r.URL.Query().Get("code")
-		if code == "" {
-			http.Error(w, "Missing authorization code", 400)
-			return
-		}
-		w.Header().Set("Cache-Control", "no-store")
-		_, _ = io.WriteString(w, "Code received. Return to the Pi terminal.")
-		select {
-		case codes <- code:
-		default:
-		}
-	})}
+	server := &http.Server{
+		ReadHeaderTimeout: 5 * time.Second,
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != "GET" || r.URL.Path != callback || r.Host != listener.Addr().String() {
+				http.NotFound(w, r)
+				return
+			}
+			code := r.URL.Query().Get("code")
+			if code == "" {
+				http.Error(w, "Missing authorization code", 400)
+				return
+			}
+			w.Header().Set("Cache-Control", "no-store")
+			_, _ = io.WriteString(w, "Code received. Return to the Pi terminal.")
+			select {
+			case codes <- code:
+			default:
+			}
+		}),
+	}
 	defer func() { _ = server.Close() }()
 	go func() { _ = server.Serve(listener) }()
-	query := url.Values{"callback_url": {"http://" + listener.Addr().String() + callback}, "code_challenge": {oauth2.S256ChallengeFromVerifier(verifier)}, "code_challenge_method": {"S256"}}
+	query := url.Values{
+		"callback_url":          {"http://" + listener.Addr().String() + callback},
+		"code_challenge":        {oauth2.S256ChallengeFromVerifier(verifier)},
+		"code_challenge_method": {"S256"},
+	}
 	if err = c.showLogin(out, "https://openrouter.ai/auth?"+query.Encode(), ""); err != nil {
 		return Credential{}, err
 	}
@@ -107,7 +121,9 @@ func (c *client) pkce(parent context.Context, out io.Writer) (Credential, error)
 	case <-ctx.Done():
 		return Credential{}, ctx.Err()
 	case code := <-codes:
-		body, err := json.Marshal(map[string]string{"code": code, "code_verifier": verifier, "code_challenge_method": "S256"})
+		body, err := json.Marshal(
+			map[string]string{"code": code, "code_verifier": verifier, "code_challenge_method": "S256"},
+		)
 		if err != nil {
 			return Credential{}, err
 		}
@@ -141,7 +157,12 @@ func (c *client) exchange(ctx context.Context, form url.Values) (Credential, tok
 	if status != 200 || t.Access == "" || t.Refresh == "" || t.Expires <= 0 {
 		return Credential{}, t, fmt.Errorf("provider OAuth exchange failed (HTTP %d)", status)
 	}
-	return Credential{Type: "oauth", Access: t.Access, Refresh: t.Refresh, Expires: time.Now().UnixMilli() + int64(t.Expires)*1000}, t, nil
+	return Credential{
+		Type:    "oauth",
+		Access:  t.Access,
+		Refresh: t.Refresh,
+		Expires: time.Now().UnixMilli() + int64(t.Expires)*1000,
+	}, t, nil
 }
 
 func (c *client) refresh(ctx context.Context, value string) (Credential, error) {
@@ -157,12 +178,20 @@ func (c *client) device(ctx context.Context, out io.Writer) (Credential, error) 
 		Expires  int    `json:"expires_in"`
 		Interval int    `json:"interval"`
 	}
-	status, err := c.post(ctx, c.kimi+"/device_authorization", "application/x-www-form-urlencoded", "client_id="+kimiClient, &d)
+	status, err := c.post(
+		ctx,
+		c.kimi+"/device_authorization",
+		"application/x-www-form-urlencoded",
+		"client_id="+kimiClient,
+		&d,
+	)
 	if err != nil {
 		return Credential{}, err
 	}
 	link, err := url.Parse(d.Link)
-	if status != 200 || err != nil || link.Scheme != "https" || link.Hostname() == "" || link.User != nil || d.Code == "" || d.User == "" {
+	if status != 200 || err != nil || link.Scheme != "https" || link.Hostname() == "" || link.User != nil ||
+		d.Code == "" ||
+		d.User == "" {
 		return Credential{}, errors.New("invalid Kimi device authorization")
 	}
 	if err = c.showLogin(out, link.String(), d.User); err != nil {
@@ -182,7 +211,10 @@ func (c *client) device(ctx context.Context, out io.Writer) (Credential, error) 
 			return Credential{}, ctx.Err()
 		case <-time.After(time.Duration(d.Interval) * time.Second):
 		}
-		cred, t, err := c.exchange(ctx, url.Values{"grant_type": {"urn:ietf:params:oauth:grant-type:device_code"}, "device_code": {d.Code}})
+		cred, t, err := c.exchange(
+			ctx,
+			url.Values{"grant_type": {"urn:ietf:params:oauth:grant-type:device_code"}, "device_code": {d.Code}},
+		)
 		if err == nil {
 			return cred, nil
 		}

@@ -30,10 +30,12 @@ func TestLineScan(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
 func TestLargeLineScan(t *testing.T) {
 	data := append(bytes.Repeat([]byte("x"), (128<<10)-1), []byte("😀\r\n")...)
 	got, err := scanLines(t.Context(), bytes.NewReader(data), 0, nil)
-	if err != nil || got.End != int64(len(data)) || got.SelectedBytes != got.End || got.FirstLineBytes != got.End-1 || got.LastLineStart != got.End {
+	if err != nil || got.End != int64(len(data)) || got.SelectedBytes != got.End || got.FirstLineBytes != got.End-1 ||
+		got.LastLineStart != got.End {
 		t.Fatal(got, err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())

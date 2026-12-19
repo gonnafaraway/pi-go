@@ -17,6 +17,7 @@ func (b blocked) Complete(ctx context.Context, _ []pi.Message, _ []pi.Tool, _ fu
 	<-ctx.Done()
 	return pi.Message{}, ctx.Err()
 }
+
 func TestModelRestartLimit(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "state.sqlite")
 	for n := range 2 {
@@ -44,6 +45,7 @@ func TestModelRestartLimit(t *testing.T) {
 		t.Fatal(result, err)
 	}
 }
+
 func TestReadOnlyWatchAndReset(t *testing.T) {
 	for _, ext := range []string{".jsonl", ".sqlite"} {
 		path := filepath.Join(t.TempDir(), "watch"+ext)

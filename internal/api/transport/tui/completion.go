@@ -44,7 +44,8 @@ func (s *screen) completionToken() string {
 	}
 	line := []rune(strings.Split(s.editor.Value(), "\n")[s.editor.Line()])
 	prefix := string(line[:min(len(line), s.editor.Column())])
-	if strings.HasPrefix(prefix, "/") && !strings.ContainsAny(prefix, " \t") && !strings.Contains(prefix[1:], "/") && s.editor.Line() == 0 {
+	if strings.HasPrefix(prefix, "/") && !strings.ContainsAny(prefix, " \t") && !strings.Contains(prefix[1:], "/") &&
+		s.editor.Line() == 0 {
 		return prefix
 	}
 	if strings.HasPrefix(strings.TrimSpace(s.editor.Value()), "!") {
@@ -76,13 +77,16 @@ func (s *screen) suggest() tea.Cmd {
 	c := &completion{token: token}
 	s.completion = c
 	if token[0] == '/' {
-		names := strings.Fields("help model thinking session resume new fork clone tree name label copy export import retry compact history theme trust reload hotkeys quit exit")
+		names := strings.Fields(
+			"help model thinking session resume new fork clone tree name label copy export import retry compact history theme trust reload hotkeys quit exit",
+		)
 		if s.commandNames != nil {
 			names = append(names, s.commandNames()...)
 		}
 		seen := map[string]bool{}
 		for _, name := range names {
-			if !seen[name] && strings.HasPrefix(strings.ToLower(name), strings.ToLower(token[1:])) && !strings.ContainsFunc(name, unicode.IsControl) {
+			if !seen[name] && strings.HasPrefix(strings.ToLower(name), strings.ToLower(token[1:])) &&
+				!strings.ContainsFunc(name, unicode.IsControl) {
 				c.items = append(c.items, suggestion{text: "/" + name})
 				seen[name] = true
 			}

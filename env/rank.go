@@ -21,7 +21,12 @@ func compareRank(a, b rankedPath) int {
 	if a.tier == b.tier && a.tier >= 2 && a.score != b.score {
 		return cmp.Compare(a.score, b.score)
 	}
-	return cmp.Or(cmp.Compare(a.tier, b.tier), cmp.Compare(a.cost, b.cost), cmp.Compare(a.score, b.score), strings.Compare(a.match.Path, b.match.Path))
+	return cmp.Or(
+		cmp.Compare(a.tier, b.tier),
+		cmp.Compare(a.cost, b.cost),
+		cmp.Compare(a.score, b.score),
+		strings.Compare(a.match.Path, b.match.Path),
+	)
 }
 
 func foldRune(r rune) rune {
@@ -165,6 +170,7 @@ func highlights(scope, base, matched string, positions []int) []int {
 	}
 	return marks
 }
+
 func rankPaths(ctx, life context.Context, items []indexedPath, scope, rest string, limit int) ([]SearchMatch, error) {
 	words := strings.Fields(rest)
 	word := strings.ToLower(rest)

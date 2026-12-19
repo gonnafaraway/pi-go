@@ -28,19 +28,27 @@ func TestStateless(t *testing.T) {
 				}
 				reply["error"] = object{"code": -32601, "message": "unknown method"}
 			} else {
-				if req.Params.Meta["io.modelcontextprotocol/protocolVersion"] != statelessVersion || r.Header.Get("Mcp-Method") != req.Method || r.Header.Get("Mcp-Protocol-Version") != statelessVersion {
+				if req.Params.Meta["io.modelcontextprotocol/protocolVersion"] != statelessVersion ||
+					r.Header.Get("Mcp-Method") != req.Method ||
+					r.Header.Get("Mcp-Protocol-Version") != statelessVersion {
 					t.Error("metadata mismatch")
 				}
 				switch req.Method {
 				case "server/discover":
-					reply["result"] = object{"supportedVersions": []string{statelessVersion}, "capabilities": object{"tools": object{}}}
+					reply["result"] = object{
+						"supportedVersions": []string{statelessVersion},
+						"capabilities":      object{"tools": object{}},
+					}
 				case "tools/list":
 					reply["result"] = object{"tools": []object{{"name": "test", "inputSchema": object{}}}}
 				case "tools/call":
 					if r.Header.Get("Mcp-Name") != "test" {
 						t.Error("missing name")
 					}
-					reply["result"] = object{"resultType": "complete", "content": []object{{"type": "text", "text": "ok"}}}
+					reply["result"] = object{
+						"resultType": "complete",
+						"content":    []object{{"type": "text", "text": "ok"}},
+					}
 				default:
 					t.Error(req.Method)
 				}

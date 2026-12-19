@@ -10,16 +10,19 @@ import (
 func TestModelLimits(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(t.TempDir())
-	if err := os.Mkdir(".pi", 0700); err != nil {
+	if err := os.Mkdir(".pi", 0o700); err != nil {
 		t.Fatal(err)
 	}
 	write := func(root, data string) {
 		t.Helper()
-		if err := os.WriteFile(filepath.Join(root, "settings.json"), []byte(data), 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(root, "settings.json"), []byte(data), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	write(dir, `{"modelThinkingLevels":{"ollama/demo":"high"},"compaction":{"reserveTokens":100,"modelOverrides":{"ollama/demo":{"reserveTokens":20,"keepRecentTokens":10}}}}`)
+	write(
+		dir,
+		`{"modelThinkingLevels":{"ollama/demo":"high"},"compaction":{"reserveTokens":100,"modelOverrides":{"ollama/demo":{"reserveTokens":20,"keepRecentTokens":10}}}}`,
+	)
 	write(".pi", `{"compaction":{"keepRecentTokens":80,"modelOverrides":{"ollama/demo":{"keepRecentTokens":0}}}}`)
 	args := []string{"--agent-dir", dir, "--approve", "--provider", "ollama", "--model", "demo"}
 	o, err := Parse(args, io.Discard)
@@ -38,6 +41,7 @@ func TestModelLimits(t *testing.T) {
 		t.Fatal("negative reserve accepted")
 	}
 }
+
 func TestDefaultLimits(t *testing.T) {
 	if a, b := (Options{}).CompactionTokens("any", "model"); a != 16384 || b != 20000 {
 		t.Fatal(a, b)

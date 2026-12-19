@@ -152,7 +152,13 @@ func (s *server) handle(ctx context.Context, r request) (any, error) {
 			commands = []resources.Command{}
 		}
 		return object{"commands": commands}, nil
-	case "get_available_models", "set_model", "cycle_model", "set_thinking_level", "cycle_thinking_level", "get_available_thinking_levels", "set_auto_retry":
+	case "get_available_models",
+		"set_model",
+		"cycle_model",
+		"set_thinking_level",
+		"cycle_thinking_level",
+		"get_available_thinking_levels",
+		"set_auto_retry":
 		return s.modelCommand(r)
 	case "get_state":
 		steer, follow, n := s.queue.State()
@@ -169,10 +175,18 @@ func (s *server) handle(ctx context.Context, r request) (any, error) {
 			model = meta
 		}
 		return object{
-			"model":       model,
-			"sessionName": name, "isStreaming": s.cancel != nil, "sessionId": s.state.ID, "sessionFile": s.state.Path,
-			"isCompacting": s.compacting, "autoCompactionEnabled": s.chat.AutoCompact(), "thinkingLevel": s.state.Thinking,
-			"steeringMode": steer, "followUpMode": follow, "pendingMessageCount": n, "messageCount": len(s.history),
+			"model":                 model,
+			"sessionName":           name,
+			"isStreaming":           s.cancel != nil,
+			"sessionId":             s.state.ID,
+			"sessionFile":           s.state.Path,
+			"isCompacting":          s.compacting,
+			"autoCompactionEnabled": s.chat.AutoCompact(),
+			"thinkingLevel":         s.state.Thinking,
+			"steeringMode":          steer,
+			"followUpMode":          follow,
+			"pendingMessageCount":   n,
+			"messageCount":          len(s.history),
 		}, nil
 	case "compact", "set_auto_compaction":
 		if s.cancel != nil {

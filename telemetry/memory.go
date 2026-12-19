@@ -36,12 +36,14 @@ func (m *Memory) Child(parent Carrier) Carrier {
 	}
 	return Carrier{traceKey: trace, scopeKey: m.scope, spanKey: strconv.FormatUint(m.next, 10)}
 }
+
 func (m *Memory) Extract(input Carrier) Carrier {
 	if input[traceKey] == "" || input[scopeKey] == "" || input[spanKey] == "" {
 		return nil
 	}
 	return Carrier{traceKey: input[traceKey], scopeKey: input[scopeKey], spanKey: input[spanKey]}
 }
+
 func snapshot(r Record) Record {
 	r.Context = maps.Clone(r.Context)
 	r.Parent = maps.Clone(r.Parent)
@@ -56,16 +58,19 @@ func snapshot(r Record) Record {
 	}
 	return r
 }
+
 func metric(v Measurement) Measurement {
 	v.Attributes = clone(v.Attributes)
 	v.Context = maps.Clone(v.Context)
 	return v
 }
+
 func (m *Memory) Record(v Record) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.spans = append(m.spans, snapshot(v))
 }
+
 func (m *Memory) Measure(v Measurement) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -83,6 +88,7 @@ func (m *Memory) Trace(id string) []Record {
 	}
 	return result
 }
+
 func (m *Memory) Measurements(name string) []Measurement {
 	m.mu.Lock()
 	defer m.mu.Unlock()

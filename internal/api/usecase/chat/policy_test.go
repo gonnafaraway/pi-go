@@ -26,7 +26,12 @@ func TestRetryEvents(t *testing.T) {
 		_, _ = fmt.Fprintln(w, "data: [DONE]")
 	}))
 	defer server.Close()
-	client := llm.Client{Provider: "local", HTTP: server.Client(), BaseURL: server.URL, Policy: &llm.RetryPolicy{MaxRetries: 2, BaseDelay: time.Millisecond, MaxAgentDelay: time.Second}}
+	client := llm.Client{
+		Provider: "local",
+		HTTP:     server.Client(),
+		BaseURL:  server.URL,
+		Policy:   &llm.RetryPolicy{MaxRetries: 2, BaseDelay: time.Millisecond, MaxAgentDelay: time.Second},
+	}
 	c := chat.New(&client, new(sequence), new(session.Log), nil)
 	var starts, ends int
 	err := c.Prompt(t.Context(), "once", func(e agent.Event) {

@@ -91,7 +91,8 @@ func (c *controller) Select(provider, id string) (rpc.Model, error) {
 		next.Token = endpoint.Token
 		next.API, next.BaseURL, next.Key, next.Headers = endpoint.API, endpoint.URL, endpoint.Key, endpoint.Headers
 	}
-	if provider == "github-copilot" && next.BaseURL == env.Providers()[provider].URL && c.registry.Custom[provider].API == "" {
+	if provider == "github-copilot" && next.BaseURL == env.Providers()[provider].URL &&
+		c.registry.Custom[provider].API == "" {
 		if meta, ok := catalog.Lookup(provider, id); ok {
 			next.API = meta.API
 		}
@@ -103,6 +104,7 @@ func (c *controller) Select(provider, id string) (rpc.Model, error) {
 	*c.client = next
 	return describe(provider, id, next.API), nil
 }
+
 func (c *controller) Levels() []string {
 	if c.client.API == "anthropic-messages" {
 		return catalog.AnthropicLevels(c.client.Provider, c.client.Model)

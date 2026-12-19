@@ -21,11 +21,13 @@ type ListOptions struct {
 	Exclude                         []string
 	MaxEntries, MaxBytes, TimeoutMS *int
 }
-type Entry struct{ Path, Kind string }
-type Listing struct {
-	Entries   []Entry
-	Truncated bool
-}
+type (
+	Entry   struct{ Path, Kind string }
+	Listing struct {
+		Entries   []Entry
+		Truncated bool
+	}
+)
 
 func (c *Connection) ListFiles(ctx context.Context, path string, o ListOptions) (Listing, error) {
 	if !slices.Contains(c.Hello.Features, "listFiles") {
@@ -122,7 +124,8 @@ func listFiles(ctx context.Context, path string, o ListOptions) (object, []byte,
 		if p == path {
 			return nil
 		}
-		if d.Name() == ".git" || ignored[p] || slices.Contains(o.Exclude, d.Name()) || o.Hidden != nil && !*o.Hidden && strings.HasPrefix(d.Name(), ".") {
+		if d.Name() == ".git" || ignored[p] || slices.Contains(o.Exclude, d.Name()) ||
+			o.Hidden != nil && !*o.Hidden && strings.HasPrefix(d.Name(), ".") {
 			if d.IsDir() {
 				return fs.SkipDir
 			}

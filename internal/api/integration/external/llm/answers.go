@@ -30,7 +30,9 @@ func (c Client) decision(ctx context.Context, m catalog.Model, req decisionReque
 		}
 		var status *statusError
 		if m.API == decisionsAPI && errors.As(err, &status) && status.status == http.StatusGatewayTimeout {
-			return resp, errors.New("decisions error (504): gateway timeout, very large inputs may exceed the time limit")
+			return resp, errors.New(
+				"decisions error (504): gateway timeout, very large inputs may exceed the time limit",
+			)
 		}
 		delay, ok := c.providerDelay(err, attempt)
 		if !ok || ctx.Err() != nil {
@@ -74,7 +76,10 @@ type wireAnswer struct {
 	Probabilities                        json.RawMessage
 }
 
-func (r decisionResponse) parse(api string, questions map[string]ClassifierQuestion) (map[string]ClassifierAnswer, error) {
+func (r decisionResponse) parse(
+	api string,
+	questions map[string]ClassifierQuestion,
+) (map[string]ClassifierAnswer, error) {
 	wire := map[string]wireAnswer{}
 	if api == decisionsAPI {
 		var list []wireAnswer

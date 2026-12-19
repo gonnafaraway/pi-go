@@ -15,7 +15,7 @@ func main() {
 	err := app.Run(ctx, os.Args[1:], os.Stdin, os.Stdout, os.Stderr)
 	stop()
 	if err != nil {
-		var status *app.AuthStatus
+		var status *app.AuthStatusError
 		if errors.As(err, &status) {
 			os.Exit(status.Code)
 		}

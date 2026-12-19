@@ -63,7 +63,7 @@ func TestBranchedHistory(t *testing.T) {
 {"type":"message","id":"c","parentId":"a","message":{"role":"assistant","content":[{"type":"text","text":"keep"}]}}
 {"type":"compaction","id":"d","parentId":"c","summary":"summary","firstKeptEntryId":"c"}
 `
-	if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
+	if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	l, err := Load(path)

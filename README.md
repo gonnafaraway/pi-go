@@ -227,6 +227,8 @@ Large shell outputs are truncated to their tail. The full output is retained in 
 
 ## Development
 
+Run `make fmt` before submitting changes. The configuration uses gofumpt, golines with a 120-column target and gci import groups. `make lint` checks naming, error handling, resource cleanup and formatting with golangci-lint v2.14.0.
+
 Run `make bench` for local benchmarks. [Reproduce the upstream comparison](benchmarks/README.md) with the pinned Node packages and Chord checkout.
 
 ```sh

@@ -20,9 +20,14 @@ func TestFitHistory(t *testing.T) {
 	b := agent.Block{Type: "image", MIMEType: "image/png", Data: base64.StdEncoding.EncodeToString(buf.Bytes())}
 	h := []agent.Message{{Role: "toolResult", Content: []agent.Block{b}}}
 	m := catalog.Model{Input: []string{"text", "image"}}
-	m.InputLimits.Images = catalog.ImageLimits{MaxPerRequest: 1, MaxPerMessage: 1, Resize: catalog.Resize{MaxWidth: 50, MaxHeight: 20}}
+	m.InputLimits.Images = catalog.ImageLimits{
+		MaxPerRequest: 1,
+		MaxPerMessage: 1,
+		Resize:        catalog.Resize{MaxWidth: 50, MaxHeight: 20},
+	}
 	got, err := fitHistory(h, m)
-	if err != nil || len(got[0].Content) != 2 || !strings.Contains(got[0].Content[0].Text, "33x20") || h[0].Content[0].Data != b.Data {
+	if err != nil || len(got[0].Content) != 2 || !strings.Contains(got[0].Content[0].Text, "33x20") ||
+		h[0].Content[0].Data != b.Data {
 		t.Fatal(got, err)
 	}
 	if _, err = fitHistory(append(h, h...), m); err == nil {

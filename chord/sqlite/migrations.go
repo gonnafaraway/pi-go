@@ -43,7 +43,10 @@ func Apply(ctx context.Context, db *sql.DB, table string, plan []Migration) erro
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err = tx.ExecContext(ctx, "CREATE TABLE IF NOT EXISTS "+table+" (singleton INTEGER PRIMARY KEY CHECK(singleton=1), version INTEGER NOT NULL CHECK(version>=0)) STRICT"); err != nil {
+	if _, err = tx.ExecContext(
+		ctx,
+		"CREATE TABLE IF NOT EXISTS "+table+" (singleton INTEGER PRIMARY KEY CHECK(singleton=1), version INTEGER NOT NULL CHECK(version>=0)) STRICT",
+	); err != nil {
 		return err
 	}
 	if _, err = tx.ExecContext(ctx, "INSERT OR IGNORE INTO "+table+" (singleton,version) VALUES (1,0)"); err != nil {

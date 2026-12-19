@@ -117,7 +117,7 @@ func lockIDs(ctx context.Context, dir string) (func(), error) {
 			return nil, err
 		}
 	}
-	if err := os.MkdirAll(dir, 0700); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
 	lock := flock.New(filepath.Join(dir, ".session-id.lock"))

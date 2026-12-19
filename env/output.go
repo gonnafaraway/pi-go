@@ -11,11 +11,14 @@ import (
 	"unicode/utf8"
 )
 
-type spillOptions struct{ AfterBytes, AfterLines uint64 }
-type windowOptions struct {
-	MaxBytes, MaxLines            uint64
-	MinIntervalMS, BytesPerSecond float64
-}
+type (
+	spillOptions  struct{ AfterBytes, AfterLines uint64 }
+	windowOptions struct {
+		MaxBytes, MaxLines            uint64
+		MinIntervalMS, BytesPerSecond float64
+	}
+)
+
 type omitted struct {
 	Bytes           uint64 `json:"bytes"`
 	Newlines        uint64 `json:"newlines"`
@@ -153,6 +156,7 @@ func (s *outputSink) trim() {
 		s.segments = s.segments[1:]
 	}
 }
+
 func (s *outputSink) flush() error {
 	if len(s.segments) == 0 {
 		return nil
@@ -179,6 +183,7 @@ func (s *outputSink) flush() error {
 	}
 	return nil
 }
+
 func (s *outputSink) close() {
 	s.closed = true
 	if s.timer != nil {

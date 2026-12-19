@@ -41,9 +41,14 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 	var ask func(string) bool
 	if tui.Interactive(in, out) {
 		ask = func(dir string) bool {
-			_, _ = fmt.Fprintf(stderr, "Trust %q for this run? Project settings and MCP servers can run commands. [y/N] ", dir)
+			_, _ = fmt.Fprintf(
+				stderr,
+				"Trust %q for this run? Project settings and MCP servers can run commands. [y/N] ",
+				dir,
+			)
 			answer, _ := bufio.NewReader(in).ReadString('\n')
-			return strings.EqualFold(strings.TrimSpace(answer), "y") || strings.EqualFold(strings.TrimSpace(answer), "yes")
+			return strings.EqualFold(strings.TrimSpace(answer), "y") ||
+				strings.EqualFold(strings.TrimSpace(answer), "yes")
 		}
 	}
 	o, err := env.ParseWithTrust(argv, stderr, ask)
@@ -80,7 +85,15 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 			if _, ok := providers[m.Provider]; ok {
 				status = "configured-adapter"
 			}
-			if _, err = fmt.Fprintf(out, "%s\t%s\t%s\t%d\t%s\n", m.Provider, m.ID, m.API, m.ContextWindow, status); err != nil {
+			if _, err = fmt.Fprintf(
+				out,
+				"%s\t%s\t%s\t%d\t%s\n",
+				m.Provider,
+				m.ID,
+				m.API,
+				m.ContextWindow,
+				status,
+			); err != nil {
 				return err
 			}
 		}
@@ -92,7 +105,8 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 	if o.Model == "" {
 		return errors.New("specify --model")
 	}
-	if preset := env.Providers()[o.Provider]; o.BaseURL == preset.URL && preset.Key != "" && o.Key == "" && o.Token == nil {
+	if preset := env.Providers()[o.Provider]; o.BaseURL == preset.URL && preset.Key != "" && o.Key == "" &&
+		o.Token == nil {
 		return fmt.Errorf("set %s or use --api-key", preset.Key)
 	}
 	runtime := &sessionRuntime{ctx: ctx, base: o, stderr: stderr}
@@ -102,17 +116,38 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 	defer runtime.close()
 	o = runtime.current.options
 	if o.Verbose {
-		_, _ = fmt.Fprintf(stderr, "Loaded %d tools, %d commands, %d extensions and %d theme files\n", len(runtime.current.active.Definitions()), len(runtime.current.commands), len(o.Extensions), len(o.ThemeFiles))
+		_, _ = fmt.Fprintf(
+			stderr,
+			"Loaded %d tools, %d commands, %d extensions and %d theme files\n",
+			len(runtime.current.active.Definitions()),
+			len(runtime.current.commands),
+			len(o.Extensions),
+			len(o.ThemeFiles),
+		)
 	}
 	client := llm.Client{
-		Token:        o.Token,
-		Headers:      o.Headers,
-		Retry:        &llm.RetryControl{},
-		Policy:       &llm.RetryPolicy{MaxRetries: o.Retry.MaxRetries, BaseDelay: time.Duration(o.Retry.BaseDelayMS) * time.Millisecond, MaxAgentDelay: time.Duration(o.Retry.MaxAgentDelayMS) * time.Millisecond, ProviderRetries: o.Retry.Provider.MaxRetries, MaxRetryDelay: time.Duration(o.Retry.Provider.MaxRetryDelayMS) * time.Millisecond},
+		Token:   o.Token,
+		Headers: o.Headers,
+		Retry:   &llm.RetryControl{},
+		Policy: &llm.RetryPolicy{
+			MaxRetries:      o.Retry.MaxRetries,
+			BaseDelay:       time.Duration(o.Retry.BaseDelayMS) * time.Millisecond,
+			MaxAgentDelay:   time.Duration(o.Retry.MaxAgentDelayMS) * time.Millisecond,
+			ProviderRetries: o.Retry.Provider.MaxRetries,
+			MaxRetryDelay:   time.Duration(o.Retry.Provider.MaxRetryDelayMS) * time.Millisecond,
+		},
 		DisableRetry: o.NoRetry,
-		API:          o.API, Thinking: o.Thinking,
-		HTTP:     &http.Client{Timeout: time.Duration(o.Retry.Provider.TimeoutMS) * time.Millisecond, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
-		Provider: o.Provider, Model: o.Model, BaseURL: o.BaseURL, Key: o.Key, System: o.System,
+		API:          o.API,
+		Thinking:     o.Thinking,
+		HTTP: &http.Client{
+			Timeout:       time.Duration(o.Retry.Provider.TimeoutMS) * time.Millisecond,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
+		Provider: o.Provider,
+		Model:    o.Model,
+		BaseURL:  o.BaseURL,
+		Key:      o.Key,
+		System:   o.System,
 	}
 	if o.Resume {
 		if o.NoSession || o.Continue || o.Session != "" || o.Fork != "" || o.Name != "" {
@@ -158,7 +193,13 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 	control := newController(&client)
 	control.registry = o.Registry
 	control.scope = o.Scope
-	choice := rpc.RestoreSelection(control, log, env.Selection{Provider: o.Provider, ID: o.Model, Thinking: o.Thinking}, o.ExplicitModel, o.ExplicitThinking)
+	choice := rpc.RestoreSelection(
+		control,
+		log,
+		env.Selection{Provider: o.Provider, ID: o.Model, Thinking: o.Thinking},
+		o.ExplicitModel,
+		o.ExplicitThinking,
+	)
 	o.Provider, o.Model, o.Thinking = choice.Provider, choice.ID, choice.Thinking
 	if !o.Resume && o.Thinking != "" && (o.ExplicitThinking || o.Thinking != "off") {
 		if err = log.SaveThinking(o.Thinking); err != nil {
@@ -168,7 +209,26 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 	c.ConfigureCompaction(o.ContextWindow, o.ReserveTokens, o.KeepTokens, o.AutoCompact)
 	c.SetTokenLimits(func() (int, int) { return o.CompactionTokens(client.Provider, client.Model) })
 	if o.Mode == "rpc" {
-		return rpc.Serve(ctx, in, out, c, rpc.State{Bash: runtime.current.local.Bash, AbortRetry: client.Retry.Abort, Steering: o.Steering, FollowUp: o.FollowUp, Models: control, Commands: runtime.current.commands, Log: log, Thinking: o.Thinking, ID: log.ID, Path: log.Path, Provider: o.Provider, Model: o.Model})
+		return rpc.Serve(
+			ctx,
+			in,
+			out,
+			c,
+			rpc.State{
+				Bash:       runtime.current.local.Bash,
+				AbortRetry: client.Retry.Abort,
+				Steering:   o.Steering,
+				FollowUp:   o.FollowUp,
+				Models:     control,
+				Commands:   runtime.current.commands,
+				Log:        log,
+				Thinking:   o.Thinking,
+				ID:         log.ID,
+				Path:       log.Path,
+				Provider:   o.Provider,
+				Model:      o.Model,
+			},
+		)
 	}
 	if o.TUI == "fullscreen" && o.Mode == "text" && !o.Print && tui.Interactive(in, out) {
 		return tui.Run(ctx, o, in, out, c, log, control, runtime.current.local.Shell, runtime.commandNames)

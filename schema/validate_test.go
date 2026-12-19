@@ -8,7 +8,17 @@ import (
 )
 
 func TestCoercion(t *testing.T) {
-	v, err := Compile(Object(map[string]Schema{"items": Array(Object(map[string]Schema{"n": Int(), "ok": Bool()})), "optional": Str(), "nullable": Nullable(Str())}, "optional", "nullable"))
+	v, err := Compile(
+		Object(
+			map[string]Schema{
+				"items":    Array(Object(map[string]Schema{"n": Int(), "ok": Bool()})),
+				"optional": Str(),
+				"nullable": Nullable(Str()),
+			},
+			"optional",
+			"nullable",
+		),
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -22,6 +32,7 @@ func TestCoercion(t *testing.T) {
 		t.Fatal("strict check converted input")
 	}
 }
+
 func TestIssueLocations(t *testing.T) {
 	v, err := Compile(Object(map[string]Schema{"x/y": Str(), "a~b": Int()}))
 	if err != nil {
@@ -34,8 +45,14 @@ func TestIssueLocations(t *testing.T) {
 		}
 	}
 }
+
 func TestLocalReferences(t *testing.T) {
-	v, err := Compile(Recursive("https://example.invalid/list", func(self Schema) Schema { return Object(map[string]Schema{"n": Int(), "next": self}, "next") }))
+	v, err := Compile(
+		Recursive(
+			"https://example.invalid/list",
+			func(self Schema) Schema { return Object(map[string]Schema{"n": Int(), "next": self}, "next") },
+		),
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,8 +64,16 @@ func TestLocalReferences(t *testing.T) {
 		t.Fatal("external file reference accepted")
 	}
 }
+
 func TestDraft7(t *testing.T) {
-	v, err := Compile(Schema{"$schema": "http://json-schema.org/draft-07/schema#", "type": "array", "items": []Schema{Int(), Bool()}, "additionalItems": false})
+	v, err := Compile(
+		Schema{
+			"$schema":         "http://json-schema.org/draft-07/schema#",
+			"type":            "array",
+			"items":           []Schema{Int(), Bool()},
+			"additionalItems": false,
+		},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}

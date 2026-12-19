@@ -38,12 +38,15 @@ func declarable(schema any) bool {
 	return true
 }
 
-type rule struct{ pattern, exposure string }
-type rules []rule
+type (
+	rule  struct{ pattern, exposure string }
+	rules []rule
+)
 
 func validExposure(name string) bool {
 	return slices.Contains([]string{"", "direct", "hidden", "deferred", "codemode", "codemode-deferred"}, name)
 }
+
 func (r *rules) UnmarshalJSON(data []byte) error {
 	if string(data) == "null" {
 		return nil
@@ -69,11 +72,13 @@ func (r *rules) UnmarshalJSON(data []byte) error {
 	_, err := dec.Token()
 	return err
 }
+
 func wildcard(pattern, name string) bool {
 	re := "^" + strings.ReplaceAll(regexp.QuoteMeta(pattern), `\*`, ".*") + "$"
 	ok, _ := regexp.MatchString(re, name)
 	return ok
 }
+
 func (r rules) mode(name, base string) string {
 	for _, v := range r {
 		if v.pattern == name {

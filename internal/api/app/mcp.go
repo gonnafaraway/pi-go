@@ -24,7 +24,10 @@ var variableName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 func mcpCommand(ctx context.Context, args []string, out io.Writer) error {
 	if len(args) == 0 || args[0] == "--help" {
-		_, err := fmt.Fprintln(out, "pi mcp add NAME [-l] (--url URL | -- COMMAND [ARG...])\npi mcp remove NAME [-l]\npi mcp list [--json]")
+		_, err := fmt.Fprintln(
+			out,
+			"pi mcp add NAME [-l] (--url URL | -- COMMAND [ARG...])\npi mcp remove NAME [-l]\npi mcp list [--json]",
+		)
 		return err
 	}
 	op := args[0]

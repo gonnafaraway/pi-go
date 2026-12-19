@@ -13,11 +13,19 @@ import (
 )
 
 func classification() pi.ClassifierContext {
-	return pi.ClassifierContext{State: map[string]any{"status": "ok"}, Images: []pi.Block{{Type: "image", MIMEType: "image/png", Data: "YQ=="}}, Questions: map[string]pi.ClassifierQuestion{
-		"__proto__": {Type: "bool", Instructions: "passed?", Criteria: map[string]string{"true": "passed", "false": "failed"}},
-		"category":  {Type: "choice", Criteria: map[string]string{"a": "first", "b": "second"}},
-		"rating":    {Type: "score", Levels: []string{"low", "high"}},
-	}}
+	return pi.ClassifierContext{
+		State:  map[string]any{"status": "ok"},
+		Images: []pi.Block{{Type: "image", MIMEType: "image/png", Data: "YQ=="}},
+		Questions: map[string]pi.ClassifierQuestion{
+			"__proto__": {
+				Type:         "bool",
+				Instructions: "passed?",
+				Criteria:     map[string]string{"true": "passed", "false": "failed"},
+			},
+			"category": {Type: "choice", Criteria: map[string]string{"a": "first", "b": "second"}},
+			"rating":   {Type: "score", Levels: []string{"low", "high"}},
+		},
+	}
 }
 
 func TestClassifierProtocols(t *testing.T) {
@@ -39,7 +47,8 @@ func TestClassifierProtocols(t *testing.T) {
 				if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 					t.Error(err)
 				}
-				if r.URL.Path != tc.path || !strings.Contains(string(body), tc.marker) || !strings.Contains(string(body), tc.id) {
+				if r.URL.Path != tc.path || !strings.Contains(string(body), tc.marker) ||
+					!strings.Contains(string(body), tc.id) {
 					t.Error(r.URL, string(body))
 				}
 				if (r.Header.Get("TypeSafe-Danger-Zone-Images") == "true") != (tc.provider == "typesafe") {
@@ -54,15 +63,19 @@ func TestClassifierProtocols(t *testing.T) {
 			if err != nil || len(res.Answers) != 3 || res.Usage == nil || res.Usage.TotalTokens != 8 {
 				t.Fatalf("%+v %v", res, err)
 			}
-			if *res.Answers["__proto__"].Probability != 0 || *res.Answers["rating"].Score != 0 || res.Answers["category"].Probabilities["a"] != 1 || input.Questions["__proto__"].Type != "bool" {
+			if *res.Answers["__proto__"].Probability != 0 || *res.Answers["rating"].Score != 0 ||
+				res.Answers["category"].Probabilities["a"] != 1 ||
+				input.Questions["__proto__"].Type != "bool" {
 				t.Fatal(res)
 			}
-			if tc.provider == "openrouter" && (res.Usage.Cost.Total != 0.04 || res.Usage.CacheWrite != 3 || res.Usage.Input != 0) {
+			if tc.provider == "openrouter" &&
+				(res.Usage.Cost.Total != 0.04 || res.Usage.CacheWrite != 3 || res.Usage.Input != 0) {
 				t.Fatal(res.Usage)
 			}
 		})
 	}
 }
+
 func TestInvalidDecisions(t *testing.T) {
 	for _, tc := range []struct {
 		api, body string
@@ -97,6 +110,7 @@ func TestInvalidDecisions(t *testing.T) {
 		}
 	}
 }
+
 func TestClassifierRejectsImagesBeforeUpload(t *testing.T) {
 	var calls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { calls.Add(1) }))

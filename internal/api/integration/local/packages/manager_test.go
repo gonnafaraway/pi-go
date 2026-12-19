@@ -11,10 +11,10 @@ import (
 
 func put(t *testing.T, path, data string) {
 	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -24,7 +24,11 @@ func TestLifecycle(t *testing.T) {
 	t.Chdir(dir)
 	t.Setenv("PI_CODING_AGENT_DIR", filepath.Join(dir, "personal"))
 	put(t, "personal/settings.json", `{"custom":{"preserve":true}}`)
-	put(t, "sample/package.json", `{"pi":{"prompts":["assets/*.md","!assets/skip.md"],"skills":["skills"],"extensions":["src/start.ts"],"themes":["themes"]}}`)
+	put(
+		t,
+		"sample/package.json",
+		`{"pi":{"prompts":["assets/*.md","!assets/skip.md"],"skills":["skills"],"extensions":["src/start.ts"],"themes":["themes"]}}`,
+	)
 	for _, file := range []string{"assets/show.md", "assets/skip.md", "skills/one/SKILL.md", "src/start.ts", "src/no.ts", "themes/sample.json"} {
 		put(t, filepath.Join("sample", file), "test")
 	}
@@ -55,7 +59,11 @@ func TestLifecycle(t *testing.T) {
 
 func TestObjectFiltersAndOffline(t *testing.T) {
 	dir := t.TempDir()
-	put(t, filepath.Join(dir, "settings.json"), `{"packages":[{"source":"./p","prompts":["prompts/*.md","!prompts/no.md"],"extensions":[]},"npm:@example/unavailable@1.2.3"]}`)
+	put(
+		t,
+		filepath.Join(dir, "settings.json"),
+		`{"packages":[{"source":"./p","prompts":["prompts/*.md","!prompts/no.md"],"extensions":[]},"npm:@example/unavailable@1.2.3"]}`,
+	)
 	for _, file := range []string{"p/prompts/yes.md", "p/prompts/no.md", "p/extensions/code.ts"} {
 		put(t, filepath.Join(dir, file), "test")
 	}

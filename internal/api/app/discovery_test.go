@@ -14,10 +14,10 @@ func TestExtensionTrustBoundary(t *testing.T) {
 	dir := t.TempDir()
 	for _, root := range []string{dir, ".pi"} {
 		folder := filepath.Join(root, "extensions")
-		if err := os.MkdirAll(folder, 0700); err != nil {
+		if err := os.MkdirAll(folder, 0o700); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(folder, "demo.ts"), []byte("export default ()=>{}"), 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(folder, "demo.ts"), []byte("export default ()=>{}"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -12,6 +12,7 @@ func defaultRetry() RetrySettings {
 	cfg.Provider.TimeoutMS = 300000
 	return cfg
 }
+
 func (r RetrySettings) valid() bool {
 	if r.MaxRetries < 0 || r.Provider.MaxRetries < 0 {
 		return false

@@ -26,7 +26,13 @@ func newRemote(c config) (*remote, error) {
 	if err != nil || u.Host == "" || u.User != nil || (u.Scheme != "https" && u.Scheme != "http") {
 		return nil, errors.New("invalid MCP URL")
 	}
-	r := &remote{url: c.URL, headers: make(http.Header), client: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	r := &remote{
+		url:     c.URL,
+		headers: make(http.Header),
+		client: &http.Client{
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
+	}
 	for k, v := range c.Headers {
 		var missing string
 		value := os.Expand(v, func(key string) string {

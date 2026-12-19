@@ -13,15 +13,18 @@ import (
 	"golang.org/x/text/message"
 )
 
-type Validator struct{ root *js.Schema }
-type Issue struct {
-	Path    string `json:"path"`
-	Keyword string `json:"keyword"`
-	Message string `json:"message"`
-}
+type (
+	Validator struct{ root *js.Schema }
+	Issue     struct {
+		Path    string `json:"path"`
+		Keyword string `json:"keyword"`
+		Message string `json:"message"`
+	}
+)
 type offline struct{}
 
 func (offline) Load(string) (any, error) { return nil, errors.New("external schema loading disabled") }
+
 func Compile(doc any) (*Validator, error) {
 	b, err := json.Marshal(doc)
 	if err != nil {
@@ -78,7 +81,10 @@ func (v *Validator) Errors(value any) []Issue {
 			}
 		case *kind.AdditionalProperties:
 			for _, name := range k.Properties {
-				issues = append(issues, Issue{path + "/" + escape.Replace(name), "additionalProperties", "unknown field"})
+				issues = append(
+					issues,
+					Issue{path + "/" + escape.Replace(name), "additionalProperties", "unknown field"},
+				)
 			}
 		default:
 			issues = append(issues, Issue{path, strings.Join(k.KeywordPath(), "/"), k.LocalizedString(printer)})

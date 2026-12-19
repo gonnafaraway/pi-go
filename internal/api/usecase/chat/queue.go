@@ -28,6 +28,7 @@ type Queue struct {
 func (q *Queue) Add(text string, followUp bool) error {
 	return q.AddInput(Input{Text: text}, followUp)
 }
+
 func (q *Queue) AddInput(input Input, followUp bool) error {
 	input.Images = slices.Clone(input.Images)
 	if input.Text == "" {

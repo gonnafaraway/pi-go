@@ -124,7 +124,15 @@ func Open(path string, opts Options) (*Harness, error) {
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(telemetry.WithAdapter(context.Background(), opts.Telemetry))
-	h := &Harness{storage: storage, lock: lock, options: opts, ctx: ctx, cancel: cancel, changed: make(chan struct{}), running: map[string]context.CancelFunc{}}
+	h := &Harness{
+		storage: storage,
+		lock:    lock,
+		options: opts,
+		ctx:     ctx,
+		cancel:  cancel,
+		changed: make(chan struct{}),
+		running: map[string]context.CancelFunc{},
+	}
 	h.rows, err = storage.load()
 	if err != nil {
 		_ = h.Close()
@@ -156,6 +164,7 @@ func (h *Harness) Close() error {
 	}
 	return errors.Join(err, h.failed)
 }
+
 func (h *Harness) read(id string) (*checkpoint, error) {
 	if h.closed {
 		return nil, ErrClosed
@@ -178,17 +187,30 @@ func (h *Harness) read(id string) (*checkpoint, error) {
 	if err := json.Unmarshal(raw, &c); err != nil {
 		return nil, err
 	}
-	if c.ContextStart < 0 || c.ContextStart > len(c.Messages) || c.Format != 1 || c.ID != id || c.Results == nil || c.Documents == nil {
+	if c.ContextStart < 0 || c.ContextStart > len(c.Messages) || c.Format != 1 || c.ID != id || c.Results == nil ||
+		c.Documents == nil {
 		return nil, errors.New("invalid conversation checkpoint")
 	}
 	return &c, nil
 }
+
 func (h *Harness) create(id, parent string, history []pi.Message, start int) error {
 	identity, err := uuid.NewV7()
 	if err != nil {
 		return err
 	}
-	state := &checkpoint{Format: 1, View: View{ContextStart: start, ID: id, Parent: parent, ProviderSession: identity.String(), Messages: history, Documents: map[string]json.RawMessage{}, Results: map[string]Result{}}}
+	state := &checkpoint{
+		Format: 1,
+		View: View{
+			ContextStart:    start,
+			ID:              id,
+			Parent:          parent,
+			ProviderSession: identity.String(),
+			Messages:        history,
+			Documents:       map[string]json.RawMessage{},
+			Results:         map[string]Result{},
+		},
+	}
 	return h.commit(state)
 }
 func (h *Harness) Root() Conversation                  { return h.Conversation("root") }
@@ -231,6 +253,7 @@ func (c Conversation) Watch(ctx context.Context, after uint64) (View, error) {
 		}
 	}
 }
+
 func (h *Harness) Conversations() ([]string, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -274,7 +297,8 @@ func (c Conversation) Fork(count int) (Conversation, error) {
 	if count < 0 || count > len(state.Messages) {
 		return Conversation{}, errors.New("invalid fork boundary")
 	}
-	if count < len(state.Messages) && state.Messages[count].Role == "toolResult" || count == len(state.Messages) && len(state.Pending) > 0 {
+	if count < len(state.Messages) && state.Messages[count].Role == "toolResult" ||
+		count == len(state.Messages) && len(state.Pending) > 0 {
 		return Conversation{}, errors.New("fork would split a tool group")
 	}
 	id := uuid.NewString()
@@ -301,15 +325,19 @@ func (c Conversation) Commit(fn func(map[string]json.RawMessage) error) error {
 
 func (c Conversation) Submit(input Input) (submission Submission, err error) {
 	ctx := telemetry.Extract(c.h.ctx, input.Carrier)
-	err = telemetry.Trace(ctx, telemetry.Options{Name: "pi.durable.submit"}, func(ctx context.Context, span *telemetry.Span) error {
-		input.Carrier = telemetry.Inject(ctx)
-		var submitErr error
-		submission, submitErr = c.submit(input)
-		if submitErr == nil {
-			span.AddEvent("pi.durable.submission", telemetry.Attributes{"id": submission.ID()})
-		}
-		return submitErr
-	})
+	err = telemetry.Trace(
+		ctx,
+		telemetry.Options{Name: "pi.durable.submit"},
+		func(ctx context.Context, span *telemetry.Span) error {
+			input.Carrier = telemetry.Inject(ctx)
+			var submitErr error
+			submission, submitErr = c.submit(input)
+			if submitErr == nil {
+				span.AddEvent("pi.durable.submission", telemetry.Attributes{"id": submission.ID()})
+			}
+			return submitErr
+		},
+	)
 	return submission, err
 }
 

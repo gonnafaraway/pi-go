@@ -29,6 +29,7 @@ func Array(item Schema, options ...Schema) Schema {
 	s["items"] = item
 	return s
 }
+
 func Tuple(items ...Schema) Schema {
 	s := Schema{"type": "array", "minItems": len(items), "items": false}
 	if len(items) > 0 {
@@ -36,7 +37,9 @@ func Tuple(items ...Schema) Schema {
 	}
 	return s
 }
+
 func Dictionary(item Schema) Schema { return Schema{"type": "object", "additionalProperties": item} }
+
 func Object(fields map[string]Schema, optional ...string) Schema {
 	required := []string{}
 	for _, name := range slices.Sorted(maps.Keys(fields)) {
@@ -44,8 +47,14 @@ func Object(fields map[string]Schema, optional ...string) Schema {
 			required = append(required, name)
 		}
 	}
-	return Schema{"type": "object", "required": required, "properties": maps.Clone(fields), "additionalProperties": false}
+	return Schema{
+		"type":                 "object",
+		"required":             required,
+		"properties":           maps.Clone(fields),
+		"additionalProperties": false,
+	}
 }
+
 func Recursive(id string, build func(Schema) Schema) Schema {
 	s := maps.Clone(build(Schema{"$ref": id}))
 	s["$id"] = id
