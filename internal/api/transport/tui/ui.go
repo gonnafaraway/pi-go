@@ -16,6 +16,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/term"
 
+	pienv "github.com/gonnafaraway/pi-go/env"
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 	"github.com/gonnafaraway/pi-go/internal/api/env"
 	"github.com/gonnafaraway/pi-go/internal/api/repository/session"
@@ -34,6 +35,9 @@ type finished struct {
 }
 
 type screen struct {
+	completion              *completion
+	files                   *pienv.FileSearch
+	commandNames            func() []string
 	shell                   shellRunner
 	runningShell            bool
 	startupErr              error
@@ -63,11 +67,12 @@ type screen struct {
 	tokens                  int
 }
 
-func Run(ctx context.Context, o env.Options, in io.Reader, out io.Writer, c *chat.Chat, log *session.Log, models rpc.ModelControl, shell shellRunner) error {
+func Run(ctx context.Context, o env.Options, in io.Reader, out io.Writer, c *chat.Chat, log *session.Log, models rpc.ModelControl, shell shellRunner, names func() []string) error {
 	run, cancel := context.WithCancel(ctx)
 	defer cancel()
 	s := newScreen(run, o, c, log, models)
 	s.shell = shell
+	s.commandNames = names
 	if s.colors == nil || s.keys == nil {
 		return errors.New(s.status)
 	}
@@ -235,6 +240,7 @@ func (s *screen) event(e agent.Event) {
 }
 
 func (s *screen) submit(text string, follow bool) tea.Cmd {
+	s.dismiss()
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return nil
@@ -273,6 +279,8 @@ func (s *screen) submit(text string, follow bool) tea.Cmd {
 
 func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch v := msg.(type) {
+	case completionResult:
+		return s, s.receiveFiles(v)
 	case shellFinished:
 		s.finishShell(v)
 		return s, nil
@@ -357,6 +365,26 @@ func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return s, nil
 		}
 		action := s.keys.action(v.String(), false)
+		if action == "tui.input.tab" {
+			return s, s.acceptCompletion()
+		}
+		if c := s.completion; c != nil {
+			switch action {
+			case "app.interrupt":
+				s.dismiss()
+				return s, nil
+			case "tui.editor.cursorUp", "tui.editor.cursorDown":
+				if n := len(c.items); n > 0 {
+					direction := 1
+					if action == "tui.editor.cursorUp" {
+						direction = -1
+					}
+					c.selected = (c.selected + n + direction) % n
+				}
+				return s, nil
+			}
+			s.dismiss()
+		}
 		switch action {
 		case "tui.altScreen.search":
 			s.searching = true
@@ -483,6 +511,10 @@ func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	var cmd tea.Cmd
 	s.editor, cmd = s.editor.Update(msg)
+	switch msg.(type) {
+	case tea.KeyPressMsg, tea.PasteMsg:
+		cmd = tea.Batch(cmd, s.suggest())
+	}
 	return s, cmd
 }
 
@@ -505,7 +537,7 @@ func (s *screen) View() tea.View {
 	bar := s.colors.style("accent").Bold(true).MaxWidth(s.width).Render(safe(title))
 	line := s.colors.style("borderMuted").Render(strings.Repeat("─", s.width))
 	footer := s.colors.style("muted").MaxWidth(s.width).MaxHeight(1).Render(safe(status))
-	v := tea.NewView(strings.Join([]string{bar, s.view.View(), line, s.editor.View(), line, footer}, "\n"))
+	v := tea.NewView(strings.Join([]string{bar, s.transcriptView(), line, s.editor.View(), line, footer}, "\n"))
 	v.AltScreen = true
 	v.MouseMode = tea.MouseModeCellMotion
 	return v

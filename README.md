@@ -47,6 +47,8 @@ pi --mode json -p "Inspect the failing tests"
 
 ## Interactive terminal
 
+Type `@` to search project files or `/` to complete commands, including loaded skills, prompts and extension commands. Use ↑ and ↓ to select, Tab to insert and Esc to dismiss. The `tui.input.tab` binding is configurable. Directory completion continues under the chosen path. Use `/reload` to refresh the file index.
+
 Run `pi` in a terminal to start the full-screen editor. Use `--tui-mode regular` for a line-oriented prompt. Piped input, print, JSON and RPC modes bypass the full-screen interface.
 
 | Key | Action |

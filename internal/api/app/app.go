@@ -171,7 +171,7 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 		return rpc.Serve(ctx, in, out, c, rpc.State{Bash: runtime.current.local.Bash, AbortRetry: client.Retry.Abort, Steering: o.Steering, FollowUp: o.FollowUp, Models: control, Commands: runtime.current.commands, Log: log, Thinking: o.Thinking, ID: log.ID, Path: log.Path, Provider: o.Provider, Model: o.Model})
 	}
 	if o.TUI == "fullscreen" && o.Mode == "text" && !o.Print && tui.Interactive(in, out) {
-		return tui.Run(ctx, o, in, out, c, log, control, runtime.current.local.Shell)
+		return tui.Run(ctx, o, in, out, c, log, control, runtime.current.local.Shell, runtime.commandNames)
 	}
 	return cli.Run(ctx, o, in, out, stderr, c, log.Path)
 }

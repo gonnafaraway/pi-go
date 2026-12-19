@@ -37,6 +37,14 @@ type sessionRuntime struct {
 	current *runtimeResources
 }
 
+func (r *sessionRuntime) commandNames() []string {
+	names := make([]string, 0, len(r.current.commands))
+	for _, cmd := range r.current.commands {
+		names = append(names, cmd.Name)
+	}
+	return names
+}
+
 func (r *sessionRuntime) notify(kind string) {
 	if r.current == nil || r.current.hooks == nil {
 		return

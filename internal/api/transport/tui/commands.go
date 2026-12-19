@@ -40,6 +40,10 @@ func (s *screen) command(text string) (tea.Cmd, bool) {
 				if themes != nil {
 					s.options.ThemeFiles = themes
 				}
+				if s.files != nil {
+					s.files.Close()
+					s.files = nil
+				}
 				s.keys = keys
 				s.changeTheme(s.options.Theme)
 				if s.status == "" {
@@ -54,7 +58,7 @@ func (s *screen) command(text string) (tea.Cmd, bool) {
 			s.changeTheme(arg)
 		}
 	case "/help":
-		s.note("/trust   /hotkeys   /reload   /theme [name]   /model [provider/model]   /thinking [level]   /session   /name <title>\n/new   /resume [file]   /clone   /fork [entry]   /tree [entry]   /label <entry> [text]   /export [file.html]\n/retry   /compact [instructions]   /history   /quit\nEnter during a turn steers. Alt+Enter queues a follow-up. Esc cancels. PgUp/PgDown scroll.\n!command runs in the enabled shell. !!command keeps output out of model context.")
+		s.note("/trust   /hotkeys   /reload   /theme [name]   /model [provider/model]   /thinking [level]   /session   /name <title>\n/new   /resume [file]   /clone   /fork [entry]   /tree [entry]   /label <entry> [text]   /export [file.html]\n/retry   /compact [instructions]   /history   /quit\nType @ to find files or / for commands. Use arrows, Tab to insert, Esc to dismiss.\nEnter during a turn steers. Alt+Enter queues a follow-up. Esc cancels. PgUp/PgDown scroll.\n!command runs in the enabled shell. !!command keeps output out of model context.")
 	case "/history":
 		s.restore()
 		s.view.GotoTop()
