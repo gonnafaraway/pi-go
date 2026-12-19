@@ -18,6 +18,9 @@ import (
 
 type object = map[string]any
 type operation struct {
+	Query              *string
+	Limit              *int
+	Defer              []string
 	StartLine, EndLine *uint64
 	ListOptions
 	commandOptions
@@ -31,8 +34,9 @@ type operation struct {
 	Parents                                  *bool
 }
 type files struct {
-	handles map[int]*os.File
-	seq     int
+	searches map[int]*FileSearch
+	handles  map[int]*os.File
+	seq      int
 }
 
 func (fs *files) keep(f *os.File) int { fs.seq++; fs.handles[fs.seq] = f; return fs.seq }
@@ -64,7 +68,7 @@ func hello() object {
 	case "arm64":
 		arch = "aarch64"
 	}
-	result := object{"protocol": 1, "version": "1.10.0-go", "os": platform, "arch": arch, "home": home, "tmpdir": os.TempDir(), "cwd": cwd, "driveCwds": map[string]string{}, "pid": os.Getpid(), "exe": exe, "features": []string{"listFiles"}}
+	result := object{"protocol": 1, "version": "1.10.0-go", "os": platform, "arch": arch, "home": home, "tmpdir": os.TempDir(), "cwd": cwd, "driveCwds": map[string]string{}, "pid": os.Getpid(), "exe": exe, "features": []string{"listFiles", "search"}}
 	if platform == "windows" {
 		result["dataHome"] = os.Getenv("LOCALAPPDATA")
 	}
@@ -82,6 +86,17 @@ func (fs *files) run(q operation, data []byte) (object, []byte, error) {
 			return nil, nil, syscall.EINVAL
 		}
 		return hello(), nil, nil
+	case "searchOpen":
+		search, err := OpenSearch(context.Background(), path, SearchOptions{GitIgnore: q.GitIgnore, Exclude: q.Exclude, Defer: q.Defer, MaxEntries: q.MaxEntries})
+		if err != nil {
+			return nil, nil, err
+		}
+		if fs.searches == nil {
+			fs.searches = map[int]*FileSearch{}
+		}
+		fs.seq++
+		fs.searches[fs.seq] = search
+		return object{"handle": fs.seq}, nil, nil
 	case "lstat":
 		st, err := os.Lstat(path)
 		if err != nil {
@@ -188,6 +203,11 @@ func (fs *files) run(q operation, data []byte) (object, []byte, error) {
 	}
 }
 func (fs *files) handle(q operation, data []byte) (object, []byte, error) {
+	if q.Op == "close" && fs.searches[q.Handle] != nil {
+		fs.searches[q.Handle].Close()
+		delete(fs.searches, q.Handle)
+		return object{}, nil, nil
+	}
 	f := fs.handles[q.Handle]
 	if f == nil {
 		if q.Op == "close" {
@@ -278,6 +298,9 @@ func Serve(ctx context.Context, in io.ReadCloser, out io.Writer, token string) e
 	}
 	fs := files{handles: map[int]*os.File{}}
 	defer func() {
+		for _, search := range fs.searches {
+			search.Close()
+		}
 		for _, f := range fs.handles {
 			_ = f.Close()
 		}
@@ -342,7 +365,8 @@ func Serve(ctx context.Context, in io.ReadCloser, out io.Writer, token string) e
 		if !utf8.Valid(f.JSON) || json.Unmarshal(f.JSON, &q) != nil || !ready && q.Op != "hello" {
 			err = syscall.EINVAL
 		} else {
-			if q.Op == "listFiles" || q.Op == "exec" || q.Op == "scanLines" {
+			if q.Op == "listFiles" || q.Op == "exec" || q.Op == "scanLines" || q.Op == "searchQuery" {
+				search := fs.searches[q.Handle]
 				file := fs.handles[q.Handle]
 				task, abort := context.WithCancelCause(ctx)
 				if _, loaded := running.LoadOrStore(f.ID, abort); loaded {
@@ -356,6 +380,8 @@ func Serve(ctx context.Context, in io.ReadCloser, out io.Writer, token string) e
 					switch q.Op {
 					case "exec":
 						response = execFrame(task, f.ID, q, send)
+					case "searchQuery":
+						response = searchFrame(task, f.ID, search, q)
 					case "scanLines":
 						response = scanFrame(task, f.ID, file, q)
 					default:
