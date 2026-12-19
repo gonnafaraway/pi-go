@@ -16,9 +16,13 @@ func read(a args) (string, error) {
 		return "", err
 	}
 	defer func() { _ = f.Close() }()
+	return ReadText(f, a.Offset, a.Limit)
+}
+
+// ReadText applies the agent's line and byte budgets to a text stream.
+func ReadText(f io.Reader, offset, limit int) (string, error) {
 	reader := bufio.NewReaderSize(f, maxBytes+2)
-	start := max(1, a.Offset)
-	limit := a.Limit
+	start := max(1, offset)
 	if limit == 0 || limit > 2000 {
 		limit = 2000
 	}

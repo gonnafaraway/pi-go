@@ -139,6 +139,8 @@ Supported operations include `registerCommand` with argument text and `ctx.ui.no
 
 Build `go build ./cmd/pi-env` for the protocol v1 stdio file and command service. The `env` package also provides a multiplexed connection over a caller-supplied duplex stream. Use only a trusted, authenticated transport. The sync token identifies the start of framing and provides no authentication. Use `Connection.ListFiles` for bounded directory traversal with Git ignore rules and per-request cancellation. File operations run with the process user's permissions and require absolute paths. The `exec` operation runs commands with the privileges of the service account and streams stdout and stderr. It supports argv, a shell command, working directory, environment, timeout and cancellation. The current service has no network listener or SSH bootstrap.
 
+Use `env.Start(ctx, executable)` to launch a trusted local daemon or `env.Connect` for an existing duplex stream. Call `conn.Tools(cwd, "read", "edit", "write", "bash")` and pass the result to `pi.New` or `durable.Options.Tools`. Select `powershell` on Windows. Close the connection when finished. The working directory does not restrict filesystem access. Reads and edits are limited to 32 MiB, and remote writes are not atomic.
+
 ## Tool schemas
 
 The `schema` package builds JSON Schemas and compiles validators. Use `Check` for strict checks, `Errors` for JSON Pointer locations and `Parse` for coercion on a private copy. Model tool calls are checked before dispatch, including durable tasks and nested codemode calls. Validators support local references. External schema loading is disabled.

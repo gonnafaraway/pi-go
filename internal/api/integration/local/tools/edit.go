@@ -2,6 +2,7 @@ package tools
 
 import (
 	"cmp"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -25,6 +26,23 @@ func edit(a args) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	result, err := applyEdits(data, a)
+	if err != nil {
+		return "", err
+	}
+	return save(a.Path, []byte(result))
+}
+
+// ApplyEdits performs the same unique-match checks on caller-supplied bytes.
+func ApplyEdits(data []byte, raw []byte) (string, error) {
+	var a args
+	if err := json.Unmarshal(raw, &a); err != nil {
+		return "", err
+	}
+	return applyEdits(data, a)
+}
+
+func applyEdits(data []byte, a args) (string, error) {
 	if !utf8.Valid(data) {
 		return "", errors.New("expected UTF-8 text")
 	}
@@ -52,7 +70,7 @@ func edit(a args) (string, error) {
 	if original == result {
 		return "", errors.New("no changes")
 	}
-	return save(a.Path, []byte(result))
+	return result, nil
 }
 
 func save(path string, data []byte) (string, error) {
