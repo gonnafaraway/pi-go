@@ -1,64 +1,15 @@
 package tools
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
-	"os/exec"
-	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
 )
-
-// IgnoredPaths returns ignored paths under dir, or nil outside a Git worktree.
-func IgnoredPaths(ctx context.Context, dir string) map[string]bool {
-	cmd := exec.CommandContext(
-		ctx,
-		"git",
-		"-c",
-		"core.fsmonitor=false",
-		"ls-files",
-		"-z",
-		"--others",
-		"--ignored",
-		"--exclude-standard",
-		"--directory",
-		"--",
-		".",
-	)
-	cmd.Dir = dir
-	data, err := cmd.Output()
-	if err != nil {
-		return nil
-	}
-	ignored := map[string]bool{}
-	for name := range strings.SplitSeq(string(data), "\x00") {
-		if name != "" {
-			ignored[filepath.Join(dir, filepath.FromSlash(name))] = true
-		}
-	}
-	return ignored
-}
-
-func matches(pattern, file string) bool {
-	if pattern == "" {
-		return true
-	}
-	if !strings.Contains(pattern, "/") {
-		file = path.Base(file)
-	}
-	p, rest, more := strings.Cut(pattern, "/")
-	head, tail, nested := strings.Cut(file, "/")
-	if p == "**" {
-		return !more || matches(rest, file) || nested && matches(pattern, tail)
-	}
-	ok, _ := path.Match(p, head)
-	return ok && more == nested && (!more || matches(rest, tail))
-}
 
 func search(ctx context.Context, name string, a args) (string, error) {
 	if a.Path == "" {
@@ -70,29 +21,14 @@ func search(ctx context.Context, name string, a args) (string, error) {
 			a.Limit = 100
 		}
 	}
-	if name != "ls" && a.Pattern == "" {
+	if name == "ls" {
+		return listDirectory(a)
+	}
+	if a.Pattern == "" {
 		return "", errors.New("missing pattern")
 	}
-	var out output
-	if name == "ls" {
-		entries, err := os.ReadDir(a.Path)
-		if err != nil {
-			return "", err
-		}
-		for i, e := range entries {
-			if i >= a.Limit {
-				_, _ = fmt.Fprintln(&out, "[limit reached]")
-				break
-			}
-			label := e.Name()
-			if e.IsDir() {
-				label += "/"
-			}
-			_, _ = fmt.Fprintln(&out, label)
-		}
-		return out.String(), nil
-	}
-	if name == "find" {
+	find := name == "find"
+	if find {
 		a.Glob = a.Pattern
 		a.Pattern = ""
 	}
@@ -106,44 +42,58 @@ func search(ctx context.Context, name string, a args) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	ignored := IgnoredPaths(ctx, a.Path)
-	err = filepath.WalkDir(a.Path, func(file string, d fs.DirEntry, err error) error {
+	glob, err := parseGlob(a.Glob, find)
+	if err != nil {
+		return "", err
+	}
+	root, err := searchRoot(a.Path)
+	if err != nil {
+		return "", err
+	}
+	filter := newSearchFilter(ctx, root, find)
+	var out output
+	limit := a.Limit
+	err = filepath.WalkDir(root, func(file string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if ignored[filepath.Clean(file)] {
+		if file == root && d.IsDir() {
+			return nil
+		}
+		if filter.skip(file, d) {
 			if d.IsDir() {
 				return fs.SkipDir
 			}
 			return nil
 		}
-		if d.IsDir() && d.Name() == ".git" {
-			return fs.SkipDir
-		}
-		if !d.Type().IsRegular() {
+		if !find && !d.Type().IsRegular() {
 			return nil
 		}
-		rel, err := filepath.Rel(a.Path, file)
-		if err != nil {
-			return err
-		}
-		if rel == "." {
+		rel := strings.TrimPrefix(file, root)
+		rel = filepath.ToSlash(strings.TrimPrefix(rel, string(filepath.Separator)))
+		if rel == "" {
 			rel = d.Name()
 		}
-		rel = filepath.ToSlash(rel)
-		if !matches(a.Glob, rel) {
+		if !glob.matches(file, rel, d.Name()) {
 			return nil
 		}
-		if name == "find" {
+		if find {
+			if a.Limit == 0 {
+				out.limited = true
+				return fs.SkipAll
+			}
+			if d.IsDir() {
+				rel += "/"
+			}
 			_, _ = fmt.Fprintln(&out, rel)
 			a.Limit--
 		} else if err := grep(ctx, file, rel, re, &out, &a); err != nil {
 			return err
 		}
-		if a.Limit == 0 || len(out.data) > maxBytes {
+		if out.limited || len(out.data) > maxBytes {
 			return fs.SkipAll
 		}
 		return nil
@@ -151,54 +101,68 @@ func search(ctx context.Context, name string, a args) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if a.Limit == 0 {
-		_, _ = fmt.Fprintln(&out, "[limit reached]")
+	return out.searchResult(find, limit), nil
+}
+
+func searchRoot(name string) (string, error) {
+	root, err := filepath.Abs(name)
+	if err != nil {
+		return "", err
+	}
+	st, err := os.Lstat(root)
+	if err != nil {
+		return "", err
+	}
+	if st.Mode()&os.ModeSymlink != 0 {
+		return filepath.EvalSymlinks(root)
+	}
+	return root, nil
+}
+
+func listDirectory(a args) (string, error) {
+	var out output
+	entries, err := os.ReadDir(a.Path)
+	if err != nil {
+		return "", err
+	}
+	for i, e := range entries {
+		if i >= a.Limit {
+			_, _ = fmt.Fprintln(&out, "[limit reached]")
+			break
+		}
+		label := e.Name()
+		if e.IsDir() {
+			label += "/"
+		}
+		_, _ = fmt.Fprintln(&out, label)
 	}
 	return out.String(), nil
 }
 
-func grep(ctx context.Context, file, rel string, re *regexp.Regexp, out *output, a *args) error {
-	f, err := os.Open(file)
-	if err != nil {
-		return err
+func (w *output) searchResult(find bool, limit int) string {
+	if len(w.data) == 0 {
+		if find {
+			return "No files found matching pattern"
+		}
+		return "No matches found"
 	}
-	defer func() { _ = f.Close() }()
-	scan := bufio.NewScanner(f)
-	scan.Buffer(nil, 4<<20)
-	var before []string
-	last, through := 0, 0
-	for i := 1; scan.Scan(); i++ {
-		if ctx.Err() != nil {
-			return ctx.Err()
+	result := strings.TrimSuffix(w.String(), "\n")
+	var notes []string
+	if w.limited {
+		kind := "matches"
+		if find {
+			kind = "results"
 		}
-		line := scan.Text()
-		if strings.ContainsRune(line, 0) {
-			return nil
-		}
-		if re.MatchString(line) {
-			for j, s := range before {
-				n := i - len(before) + j
-				if n > last {
-					_, _ = fmt.Fprintf(out, "%s-%d- %s\n", rel, n, s)
-				}
-			}
-			_, _ = fmt.Fprintf(out, "%s:%d: %s\n", rel, i, line)
-			through = i + a.Context
-			last = i
-			a.Limit--
-		} else if i <= through {
-			_, _ = fmt.Fprintf(out, "%s-%d- %s\n", rel, i, line)
-			last = i
-		}
-		if a.Limit == 0 || len(out.data) > maxBytes {
-			return nil
-		}
-		if a.Context > 0 {
-			before = append(before, line)
-			if len(before) > a.Context {
-				before = before[1:]
-			}
-		}
+		notes = append(
+			notes,
+			fmt.Sprintf("%d %s limit reached. Use limit=%d for more, or refine pattern", limit, kind, limit*2),
+		)
 	}
-	return scan.Err()
+	if w.longLines {
+		notes = append(notes, "Some lines truncated to 500 chars. Use read tool to see full lines")
+	}
+	if len(notes) > 0 {
+		result += "\n\n[" + strings.Join(notes, ". ") + "]"
+	}
+	return result
 }

@@ -178,7 +178,10 @@ func (s Set) Execute(ctx context.Context, name string, data json.RawMessage) (st
 
 const maxBytes = 50 * 1024
 
-type output struct{ data []byte }
+type output struct {
+	data               []byte
+	limited, longLines bool
+}
 
 func (w *output) Write(p []byte) (int, error) {
 	w.data = append(w.data, p[:min(len(p), maxBytes+1-len(w.data))]...)
