@@ -3,10 +3,12 @@ package durable
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
+	migrations "github.com/gonnafaraway/pi-go/chord/sqlite"
 	"io"
 	"os"
 	"path/filepath"
@@ -40,8 +42,10 @@ func openSQLite(path string, readOnly bool) (backend, error) {
 	}
 	db.SetMaxOpenConns(1)
 	if !readOnly {
-		_, err = db.Exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;
- CREATE TABLE IF NOT EXISTS pi_go_conversations (id TEXT PRIMARY KEY, checkpoint BLOB NOT NULL)`)
+		_, err = db.Exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL")
+		if err == nil {
+			err = migrations.Apply(context.Background(), db, "pi_go_schema", []migrations.Migration{{Version: 1, Statements: []string{"CREATE TABLE IF NOT EXISTS pi_go_conversations (id TEXT PRIMARY KEY, checkpoint BLOB NOT NULL)"}}})
+		}
 	} else {
 		_, err = db.Exec("PRAGMA query_only=ON")
 	}
