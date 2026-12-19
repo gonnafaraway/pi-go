@@ -3,6 +3,8 @@
 package pi
 
 import (
+	"context"
+
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/external/azure"
@@ -46,6 +48,7 @@ type (
 	Block               = agent.Block
 	Message             = agent.Message
 	Tool                = agent.Tool
+	ToolUpdate          = agent.ToolUpdate
 	Event               = agent.Event
 	Client              = llm.Client
 	RetryPolicy         = llm.RetryPolicy
@@ -55,6 +58,12 @@ type (
 	Journal             = chat.Journal
 	Chat                = chat.Chat
 )
+
+// ReportToolProgress emits a transient update during an Execute call. Call it
+// synchronously with the provided context. Only the final result enters history.
+func ReportToolProgress(ctx context.Context, text string) {
+	agent.ReportProgress(ctx, text, nil)
+}
 
 // LookupModel resolves a pinned chat, image or classifier model by exact ID.
 func LookupModel(kind, provider, id string) (ModelInfo, bool) {

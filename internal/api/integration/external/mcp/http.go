@@ -122,7 +122,7 @@ func (r *remote) send(ctx context.Context, call *request, dst any) error {
 		if err := json.Unmarshal(raw, &msg); err != nil {
 			return false, err
 		}
-		return call.accept(msg, dst)
+		return call.accept(ctx, msg, dst)
 	}
 	reader := io.LimitReader(resp.Body, 16<<20)
 	if !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/event-stream") {

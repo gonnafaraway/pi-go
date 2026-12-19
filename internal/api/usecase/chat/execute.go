@@ -68,6 +68,30 @@ func (c *Chat) execute(
 		parallel = parallel && policy.Parallel(b.Name)
 	}
 	results := make([]agent.Message, len(calls))
+	if parallel && len(calls) > 1 {
+		// Observers, including JS hooks, expect a single event stream.
+		var mu sync.Mutex
+		send := emit
+		emit = func(e agent.Event) {
+			mu.Lock()
+			defer mu.Unlock()
+			send(e)
+		}
+	}
+	run := func(b agent.Block) agent.Message {
+		ctx := agent.WithProgress(ctx, func(update agent.ToolUpdate) {
+			emit(
+				agent.Event{
+					Type:          "tool_execution_update",
+					ToolCallID:    b.ID,
+					ToolName:      b.Name,
+					Args:          b.Arguments,
+					PartialResult: &update,
+				},
+			)
+		})
+		return c.invoke(ctx, b)
+	}
 	start := func(b agent.Block) {
 		emit(agent.Event{Type: "tool_execution_start", ToolCallID: b.ID, ToolName: b.Name, Args: b.Arguments})
 	}
@@ -107,7 +131,7 @@ func (c *Chat) execute(
 	if !parallel || len(calls) < 2 {
 		for i, b := range calls {
 			start(b)
-			results[i] = c.invoke(ctx, b)
+			results[i] = run(b)
 			if err := finish(results[i]); err != nil {
 				return nil, err
 			}
@@ -122,7 +146,7 @@ func (c *Chat) execute(
 		slots <- struct{}{}
 		wg.Go(func() {
 			defer func() { <-slots }()
-			results[i] = c.invoke(ctx, b)
+			results[i] = run(b)
 		})
 	}
 	wg.Wait()

@@ -18,6 +18,7 @@ type concurrentTools struct {
 func (t *concurrentTools) Definitions() []agent.Tool { return []agent.Tool{{Name: "read"}} }
 func (t *concurrentTools) Parallel(name string) bool { return name == "read" }
 func (t *concurrentTools) Execute(ctx context.Context, _ string, data json.RawMessage) (string, error) {
+	agent.ReportProgress(ctx, string(data), nil)
 	t.entered <- string(data)
 	if string(data) == "1" {
 		select {
@@ -44,7 +45,27 @@ func TestOrderedParallelResults(t *testing.T) {
 		{Type: "toolCall", ID: "two", Name: "read", Arguments: json.RawMessage("2")},
 	}
 	go func() { <-tc.entered; <-tc.entered; close(tc.unblock) }()
-	results, err := c.execute(ctx, calls, false, func(agent.Event) {})
+	var events []agent.Event
+	results, err := c.execute(ctx, calls, false, func(e agent.Event) { events = append(events, e) })
+	pending := map[string]bool{}
+	updates := map[string]string{}
+	for _, event := range events {
+		switch event.Type {
+		case "tool_execution_start":
+			pending[event.ToolCallID] = true
+		case "tool_execution_update":
+			if !pending[event.ToolCallID] || event.ToolName != "read" || event.PartialResult == nil ||
+				len(event.PartialResult.Content) != 1 || event.PartialResult.Content[0].Text != string(event.Args) {
+				t.Fatal(event)
+			}
+			updates[event.ToolCallID] = event.PartialResult.Content[0].Text
+		case "tool_execution_end":
+			delete(pending, event.ToolCallID)
+		}
+	}
+	if updates["one"] != "1" || updates["two"] != "2" || len(tc.results) != 2 {
+		t.Fatal(updates, tc.results)
+	}
 	if err != nil || ctx.Err() != nil || len(results) != 2 || results[0].IsError || results[1].IsError ||
 		tc.results[0] != "one" ||
 		tc.results[1] != "two" {

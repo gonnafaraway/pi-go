@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/local/tools"
 )
 
@@ -90,7 +91,13 @@ func TestStdio(t *testing.T) {
 	if len(set.Definitions()) != 2 {
 		t.Fatal(set.Definitions())
 	}
-	got, err := set.Execute(t.Context(), "mcp__example__test_tool", json.RawMessage("{}"))
+	var update agent.ToolUpdate
+	ctx := agent.WithProgress(t.Context(), func(u agent.ToolUpdate) { update = u })
+	got, err := set.Execute(ctx, "mcp__example__test_tool", json.RawMessage("{}"))
+	if len(update.Content) != 1 || update.Content[0].Text != "Progress 0.5" || update.Details["server"] != "example" ||
+		update.Details["tool"] != "test-tool" {
+		t.Fatal(update)
+	}
 	if err != nil || got != "test-tool" {
 		t.Fatalf("call: %s %v", got, err)
 	}

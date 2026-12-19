@@ -64,6 +64,7 @@ const postlude = `
   ctx.cwd=e.cwd;
   notes.length=0;
   let result;
+  const updates=[];
   if(e.type==="init"){
    await factory(pi);
    result={tools:Array.from(tools.values(),({name,description,parameters})=>({name,description,parameters})),
@@ -72,7 +73,8 @@ const postlude = `
   }else if(e.type==="command"){
    await commands.get(e.name).handler(e.args,ctx);
   }else if(e.type==="execute"){
-   result=await tools.get(e.toolName).execute(e.toolCallId,e.input,{aborted:false},()=>{},ctx);
+   const onUpdate=partial=>updates.push(JSON.parse(JSON.stringify(partial)));
+   result=await tools.get(e.toolName).execute(e.toolCallId,e.input,{aborted:false},onUpdate,ctx);
   }else{
    for(const hook of hooks[e.type]){
     const value=await hook(e,ctx);
@@ -82,7 +84,7 @@ const postlude = `
     if(value.content){e.content=value.content;result=value}
    }
   }
-  return JSON.stringify({result,notes});
+  return JSON.stringify({result,notes,updates});
  };
 })()`
 
@@ -179,11 +181,16 @@ func (r *runtime) call(ctx context.Context, event object, dst any) ([]string, er
 		return nil, fmt.Errorf("extension rejected: %s", promise.Result().String())
 	}
 	var reply struct {
-		Result json.RawMessage
-		Notes  []string
+		Result  json.RawMessage
+		Updates []agent.ToolUpdate
+		Notes   []string
 	}
 	if err := json.Unmarshal([]byte(promise.Result().String()), &reply); err != nil {
 		return nil, err
+	}
+	// Dispatch after the JS call settles so an observer can enter the same VM.
+	for _, update := range reply.Updates {
+		agent.ReportToolUpdate(ctx, update)
 	}
 	if len(reply.Result) > 0 {
 		err = json.Unmarshal(reply.Result, dst)

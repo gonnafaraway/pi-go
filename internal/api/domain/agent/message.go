@@ -75,6 +75,7 @@ type Update struct {
 }
 
 type Event struct {
+	PartialResult         *ToolUpdate     `json:"partialResult,omitempty"`
 	Attempt               int             `json:"attempt,omitempty"`
 	MaxAttempts           int             `json:"maxAttempts,omitempty"`
 	DelayMS               int64           `json:"delayMs,omitempty"`

@@ -35,6 +35,7 @@ type config struct {
 	Enabled               *bool
 }
 type server struct {
+	name        string
 	description string
 	exposure    string
 	rules       rules
@@ -161,6 +162,7 @@ func (s *Set) add(ctx context.Context, name string, c config) error {
 		return fmt.Errorf("unknown exposure %q", c.Exposure)
 	}
 	p := &server{
+		name:        name,
 		description: c.Description,
 		rules:       c.ToolExposure,
 		exposure:    c.Exposure,
@@ -297,7 +299,7 @@ func (p *server) sendStdio(ctx context.Context, call *request, dst any) error {
 			}
 			continue
 		}
-		if done, err := call.accept(msg, dst); done || err != nil {
+		if done, err := call.accept(ctx, msg, dst); done || err != nil {
 			return err
 		}
 	}

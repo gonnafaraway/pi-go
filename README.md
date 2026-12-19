@@ -337,6 +337,8 @@ return agent.Prompt(ctx, "Find the entry point", func(e pi.Event) {
 
 Import `pi "github.com/gonnafaraway/pi-go"`. Supply your own `Model`, `Tools` or `Journal` implementations for alternative transports or storage. Use one goroutine per conversation.
 
+A Go tool can call `pi.ReportToolProgress(ctx, "Indexed 12 files")` before returning from `Execute`. The terminal shows the latest update. SDK callbacks, extension observers, JSON and RPC receive `tool_execution_update` with `toolCallId`, `toolName`, `args` and `partialResult.content`. Only the final result enters the conversation. MCP updates arrive during the call. JavaScript tools can call `onUpdate`, with updates delivered in order when their synchronous invocation settles.
+
 Large shell outputs are truncated to their tail. The full output is retained in a private temporary file and its path is returned to the model. Remove these files when no longer needed, especially if commands printed secrets. In Git working trees, search uses Git to filter ignored untracked files. If Git is unavailable, the filesystem walk can include ignored files.
 
 ## Development

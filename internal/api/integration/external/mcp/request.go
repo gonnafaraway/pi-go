@@ -7,6 +7,8 @@ import (
 	"maps"
 	"strconv"
 	"time"
+
+	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 )
 
 // A progress token belongs to one tool call. Timers never outlive their call
@@ -16,6 +18,7 @@ type request struct {
 	ID      int64  `json:"id,omitempty"`
 	Method  string `json:"method"`
 	Params  object `json:"params,omitempty"`
+	server  string
 	timer   *time.Timer
 	timeout time.Duration
 }
@@ -33,17 +36,35 @@ func matchesID(raw json.RawMessage, id int64) bool {
 	return string(raw) == want || string(raw) == `"`+want+`"`
 }
 
-func (call *request) accept(msg response, dst any) (bool, error) {
+func (call *request) progress(ctx context.Context, params json.RawMessage) {
+	var update struct {
+		ProgressToken   json.RawMessage
+		Progress, Total *float64
+		Message         *string
+	}
+	if json.Unmarshal(params, &update) != nil || update.Progress == nil || !matchesID(update.ProgressToken, call.ID) {
+		return
+	}
+	if call.timer != nil {
+		call.timer.Reset(call.timeout)
+	}
+	text := ""
+	if update.Message != nil {
+		text = *update.Message
+	} else {
+		text = fmt.Sprintf("Progress %v", *update.Progress)
+		if update.Total != nil {
+			text += fmt.Sprintf("/%v", *update.Total)
+		}
+	}
+	tool, _ := call.Params["name"].(string)
+	agent.ReportProgress(ctx, text, map[string]any{"server": call.server, "tool": tool})
+}
+
+func (call *request) accept(ctx context.Context, msg response, dst any) (bool, error) {
 	if msg.Method != "" {
-		if msg.ID == nil && msg.Method == "notifications/progress" && call.Method == "tools/call" && call.timer != nil {
-			var update struct {
-				ProgressToken json.RawMessage
-				Progress      *float64
-			}
-			if json.Unmarshal(msg.Params, &update) == nil && update.Progress != nil &&
-				matchesID(update.ProgressToken, call.ID) {
-				call.timer.Reset(call.timeout)
-			}
+		if msg.ID == nil && msg.Method == "notifications/progress" && call.Method == "tools/call" {
+			call.progress(ctx, msg.Params)
 		}
 		return false, nil
 	}
@@ -57,7 +78,14 @@ func (call *request) accept(msg response, dst any) (bool, error) {
 }
 
 func (p *server) newRequest(method string, params object) *request {
-	call := &request{Version: "2.0", ID: p.seq.Add(1), Method: method, Params: params, timeout: p.timeout}
+	call := &request{
+		server:  p.name,
+		Version: "2.0",
+		ID:      p.seq.Add(1),
+		Method:  method,
+		Params:  params,
+		timeout: p.timeout,
+	}
 	if !p.stateless && method != "tools/call" {
 		return call
 	}

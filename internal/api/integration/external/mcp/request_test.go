@@ -10,6 +10,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 )
 
 // Make progress across an entire HTTP response while the test clock advances
@@ -73,14 +75,37 @@ func TestMCPProgress(t *testing.T) {
 				remote.client.Transport = progressTransport{
 					`{"jsonrpc":"2.0","method":"notifications/progress","params":` + tc.update + "}",
 				}
+				var updates []string
+				ctx = agent.WithProgress(
+					ctx,
+					func(update agent.ToolUpdate) { updates = append(updates, update.Content[0].Text) },
+				)
 				srv := server{remote: remote, timeout: time.Second}
 				var result struct{ OK bool }
 				err = srv.request(ctx, "tools/call", object{"name": "work"}, &result)
+				if tc.want == nil && len(updates) != 2 ||
+					tc.want != nil && tc.parent > time.Second && len(updates) > 0 {
+					t.Fatal(updates)
+				}
 				if !errors.Is(err, tc.want) || result.OK != (tc.want == nil) {
 					t.Fatal(result, err)
 				}
 			})
 		})
+	}
+}
+
+func TestProgressLabel(t *testing.T) {
+	var labels []string
+	ctx := agent.WithProgress(
+		t.Context(),
+		func(update agent.ToolUpdate) { labels = append(labels, update.Content[0].Text) },
+	)
+	call := request{ID: 5}
+	call.progress(ctx, json.RawMessage(`{"progressToken":5,"progress":2,"total":3}`))
+	call.progress(ctx, json.RawMessage(`{"progressToken":"5","progress":3,"total":3,"message":"Ready"}`))
+	if len(labels) != 2 || labels[0] != "Progress 2/3" || labels[1] != "Ready" {
+		t.Fatal(labels)
 	}
 }
 

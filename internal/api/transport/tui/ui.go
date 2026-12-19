@@ -269,6 +269,11 @@ func (s *screen) activity(e agent.Event) {
 		s.note(e.Delta)
 	case "tool_execution_start":
 		s.status = "Running " + safe(e.ToolName)
+	case "tool_execution_update":
+		if e.PartialResult != nil && len(e.PartialResult.Content) > 0 {
+			text := strings.Join(strings.Fields(safe(e.PartialResult.Content[0].Text)), " ")
+			s.status = ansi.Truncate("Running "+safe(e.ToolName)+" · "+text, s.width, "…")
+		}
 	case "auto_retry_start":
 		s.status = fmt.Sprintf("Retry %d/%d in %d ms", e.Attempt, e.MaxAttempts, e.DelayMS)
 	case "auto_compaction_start":
