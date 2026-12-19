@@ -18,7 +18,10 @@ func TestStdio(t *testing.T) {
 			var req struct {
 				ID     int
 				Method string
-				Params struct{ Name string }
+				Params struct {
+					Name string
+					Meta struct{ ProgressToken int } `json:"_meta"`
+				}
 			}
 			if err := json.Unmarshal(scan.Bytes(), &req); err != nil {
 				os.Exit(1)
@@ -32,6 +35,17 @@ func TestStdio(t *testing.T) {
 			case "tools/list":
 				result = object{"tools": []object{{"name": "test-tool", "inputSchema": object{"type": "object"}}}}
 			case "tools/call":
+				if req.Params.Meta.ProgressToken != req.ID {
+					os.Exit(4)
+				}
+				if err := enc.Encode(
+					object{
+						"method": "notifications/progress",
+						"params": object{"progressToken": req.ID, "progress": 0.5},
+					},
+				); err != nil {
+					os.Exit(5)
+				}
 				result = object{"content": []object{{"type": "text", "text": req.Params.Name}}}
 			default:
 				os.Exit(2)

@@ -40,9 +40,17 @@ func TestStateless(t *testing.T) {
 						"capabilities":      object{"tools": object{}},
 					}
 				case "tools/list":
-					reply["result"] = object{"tools": []object{{"name": "test", "inputSchema": object{}}}}
+					reply["result"] = object{"tools": []object{
+						{"name": "invalid", "inputSchema": object{"x-mcp-header": "Root"}},
+						{"name": "test", "inputSchema": object{"properties": object{
+							"id": object{"type": "string", "x-mcp-header": "Target"},
+						}}},
+					}}
 				case "tools/call":
-					if r.Header.Get("Mcp-Name") != "test" {
+					if req.Params.Meta["progressToken"] != float64(req.ID) {
+						t.Error("progress token missing")
+					}
+					if r.Header.Get("Mcp-Name") != "test" || r.Header.Get("Mcp-Param-Target") != "abc" {
 						t.Error("missing name")
 					}
 					reply["result"] = object{
@@ -63,7 +71,10 @@ func TestStateless(t *testing.T) {
 		if err := set.add(t.Context(), "remote", cfg); err != nil {
 			t.Fatal(err)
 		}
-		got, err := set.Execute(t.Context(), "mcp__remote__test", json.RawMessage("{}"))
+		if len(set.Definitions()) != 1 {
+			t.Fatal(set.Definitions())
+		}
+		got, err := set.Execute(t.Context(), "mcp__remote__test", json.RawMessage(`{"id":"abc"}`))
 		if err != nil || got != "ok" {
 			t.Fatal(got, err)
 		}

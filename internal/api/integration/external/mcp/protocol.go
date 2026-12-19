@@ -2,13 +2,11 @@ package mcp
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"slices"
-	"strings"
 )
 
 const statelessVersion = "2026-07-28"
@@ -40,7 +38,7 @@ func (p *server) handshake(ctx context.Context) (handshake, error) {
 			}
 			if p.remote != nil {
 				p.remote.version = hello.ProtocolVersion
-				err = p.remote.send(ctx, 0, "notifications/initialized", nil, nil)
+				err = p.remote.send(ctx, &request{Version: "2.0", Method: "notifications/initialized"}, nil)
 			} else {
 				err = json.NewEncoder(p.in).Encode(object{"jsonrpc": "2.0", "method": "notifications/initialized"})
 			}
@@ -77,10 +75,6 @@ func statelessHeaders(method string, params object) http.Header {
 	default:
 		return headers
 	}
-	if name != strings.TrimSpace(name) || strings.ContainsFunc(name, func(r rune) bool { return r < 32 || r > 126 }) ||
-		strings.HasPrefix(name, "=?base64?") && strings.HasSuffix(name, "?=") {
-		name = "=?base64?" + base64.StdEncoding.EncodeToString([]byte(name)) + "?="
-	}
-	headers.Set("Mcp-Name", name)
+	headers.Set("Mcp-Name", encodeHeader(name))
 	return headers
 }

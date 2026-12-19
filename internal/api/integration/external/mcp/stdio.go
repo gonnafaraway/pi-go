@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"sync/atomic"
 	"time"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
@@ -43,7 +44,8 @@ type server struct {
 	cmd         *exec.Cmd
 	in          io.WriteCloser
 	out         *bufio.Scanner
-	seq         int
+	seq         atomic.Int64
+	stdioSlot   chan struct{}
 }
 type binding struct {
 	server *server
@@ -179,6 +181,7 @@ func (s *Set) add(ctx context.Context, name string, c config) error {
 	if c.Command == "" {
 		return errors.New("expected a stdio command")
 	}
+	p.stdioSlot = make(chan struct{}, 1)
 	cmd := exec.CommandContext(ctx, c.Command, c.Args...)
 	cmd.Dir = c.CWD
 	cmd.Env = cmd.Environ()
@@ -231,6 +234,15 @@ func (s *Set) initialize(ctx context.Context, name string, p *server) error {
 			return err
 		}
 		for _, t := range page.Tools {
+			if p.stateless && p.remote != nil {
+				bindings, valid := toolHeaders(t.InputSchema)
+				if !valid {
+					continue
+				}
+				if len(bindings) > 0 {
+					p.remote.toolHeaders[t.Name] = bindings
+				}
+			}
 			key := clean.ReplaceAllString("mcp__"+name+"__"+t.Name, "_")
 			if _, ok := s.bindings[key]; ok {
 				return fmt.Errorf("duplicate tool %q", key)
@@ -261,66 +273,19 @@ func (s *Set) initialize(ctx context.Context, name string, p *server) error {
 	}
 }
 
-func (p *server) request(ctx context.Context, method string, params object, dst any) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	if p.timeout > 0 {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, p.timeout)
-		defer cancel()
-	}
-	if !p.stateless {
-		return p.exchange(ctx, method, params, dst)
-	}
-	params = maps.Clone(params)
-	if params == nil {
-		params = object{}
-	}
-	params["_meta"] = object{
-		"io.modelcontextprotocol/protocolVersion":    statelessVersion,
-		"io.modelcontextprotocol/clientInfo":         clientInfo(),
-		"io.modelcontextprotocol/clientCapabilities": object{},
-	}
-	var raw json.RawMessage
-	if err := p.exchange(ctx, method, params, &raw); err != nil {
-		return err
-	}
-	var status struct{ ResultType string }
-	if err := json.Unmarshal(raw, &status); err != nil {
-		return err
-	}
-	if status.ResultType != "" && status.ResultType != "complete" {
-		return fmt.Errorf("unsupported MCP %s result type %q", method, status.ResultType)
-	}
-	return json.Unmarshal(raw, dst)
-}
-
-func (p *server) exchange(ctx context.Context, method string, params object, dst any) error {
-	p.seq++
-	if p.remote != nil {
-		return p.remote.send(ctx, p.seq, method, params, dst)
-	}
+func (p *server) sendStdio(ctx context.Context, call *request, dst any) error {
 	stop := context.AfterFunc(ctx, func() { _ = p.cmd.Process.Kill() })
 	defer stop()
 	enc := json.NewEncoder(p.in)
-	if err := enc.Encode(object{"jsonrpc": "2.0", "id": p.seq, "method": method, "params": params}); err != nil {
+	if err := enc.Encode(call); err != nil {
 		return err
 	}
 	for p.out.Scan() {
-		var msg struct {
-			ID     json.RawMessage
-			Method string
-			Error  *struct{ Message string }
-			Result json.RawMessage
-		}
+		var msg response
 		if err := json.Unmarshal(p.out.Bytes(), &msg); err != nil {
 			return err
 		}
-		if msg.ID == nil {
-			continue
-		}
-		if msg.Method != "" {
+		if msg.ID != nil && msg.Method != "" {
 			answer := object{"jsonrpc": "2.0", "id": msg.ID}
 			if msg.Method == "ping" {
 				answer["result"] = object{}
@@ -332,16 +297,9 @@ func (p *server) exchange(ctx context.Context, method string, params object, dst
 			}
 			continue
 		}
-		if string(msg.ID) != fmt.Sprint(p.seq) {
-			continue
+		if done, err := call.accept(msg, dst); done || err != nil {
+			return err
 		}
-		if msg.Error != nil {
-			return &rejection{method, msg.Error.Message}
-		}
-		return json.Unmarshal(msg.Result, dst)
-	}
-	if ctx.Err() != nil {
-		return ctx.Err()
 	}
 	return errors.Join(io.ErrUnexpectedEOF, p.out.Err())
 }

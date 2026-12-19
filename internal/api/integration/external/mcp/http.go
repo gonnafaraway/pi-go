@@ -19,6 +19,7 @@ type remote struct {
 	client                *http.Client
 	url, version, session string
 	headers               http.Header
+	toolHeaders           map[string][]headerBinding
 }
 
 func newRemote(c config) (*remote, error) {
@@ -27,8 +28,9 @@ func newRemote(c config) (*remote, error) {
 		return nil, errors.New("invalid MCP URL")
 	}
 	r := &remote{
-		url:     c.URL,
-		headers: make(http.Header),
+		url:         c.URL,
+		headers:     make(http.Header),
+		toolHeaders: make(map[string][]headerBinding),
 		client: &http.Client{
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
@@ -82,19 +84,21 @@ func (r *remote) close() {
 	}
 }
 
-func (r *remote) send(ctx context.Context, id int, method string, params object, dst any) error {
-	payload := object{"jsonrpc": "2.0", "method": method}
-	if id != 0 {
-		payload["id"] = id
-		payload["params"] = params
-	}
-	data, err := json.Marshal(payload)
+func (r *remote) send(ctx context.Context, call *request, dst any) error {
+	method, params := call.Method, call.Params
+	data, err := json.Marshal(call)
 	if err != nil {
 		return err
 	}
 	var mirror http.Header
 	if r.version == statelessVersion {
 		mirror = statelessHeaders(method, params)
+		if method == "tools/call" {
+			name, _ := params["name"].(string)
+			if err = addToolHeaders(mirror, r.toolHeaders[name], params["arguments"]); err != nil {
+				return err
+			}
+		}
 	}
 	resp, err := r.do(ctx, http.MethodPost, bytes.NewReader(data), mirror)
 	if err != nil {
@@ -110,25 +114,15 @@ func (r *remote) send(ctx context.Context, id int, method string, params object,
 	if method == "initialize" {
 		r.session = resp.Header.Get("Mcp-Session-Id")
 	}
-	if id == 0 {
+	if call.ID == 0 {
 		return nil
 	}
 	accept := func(raw []byte) (bool, error) {
-		var response struct {
-			ID     json.RawMessage
-			Result json.RawMessage
-			Error  *struct{ Message string }
-		}
-		if err := json.Unmarshal(raw, &response); err != nil {
+		var msg response
+		if err := json.Unmarshal(raw, &msg); err != nil {
 			return false, err
 		}
-		if string(response.ID) != fmt.Sprint(id) {
-			return false, nil
-		}
-		if response.Error != nil {
-			return false, &rejection{method, response.Error.Message}
-		}
-		return true, json.Unmarshal(response.Result, dst)
+		return call.accept(msg, dst)
 	}
 	reader := io.LimitReader(resp.Body, 16<<20)
 	if !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/event-stream") {
