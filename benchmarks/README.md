@@ -1,6 +1,6 @@
 # Local performance comparison
 
-Run `make bench` at the module root, or run the Go command below. For comparison, point the Node runner at an isolated npm directory and an upstream source checkout. No provider keys or network requests are needed during measurement.
+Run `make bench` at the module root, or run the Go command below. For comparison, point the Node runner at an isolated npm directory and an upstream source checkout. Measurements require no provider keys or external network access. The CLI test uses a loopback server.
 
 ```sh
 go test -run '^$' -bench 'Benchmark(AgentTurn|Replay|CatalogSearch)$' -benchmem -benchtime=350ms -count=3 . ./chord/delta ./internal/api/domain/catalog
@@ -12,11 +12,11 @@ node --experimental-transform-types benchmarks/upstream.mjs ../pi-bench ../pi-re
 
 ## CLI file read
 
-Use the runner in this checkout and a Go binary from the revision you want to measure. For the recorded comparison, build `2627b5e` in a separate directory. On Windows, use `pi.exe` in both commands that reference the executable.
+Use the runner in this checkout and a Go binary from the revision you want to measure. For the recorded comparison, build `7de2f38` in a separate directory. On Windows, use `pi.exe` in both commands that reference the executable.
 
 ```sh
 npm install --prefix ../pi-bench --ignore-scripts --save-exact @earendil-works/pi-coding-agent@1.10.0
-git worktree add --detach ../pi-go-measured 2627b5e
+git worktree add --detach ../pi-go-measured 7de2f38
 go build -C ../pi-go-measured -o ../pi-bench/pi ./cmd/pi
 node benchmarks/cli.mjs ../pi-bench ../pi-bench/pi
 ```
@@ -29,10 +29,17 @@ Windows amd64, Ryzen 9 7900X, Node 22.23.2 and Go 1.26.2. Each row lists all 11 
 
 | CLI | Median | Samples (ms) |
 |---|---:|---|
+| Pi 1.10.0 (Node) | 366.37 | 360.97, 362.92, 364.92, 365.94, 366.00, 366.37, 368.64, 369.08, 370.29, 372.22, 377.59 |
+| pi-go `7de2f38` | 39.40 | 37.95, 38.80, 38.88, 39.20, 39.25, 39.40, 39.74, 40.02, 40.02, 40.84, 40.87 |
+
+### Earlier CLI runs
+
+Compare clients within each pair. The Go revision, system load and cache state can change between runs.
+
+| CLI | Median | Samples (ms) |
+|---|---:|---|
 | Pi 1.10.0 (Node) | 387.48 | 371.01, 372.80, 373.62, 382.55, 386.94, 387.48, 389.30, 389.41, 394.27, 415.49, 470.93 |
 | pi-go `2627b5e` | 42.64 | 41.15, 41.42, 42.07, 42.40, 42.43, 42.64, 42.85, 43.06, 43.24, 54.33, 64.60 |
-
-A previous run on the same host is retained below. Compare clients within a run. System load and cache state can change between runs.
 
 | CLI | Median | Samples (ms) |
 |---|---:|---|
@@ -41,7 +48,15 @@ A previous run on the same host is retained below. Compare clients within a run.
 
 ## In-memory operations
 
-The main README uses this repeat on `2627b5e`. To run the Go commands against that revision, use the measured worktree as the working directory. Values below are nanoseconds per operation.
+The main README uses the run on `7de2f38`. To run the Go commands against that revision, use the measured worktree as the working directory. Values below are nanoseconds per operation.
+
+| Scenario | Pi samples | Pi median | Go samples | Go median |
+|---|---|---:|---|---:|
+| Single in-memory turn | 2505, 2499, 2520 | 2505 | 1342, 1317, 1333 | 1333 |
+| Chord immutable replay | 74456, 72731, 75461 | 74456 | 10467, 10727, 11802 | 10727 |
+| Search chat catalog | — | — | 39538, 40413, 40040 | 40040 |
+
+### Previous run on `2627b5e`
 
 | Scenario | Pi samples | Pi median | Go samples | Go median |
 |---|---|---:|---|---:|
@@ -79,7 +94,7 @@ The change avoids cloning provider-specific maps and pricing data for each model
 
 ## Full-screen streaming
 
-Run `go test -timeout 240s -run '^$' -bench '^BenchmarkTerminalStream$' -benchmem -count=5 -benchtime=500ms ./internal/api/transport/tui`. Compare the revision that adds `stream_bench_test.go` with `8caf4a4` plus the same test file. Each iteration creates a 100 × 30 screen, sends a prompt to a scripted Go model, processes 1,024 immediately available 16-byte fragments and renders the final view. The test checks the whole transcript and a visible portion of the reply. It includes the agent loop and Go viewport layout, excluding network, model latency and output to a physical terminal.
+Run `go test -timeout 240s -run '^$' -bench '^BenchmarkTerminalStream$' -benchmem -count=5 -benchtime=500ms ./internal/api/transport/tui`. Compare `74f787e` with `8caf4a4` plus the same test file. Each iteration creates a 100 × 30 screen, sends a prompt to a scripted Go model, processes 1,024 immediately available 16-byte fragments and renders the final view. The test checks the whole transcript and a visible portion of the reply. It includes the agent loop and Go viewport layout, excluding network, model latency and output to a physical terminal.
 
 | 16 KiB reply | Earlier Go samples (ms) | Optimized Go samples (ms) | Median ratio |
 |---|---|---|---:|

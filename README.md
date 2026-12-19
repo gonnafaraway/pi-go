@@ -12,13 +12,13 @@ The CLI builds as a native executable. Basic agent and file operations run witho
 
 | Scenario | Pi on Node.js | pi-go | Speedup |
 |---|---:|---:|---:|
-| Start a CLI, read a real file through a tool and exit | 387.48 ms | 42.64 ms | **9.09×** |
-| Run one in-memory agent turn with a scripted reply | 2.574 µs | 1.447 µs | 1.78× |
-| Apply 256 appends to a 64 KiB string with immutable Chord replay | 72.405 µs | 11.558 µs | 6.26× |
+| Start a CLI, read a real file through a tool and exit | 366.37 ms | 39.40 ms | **9.30×** |
+| Run one in-memory agent turn with a scripted reply | 2.505 µs | 1.333 µs | 1.88× |
+| Apply 256 appends to a 64 KiB string with immutable Chord replay | 74.456 µs | 10.727 µs | 6.94× |
 
-The CLI took **345 ms less per invocation** (89% less elapsed time) on this machine. Both clients sent two requests to the same loopback server, which verified the contents of the file before replying. This matters most for scripts that launch a fresh process for each task. If both clients spent another five seconds waiting for a model, the same saving would cut total time by about 6.4%.
+The Go CLI saved **327 ms per invocation** (89% less elapsed time) on this machine. Across three paired runs on successive Go revisions, the ratios ranged from 9.09× to 9.55×. Both clients sent two requests to the same loopback server, which verified the contents of the file before replying. This matters most for scripts that launch a fresh process for each task. If both clients spent another five seconds waiting for a model, the same saving would cut total time by about 6.1%.
 
-Medians on Windows amd64 with a Ryzen 9 7900X, Node.js 22.23.2 and Go 1.26.2. We compared pi-go `2627b5e` with the Pi 1.10.0 npm CLI and SDK and Chord `b26feb7`. The CLI test used 11 fresh processes per client after warm-up. The other tests used three timed samples each. These local measurements exclude hosted model latency, model quality and terminal rendering. [Reproduce the measurements and inspect the samples](benchmarks/README.md).
+Medians on Windows amd64 with a Ryzen 9 7900X, Node.js 22.23.2 and Go 1.26.2. We compared pi-go `7de2f38` with the Pi 1.10.0 npm CLI and SDK and Chord `b26feb7`. The CLI test used 11 fresh processes per client after warm-up. The other tests used three timed samples each. These local measurements exclude hosted model latency, model quality and terminal rendering. [Reproduce the measurements and inspect the samples](benchmarks/README.md).
 
 ### Improvements within the Go port
 
