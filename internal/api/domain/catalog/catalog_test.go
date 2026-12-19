@@ -8,6 +8,30 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 )
 
+func TestProviderChatsPreservesOrder(t *testing.T) {
+	rows, err := Search("chat", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var offset int
+	for offset < len(rows) {
+		provider := rows[offset].Provider
+		start := offset
+		for m := range ProviderChats(provider) {
+			if offset >= len(rows) || m.Provider != provider || m.ID != rows[offset].ID || m.Type != "chat" {
+				t.Fatalf("unexpected model at index %d", offset)
+			}
+			offset++
+		}
+		if start == offset {
+			t.Fatalf("empty list for %s", provider)
+		}
+	}
+	for range ProviderChats("absent") {
+		t.Fatal("unexpected match")
+	}
+}
+
 func TestPinnedCatalog(t *testing.T) {
 	if fmt.Sprintf(
 		"sha256-%x",

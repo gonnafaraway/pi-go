@@ -8,6 +8,55 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/api/transport/rpc"
 )
 
+func TestCustomModelsOverrideCatalogOnce(t *testing.T) {
+	client := &llm.Client{Provider: "openai", Model: "gpt-6.2-sol", API: "openai-responses"}
+	c := newController(client)
+	c.registry.Custom = map[string]env.CustomProvider{
+		"openai": {Models: []rpc.Model{
+			{ID: client.Model, Name: "chosen"},
+			{
+				ID:      "gpt-4o",
+				Name:    "override",
+				API:     "openai-completions",
+				Headers: map[string]string{"X-Private": "secret"},
+			},
+			{ID: "gpt-4o", Name: "duplicate"},
+			{ID: "non-chat", Type: "image"},
+		}},
+	}
+	models := c.Available()
+	if models[0].Name != "chosen" {
+		t.Fatal(models[0].Name)
+	}
+	var matches int
+	for _, m := range models {
+		if m.Provider != "openai" {
+			continue
+		}
+		if m.ID == "non-chat" {
+			t.Fatal("image model exposed as chat")
+		}
+		if m.ID == "gpt-4o" {
+			matches++
+			if m.Name != "override" || len(m.Headers) != 0 {
+				t.Fatal("incorrect custom metadata")
+			}
+		}
+	}
+	if matches != 1 {
+		t.Fatalf("got %d entries for the same provider and model", matches)
+	}
+	m, err := c.Select("openai", "gpt-4o")
+	if err != nil || m.Name != "override" || m.API != "openai-completions" || m.API != client.API ||
+		len(m.Headers) != 0 {
+		t.Fatal(err, m.Name, m.API)
+	}
+	c.fixedEndpoint = true
+	if _, err := c.Select("openai", "gpt-4o"); err != nil || client.API != "openai-responses" {
+		t.Fatal(err, client.API)
+	}
+}
+
 func TestScopedCycling(t *testing.T) {
 	c := newController(&llm.Client{})
 	c.scope = []env.Selection{

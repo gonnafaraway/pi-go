@@ -78,24 +78,16 @@ func (r Registry) initialModel() Selection {
 		if !r.Authenticated(provider) {
 			continue
 		}
-		for _, model := range r.Custom[provider].Models {
-			if model.ID != "" && (model.Type == "" || model.Type == "chat") {
-				return Selection{Provider: provider, ID: model.ID}
-			}
+		if model, ok := r.Custom[provider].Chat(""); ok {
+			return Selection{Provider: provider, ID: model.ID}
 		}
 	}
 	return fallback
 }
 
 func firstBundledChat(provider string) Selection {
-	refs, err := catalog.ChatReferences()
-	if err != nil {
-		return Selection{}
-	}
-	for m := range refs {
-		if m.Provider == provider {
-			return Selection{Provider: provider, ID: m.ID}
-		}
+	for m := range catalog.ProviderChats(provider) {
+		return Selection{Provider: provider, ID: m.ID}
 	}
 	return Selection{}
 }

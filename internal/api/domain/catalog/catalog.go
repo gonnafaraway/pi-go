@@ -166,6 +166,28 @@ func ChatReferences() (iter.Seq[Reference], error) {
 	}, nil
 }
 
+// ProviderChats clones only the matching range of the provider-sorted catalog.
+func ProviderChats(provider string) iter.Seq[Model] {
+	return func(yield func(Model) bool) {
+		db, err := load()
+		if err != nil {
+			return
+		}
+		start, found := slices.BinarySearchFunc(db.models, provider, func(m Model, name string) int {
+			return strings.Compare(m.Provider, name)
+		})
+		if !found {
+			return
+		}
+		for i := start; i < len(db.models) && db.models[i].Provider == provider; i++ {
+			m := &db.models[i]
+			if m.Type == "chat" && !yield(m.clone()) {
+				return
+			}
+		}
+	}
+}
+
 func Search(kind, query string) ([]Model, error) {
 	db, err := load()
 	if err != nil {

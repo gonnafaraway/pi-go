@@ -191,7 +191,9 @@ func (s *server) handle(ctx context.Context, r request) (any, error) {
 			}
 		}
 		var model any = object{"id": s.state.Model, "provider": s.state.Provider}
-		if meta, ok := catalog.Lookup(s.state.Provider, s.state.Model); ok {
+		if current, ok := s.state.Models.(interface{ CurrentModel() Model }); ok {
+			model = current.CurrentModel()
+		} else if meta, ok := catalog.Lookup(s.state.Provider, s.state.Model); ok {
 			model = meta
 		}
 		return object{

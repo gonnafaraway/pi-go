@@ -40,53 +40,71 @@ func (c *controller) modelRoutes(provider string) bool {
 
 func (c *controller) Available() []rpc.Model {
 	first := c.initial
-	models := []rpc.Model{describe(first.Provider, first.Model, first.API)}
-	rows, _ := catalog.Search("chat", "")
+	models := []rpc.Model{c.describe(first.Provider, first.Model, first.API)}
 	providers := env.Providers()
 	for provider := range c.registry.Custom {
-		if _, ok := providers[provider]; !ok {
-			providers[provider] = env.Provider{}
-		}
+		providers[provider] = env.Provider{}
 	}
 	for _, name := range slices.Sorted(maps.Keys(providers)) {
 		if name != first.Provider && !c.registry.Authenticated(name) {
 			continue
 		}
-		api := env.DefaultAPI(name)
-		custom := c.registry.Custom[name]
-		if custom.API != "" {
-			api = custom.API
-		}
-		for _, m := range custom.Models {
-			if m.Type != "" && m.Type != "chat" || name == first.Provider && m.ID == first.Model {
-				continue
-			}
-			m.Provider = name
-			if m.API == "" {
-				m.API = api
-			}
-			models = append(models, m)
-		}
-		if name == first.Provider {
-			api = first.API
-		}
-		for _, m := range rows {
-			if m.Provider != name || name == first.Provider && m.ID == first.Model {
-				continue
-			}
-			if !c.modelRoutes(name) {
-				m.API = api
-			}
-			models = append(models, m)
-		}
+		models = c.appendProvider(models, name)
 	}
 	return models
 }
 
-func describe(provider, id, api string) rpc.Model {
+func (c *controller) appendProvider(models []rpc.Model, name string) []rpc.Model {
+	custom := c.registry.Custom[name]
+	api := env.DefaultAPI(name)
+	if custom.API != "" {
+		api = custom.API
+	}
+	seen := make(map[string]bool, len(custom.Models)+1)
+	if name == c.initial.Provider {
+		seen[c.initial.Model] = true
+		if c.fixedEndpoint {
+			api = c.initial.API
+		}
+	}
+	for _, m := range custom.Models {
+		if m.ID == "" || (m.Type != "" && m.Type != "chat") || seen[m.ID] {
+			continue
+		}
+		seen[m.ID] = true
+		m.Provider = name
+		if m.API == "" || (name == c.initial.Provider && c.fixedEndpoint) {
+			m.API = api
+		}
+		m.Headers = nil
+		models = append(models, m)
+	}
+	routeByModel := c.modelRoutes(name)
+	for m := range catalog.ProviderChats(name) {
+		if seen[m.ID] {
+			continue
+		}
+		if !routeByModel {
+			m.API = api
+		}
+		models = append(models, m)
+	}
+	return models
+}
+
+func (c *controller) describe(provider, id, api string) rpc.Model {
+	if m, ok := c.registry.Custom[provider].Chat(id); ok {
+		m.Provider, m.API = provider, api
+		m.Headers = nil
+		return m
+	}
 	m, _ := catalog.Lookup(provider, id)
 	m.Provider, m.ID, m.API = provider, id, api
 	return m
+}
+
+func (c *controller) CurrentModel() rpc.Model {
+	return c.describe(c.client.Provider, c.client.Model, c.client.API)
 }
 
 // Select never forwards credentials from a different provider or custom endpoint.
@@ -113,13 +131,24 @@ func (c *controller) Select(provider, id string) (rpc.Model, error) {
 		}
 		next.API, next.BaseURL = api, base
 	}
+	if provider == c.initial.Provider && !c.fixedEndpoint {
+		custom := c.registry.Custom[provider]
+		if custom.API != "" {
+			next.API = custom.API
+		} else if !c.modelRoutes(provider) && len(custom.Models) > 0 {
+			next.API = env.DefaultAPI(provider)
+		}
+		if m, ok := custom.Chat(id); ok && m.API != "" {
+			next.API = m.API
+		}
+	}
 	next.SessionID = c.client.SessionID
 	next.System = c.client.System
 	next.Provider, next.Model = provider, id
 	next.Thinking = c.client.Thinking
 	next.DisableRetry = c.client.DisableRetry
 	*c.client = next
-	return describe(provider, id, next.API), nil
+	return c.describe(provider, id, next.API), nil
 }
 
 func (c *controller) Levels() []string {

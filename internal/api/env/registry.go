@@ -24,6 +24,16 @@ type CustomProvider struct {
 	Models               []catalog.Model
 }
 
+// Chat returns the first matching chat definition, or the first chat if id is empty.
+func (p CustomProvider) Chat(id string) (catalog.Model, bool) {
+	for _, m := range p.Models {
+		if m.ID != "" && (id == "" || id == m.ID) && (m.Type == "" || m.Type == "chat") {
+			return m, true
+		}
+	}
+	return catalog.Model{}, false
+}
+
 type credential struct {
 	oauth.Credential
 	Env map[string]string `json:"env,omitempty"`
@@ -148,14 +158,9 @@ func (r Registry) Resolve(provider, id, explicit string) (Endpoint, error) {
 	if custom.API != "" {
 		e.API = custom.API
 	}
-	for _, m := range custom.Models {
-		if m.Type != "" && m.Type != "chat" {
-			continue
-		}
-		if e.Model == "" {
-			e.Model = m.ID
-		}
-		if m.ID == e.Model && m.API != "" {
+	if m, ok := custom.Chat(e.Model); ok {
+		e.Model = m.ID
+		if m.API != "" {
 			e.API = m.API
 		}
 	}
