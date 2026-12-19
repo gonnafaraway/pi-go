@@ -40,7 +40,7 @@ func Run(ctx context.Context, o env.Options, in *os.File, out, stderr io.Writer,
 			return
 		}
 		if o.Mode == "json" {
-			writeErr = enc.Encode(e)
+			writeErr = enc.Encode(e.Wire())
 			return
 		}
 		switch e.Type {

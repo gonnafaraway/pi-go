@@ -108,8 +108,8 @@ func (s *screen) finishTurn(v finished) tea.Cmd {
 		}
 		return nil
 	}
-	if v.summary != "" {
-		s.restore()
+	if v.compaction != nil {
+		s.redrawCompaction(v.compaction)
 		s.status = "Context compacted"
 	}
 	if first := s.afterCompaction; first != "" {

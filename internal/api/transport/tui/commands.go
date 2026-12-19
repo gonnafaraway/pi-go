@@ -187,7 +187,7 @@ func (s *screen) command(text string) (tea.Cmd, bool) {
 		s.status = "Summarizing…"
 		return func() tea.Msg {
 			result, err := s.chat.Compact(ctx, arg)
-			return finished{summary: result.Summary, err: err}
+			return finished{compaction: &result, err: err}
 		}, true
 	default:
 		return nil, false

@@ -75,6 +75,8 @@ type Update struct {
 }
 
 type Event struct {
+	Compaction            *Compaction     `json:"-"`
+	Aborted               bool            `json:"-"`
 	PartialResult         *ToolUpdate     `json:"partialResult,omitempty"`
 	Attempt               int             `json:"attempt,omitempty"`
 	MaxAttempts           int             `json:"maxAttempts,omitempty"`

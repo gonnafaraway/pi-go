@@ -37,13 +37,9 @@ func (c *Chat) window() int {
 }
 
 func (c *Chat) autoCompactHistory(ctx context.Context, reason string, retry bool, emit func(agent.Event)) error {
-	emit(agent.Event{Type: "auto_compaction_start", Reason: reason})
-	_, err := c.Compact(ctx, "")
-	end := agent.Event{Type: "auto_compaction_end", Reason: reason, WillRetry: retry && err == nil}
-	if err != nil {
-		end.ErrorMessage = err.Error()
-	}
-	emit(end)
+	emit(agent.Event{Type: "compaction_start", Reason: reason})
+	result, err := c.Compact(ctx, "")
+	emit(compactionEnd(result, reason, retry, err))
 	return err
 }
 

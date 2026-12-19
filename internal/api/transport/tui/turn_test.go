@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 	"github.com/gonnafaraway/pi-go/internal/api/env"
 	"github.com/gonnafaraway/pi-go/internal/api/repository/session"
 	"github.com/gonnafaraway/pi-go/internal/api/usecase/chat"
@@ -48,7 +49,7 @@ func TestQueueDuringCompaction(t *testing.T) {
 	s.submit("steer", false)
 	s.submit("last", true)
 	s.editor.SetValue("draft")
-	_, cmd := s.Update(finished{summary: "compacted"})
+	_, cmd := s.Update(finished{compaction: &agent.Compaction{Summary: "compacted"}})
 	if cmd == nil || s.compacting {
 		t.Fatal("missing queued turn")
 	}

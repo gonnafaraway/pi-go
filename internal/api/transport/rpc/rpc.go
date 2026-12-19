@@ -44,19 +44,20 @@ type object = map[string]any
 // State transitions and output share a lock. A completed agent_end is a barrier:
 // callers may immediately submit another prompt without racing the old worker.
 type server struct {
-	usage      *chat.ContextUsage
-	compacting bool
-	shell      bool
-	mu         sync.Mutex
-	enc        *json.Encoder
-	err        error
-	chat       *chat.Chat
-	state      State
-	history    []agent.Message
-	queue      chat.Queue
-	cancel     context.CancelFunc
-	done       chan struct{}
-	finishing  bool
+	usage         *chat.ContextUsage
+	compacting    bool
+	manualCompact bool
+	shell         bool
+	mu            sync.Mutex
+	enc           *json.Encoder
+	err           error
+	chat          *chat.Chat
+	state         State
+	history       []agent.Message
+	queue         chat.Queue
+	cancel        context.CancelFunc
+	done          chan struct{}
+	finishing     bool
 }
 
 func Serve(ctx context.Context, in io.Reader, out io.Writer, c *chat.Chat, state State) error {
@@ -86,6 +87,17 @@ func Serve(ctx context.Context, in io.Reader, out io.Writer, c *chat.Chat, state
 		resp := object{"type": "response", "command": req.Type, "success": true}
 		if req.ID != "" {
 			resp["id"] = req.ID
+		}
+		if err == nil && req.Type == "compact" && s.cancel == nil {
+			run, cancel := context.WithCancel(ctx)
+			s.usage = s.chat.ContextUsage()
+			s.cancel = cancel
+			s.done = make(chan struct{})
+			s.compacting = true
+			s.manualCompact = true
+			go s.runCompaction(run, req, resp)
+			s.mu.Unlock()
+			continue
 		}
 		if err == nil && req.Type == "bash" && s.cancel == nil && s.state.Bash != nil {
 			run, cancel := context.WithCancel(ctx)
@@ -179,7 +191,7 @@ func (s *server) handle(ctx context.Context, r request) (any, error) {
 		return object{
 			"model":                 model,
 			"sessionName":           name,
-			"isStreaming":           s.cancel != nil,
+			"isStreaming":           s.cancel != nil && !s.manualCompact && !s.shell,
 			"sessionId":             s.state.ID,
 			"sessionFile":           s.state.Path,
 			"isCompacting":          s.compacting,
@@ -190,20 +202,14 @@ func (s *server) handle(ctx context.Context, r request) (any, error) {
 			"pendingMessageCount":   n,
 			"messageCount":          len(s.history),
 		}, nil
-	case "compact", "set_auto_compaction":
+	case "compact":
+		return nil, errors.New("agent busy")
+	case "set_auto_compaction":
 		if s.cancel != nil {
 			return nil, errors.New("agent busy")
 		}
-		if r.Type == "set_auto_compaction" {
-			s.chat.SetCompaction(0, r.Enabled)
-			return nil, nil
-		}
-		result, err := s.chat.Compact(ctx, r.CustomInstructions)
-		if err != nil {
-			return nil, err
-		}
-		s.history = s.chat.History()
-		return result, nil
+		s.chat.SetCompaction(0, r.Enabled)
+		return nil, nil
 	case "get_session_stats":
 		return s.stats(), nil
 	case "get_messages":
@@ -271,9 +277,9 @@ func (s *server) run(ctx context.Context, text string, images []agent.Block) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		switch e.Type {
-		case "auto_compaction_start":
+		case "compaction_start":
 			s.compacting = true
-		case "auto_compaction_end":
+		case "compaction_end":
 			s.compacting = false
 			s.history = s.chat.History()
 		case "message_end":
@@ -282,10 +288,10 @@ func (s *server) run(ctx context.Context, text string, images []agent.Block) {
 			end = e
 			return
 		}
-		if e.Type == "message_end" || e.Type == "auto_compaction_end" {
+		if e.Type == "message_end" || e.Type == "compaction_end" {
 			s.usage = s.chat.ContextUsage()
 		}
-		s.send(e)
+		s.send(e.Wire())
 	}
 	next := func(idle bool) []chat.Input {
 		s.mu.Lock()
@@ -305,6 +311,6 @@ func (s *server) run(ctx context.Context, text string, images []agent.Block) {
 	s.cancel()
 	s.cancel = nil
 	s.finishing = false
-	s.send(end)
+	s.send(end.Wire())
 	close(s.done)
 }

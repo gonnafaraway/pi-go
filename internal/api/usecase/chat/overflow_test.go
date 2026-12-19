@@ -52,7 +52,10 @@ func TestOverflowRecovery(t *testing.T) {
 		c.SetCompaction(100000, true)
 		var retries int
 		err = c.Prompt(t.Context(), "recent input", func(e agent.Event) {
-			if e.Type == "auto_compaction_end" && e.Reason == "overflow" && e.WillRetry {
+			if e.Type == "compaction_end" && e.Reason == "overflow" && e.WillRetry {
+				if e.Compaction == nil || e.Compaction.Summary == "" || len(e.Compaction.Kept) != 1 {
+					t.Fatal("missing compaction payload", e)
+				}
 				retries++
 			}
 		})

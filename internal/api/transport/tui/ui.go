@@ -32,8 +32,8 @@ func Interactive(in *os.File, out io.Writer) bool {
 }
 
 type finished struct {
-	err     error
-	summary string
+	err        error
+	compaction *agent.Compaction
 }
 
 type screen struct {
@@ -276,9 +276,16 @@ func (s *screen) activity(e agent.Event) {
 		}
 	case "auto_retry_start":
 		s.status = fmt.Sprintf("Retry %d/%d in %d ms", e.Attempt, e.MaxAttempts, e.DelayMS)
-	case "auto_compaction_start":
+	case "compaction_start":
 		s.status = "Summarizing…"
-	case "tool_execution_end", "auto_retry_end", "auto_compaction_end":
+	case "compaction_end":
+		s.status = "Working…"
+		if e.Compaction != nil {
+			s.redrawCompaction(e.Compaction)
+		} else if e.ErrorMessage != "" {
+			s.status = safe(e.ErrorMessage)
+		}
+	case "tool_execution_end", "auto_retry_end":
 		s.status = "Working…"
 	}
 }

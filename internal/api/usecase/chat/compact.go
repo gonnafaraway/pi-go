@@ -3,6 +3,7 @@ package chat
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
@@ -10,13 +11,7 @@ import (
 
 var errTooShort = errors.New("no safe compaction boundary")
 
-type Compaction struct {
-	Summary              string       `json:"summary"`
-	FirstKeptEntryID     string       `json:"firstKeptEntryId"`
-	TokensBefore         int          `json:"tokensBefore"`
-	EstimatedTokensAfter int          `json:"estimatedTokensAfter"`
-	Usage                *agent.Usage `json:"usage,omitempty"`
-}
+type Compaction = agent.Compaction
 
 type summaryJournal interface {
 	SaveSummary(string, int, int, *agent.Usage) (string, error)
@@ -138,6 +133,7 @@ func (c *Chat) Compact(ctx context.Context, instructions string) (Compaction, er
 	c.awaitingUsage = true
 	return Compaction{
 		Summary:              summary,
+		Kept:                 slices.Clone(c.history[min(1, len(c.history)):]),
 		TokensBefore:         before,
 		EstimatedTokensAfter: estimate(c.history),
 		FirstKeptEntryID:     first,
