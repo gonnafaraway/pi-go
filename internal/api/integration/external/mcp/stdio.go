@@ -11,6 +11,7 @@ import (
 	"maps"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -53,20 +54,32 @@ func Connect(ctx context.Context, local chat.Tools, file string) (*Set, error) {
 	if file == "" {
 		return set, nil
 	}
-	b, err := os.ReadFile(file)
-	if err != nil {
-		return nil, err
+	servers := map[string]config{}
+	for _, path := range filepath.SplitList(file) {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return nil, err
+		}
+		var cfg struct{ MCPServers map[string]config }
+		if err = json.Unmarshal(b, &cfg); err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+		for name, spec := range cfg.MCPServers {
+			if old, ok := servers[name]; ok && spec.Command == "" && spec.URL == "" {
+				if spec.Enabled != nil {
+					old.Enabled = spec.Enabled
+				}
+				spec = old
+			}
+			servers[name] = spec
+		}
 	}
-	var cfg struct{ MCPServers map[string]config }
-	if err = json.Unmarshal(b, &cfg); err != nil {
-		return nil, err
-	}
-	for _, name := range slices.Sorted(maps.Keys(cfg.MCPServers)) {
-		spec := cfg.MCPServers[name]
+	for _, name := range slices.Sorted(maps.Keys(servers)) {
+		spec := servers[name]
 		if spec.Enabled != nil && !*spec.Enabled {
 			continue
 		}
-		if err = set.add(ctx, name, spec); err != nil {
+		if err := set.add(ctx, name, spec); err != nil {
 			set.Close()
 			return nil, fmt.Errorf("MCP server %q: %w", name, err)
 		}

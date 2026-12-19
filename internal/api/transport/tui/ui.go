@@ -76,6 +76,12 @@ func newScreen(ctx context.Context, o env.Options, c *chat.Chat, log *session.Lo
 	view.SoftWrap = true
 	view.FillHeight = true
 	s := &screen{ctx: ctx, options: o, chat: c, log: log, model: models, editor: editor, view: view}
+	if o.Steering != "" {
+		_ = s.queue.SetMode(false, o.Steering)
+	}
+	if o.FollowUp != "" {
+		_ = s.queue.SetMode(true, o.FollowUp)
+	}
 	s.resize(80, 24)
 	s.restore()
 	return s

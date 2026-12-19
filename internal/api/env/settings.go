@@ -1,0 +1,228 @@
+package env
+
+import (
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+)
+
+type settings struct {
+	DefaultProvider, DefaultModel, DefaultThinkingLevel string
+	DefaultTools                                        []string
+	DefaultProjectTrust, SessionDir, TUIMode            string
+	SteeringMode, FollowUpMode                          string
+	Retry                                               struct{ Enabled *bool }
+}
+
+func readJSON(path string, dst any) error {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if err = json.Unmarshal(data, dst); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	return nil
+}
+
+func ancestors(path string) []string {
+	var result []string
+	for {
+		result = append(result, path)
+		parent := filepath.Dir(path)
+		if parent == path {
+			return result
+		}
+		path = parent
+	}
+}
+
+func (o Options) trusted(policy string, ask func(string) bool) (bool, error) {
+	if o.Approve && o.Deny {
+		return false, errors.New("conflicting project trust flags")
+	}
+	if o.Approve || o.Deny {
+		return o.Approve, nil
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		return false, err
+	}
+	cwd, err = filepath.EvalSymlinks(cwd)
+	if err != nil {
+		return false, err
+	}
+	decisions := map[string]*bool{}
+	if err = readJSON(filepath.Join(o.AgentDir, "trust.json"), &decisions); err != nil {
+		return false, err
+	}
+	for _, dir := range ancestors(cwd) {
+		if decision := decisions[dir]; decision != nil {
+			return *decision, nil
+		}
+	}
+	if policy == "always" {
+		return true, nil
+	}
+	if policy == "never" || ask == nil || o.Mode != "text" || o.Print {
+		return false, nil
+	}
+	for _, name := range []string{"settings.json", "mcp.json", "prompts", "skills", "SYSTEM.md", "APPEND_SYSTEM.md"} {
+		if _, err := os.Stat(filepath.Join(".pi", name)); err == nil {
+			return ask(cwd), nil
+		}
+	}
+	return false, nil
+}
+
+func toolList(items []string) string {
+	var tools []string
+	if !slices.ContainsFunc(items, func(s string) bool { return !strings.HasPrefix(s, "+") && !strings.HasPrefix(s, "-") }) && len(items) > 0 {
+		tools = []string{"read", "bash", "edit", "write"}
+	}
+	for _, v := range items {
+		if strings.HasPrefix(v, "-") {
+			tools = slices.DeleteFunc(tools, func(t string) bool { return t == v[1:] })
+			continue
+		}
+		name := strings.TrimPrefix(v, "+")
+		if name != "" && !slices.Contains(tools, name) {
+			tools = append(tools, name)
+		}
+	}
+	return strings.Join(tools, ",")
+}
+
+func (o *Options) configure(f *flag.FlagSet, ask func(string) bool) error {
+	if o.AgentDir == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return err
+		}
+		o.AgentDir = filepath.Join(home, ".pi", "agent")
+	}
+	var cfg settings
+	if err := readJSON(filepath.Join(o.AgentDir, "settings.json"), &cfg); err != nil {
+		return err
+	}
+	approved, err := o.trusted(cfg.DefaultProjectTrust, ask)
+	if err != nil {
+		return err
+	}
+	dirs := []string{o.AgentDir}
+	if approved {
+		dirs = append(dirs, ".pi")
+		if err = readJSON(filepath.Join(".pi", "settings.json"), &cfg); err != nil {
+			return err
+		}
+	}
+	flags := map[string]bool{}
+	f.Visit(func(v *flag.Flag) { flags[v.Name] = true })
+	if o.Provider == "" && !strings.Contains(o.Model, "/") {
+		o.Provider = cfg.DefaultProvider
+	}
+	if o.Model == "" && (o.Provider == cfg.DefaultProvider || o.Provider == "") {
+		o.Model = cfg.DefaultModel
+	}
+	if !flags["thinking"] && cfg.DefaultThinkingLevel != "" {
+		o.Thinking = cfg.DefaultThinkingLevel
+	}
+	if !flags["tui-mode"] && cfg.TUIMode != "" {
+		o.TUI = cfg.TUIMode
+	}
+	if !flags["tools"] && !flags["t"] && cfg.DefaultTools != nil {
+		o.Tools = toolList(cfg.DefaultTools)
+	}
+	if o.Dir == "" {
+		o.Dir = cfg.SessionDir
+	}
+	o.Steering, o.FollowUp = cfg.SteeringMode, cfg.FollowUpMode
+	for _, mode := range []string{o.Steering, o.FollowUp} {
+		if mode != "" && mode != "one-at-a-time" && mode != "all" {
+			return fmt.Errorf("invalid queue mode %q", mode)
+		}
+	}
+	o.NoRetry = cfg.Retry.Enabled != nil && !*cfg.Retry.Enabled
+	var prompts, skills, servers []string
+	extra := ""
+	for _, dir := range dirs {
+		if !o.NoPrompts {
+			prompts = append(prompts, filepath.Join(dir, "prompts"))
+		}
+		if !o.NoSkills {
+			skills = append(skills, filepath.Join(dir, "skills"))
+		}
+		if !o.NoMCP && !o.NoTools && o.MCP == "" {
+			file := filepath.Join(dir, "mcp.json")
+			if _, err := os.Stat(file); err == nil {
+				servers = append(servers, file)
+			}
+		}
+		for _, name := range []string{"SYSTEM.md", "APPEND_SYSTEM.md"} {
+			b, err := os.ReadFile(filepath.Join(dir, name))
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			if name == "SYSTEM.md" {
+				if !flags["system-prompt"] {
+					o.System = string(b)
+				}
+			} else {
+				extra = string(b)
+			}
+		}
+	}
+	if extra != "" {
+		o.Append = extra + "\n" + o.Append
+	}
+	sep := string(os.PathListSeparator)
+	if o.Skills != "" {
+		skills = append(skills, o.Skills)
+	}
+	if o.Prompts != "" {
+		prompts = append(prompts, o.Prompts)
+	}
+	o.Skills = strings.Join(skills, sep)
+	o.Prompts = strings.Join(prompts, sep)
+	if o.MCP == "" {
+		o.MCP = strings.Join(servers, sep)
+	}
+	return nil
+}
+
+func ContextFiles(agentDir, cwd string) (string, error) {
+	dirs := ancestors(cwd)
+	slices.Reverse(dirs)
+	var result strings.Builder
+	seen := map[string]bool{}
+	for _, dir := range append([]string{agentDir}, dirs...) {
+		if seen[dir] {
+			continue
+		}
+		seen[dir] = true
+		for _, name := range []string{"AGENTS.override.md", "AGENTS.md", "AGENTS.MD", "CLAUDE.md", "CLAUDE.MD"} {
+			file := filepath.Join(dir, name)
+			data, err := os.ReadFile(file)
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			if err != nil {
+				return "", err
+			}
+			_, _ = fmt.Fprintf(&result, "\nInstructions from %s:\n%s\n", file, data)
+			break
+		}
+	}
+	return result.String(), nil
+}

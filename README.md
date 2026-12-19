@@ -65,9 +65,17 @@ Use `--api openai-responses` for the Responses endpoint. The standard OpenAI pre
 pi --provider openai --api openai-responses --model gpt-5 --no-tools --no-session -p @diagram.png "Describe this diagram"
 ```
 
+## Configuration and trust
+
+User settings live in `~/.pi/agent/settings.json`. Set `PI_CODING_AGENT_DIR` or `--agent-dir` to isolate this installation. The supported settings include defaultProvider, defaultModel, defaultThinkingLevel, defaultTools, steeringMode, followUpMode, sessionDir, tuiMode, retry.enabled and defaultProjectTrust. Project settings override user settings and explicit flags take precedence.
+
+**Startup can execute MCP commands.** User resources load automatically, including `mcp.json`, `prompts/`, `skills/`, `SYSTEM.md` and `APPEND_SYSTEM.md`. Project resources under `.pi/` require trust. Use `--approve` or `--no-approve` for one run. The closest matching directory in the agent directory's `trust.json` takes precedence over defaultProjectTrust. Without a saved decision the default is to ask in an interactive terminal and skip protected project resources in print, JSON or RPC mode. Trust does not sandbox tools.
+
+Unless `--no-context-files` is set, the agent directory and ancestors from the filesystem root to the working directory contribute instructions even for untrusted projects. Each directory selects the first available AGENTS.override.md, AGENTS.md or CLAUDE.md (including uppercase MD variants). Use `--no-mcp` to disable MCP completely.
+
 ## MCP tools
 
-Pass `--mcp-config path/to/mcp.json` to connect to trusted stdio or HTTP servers. The file format is `{"mcpServers":{"demo":{"command":"my-server","args":[]}}}`. Servers inherit the environment and run with your permissions. All discovered tools are exposed directly as `mcp__demo__NAME`. Built-in tool selection does not restrict MCP. Use `--no-mcp` or `--no-tools` to prevent server startup. No configuration is loaded automatically. Cancelling a stdio request terminates that server for the rest of the session.
+Pass `--mcp-config path/to/mcp.json` to connect to trusted stdio or HTTP servers. The file format is `{"mcpServers":{"demo":{"command":"my-server","args":[]}}}`. Servers inherit the environment and run with your permissions. All discovered tools are exposed directly as `mcp__demo__NAME`. Built-in tool selection does not restrict MCP. Use `--no-mcp` or `--no-tools` to prevent server startup. An explicit configuration replaces discovered MCP files. Cancelling a stdio request terminates that server for the rest of the session.
 
 For a remote server use `{"mcpServers":{"docs":{"url":"https://example.com/mcp","headers":{"Authorization":"Bearer ${DOCS_TOKEN}"}}}}`. Configure secrets in environment variables. HTTP redirects are refused. Servers advertising resource support expose `list_mcp_resources`, `list_mcp_resource_templates` and `read_mcp_resource` for text content.
 

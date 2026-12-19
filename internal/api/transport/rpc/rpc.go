@@ -18,6 +18,7 @@ import (
 )
 
 type State struct {
+	Steering, FollowUp                  string
 	Models                              ModelControl
 	Commands                            []string
 	ID, Path, Provider, Model, Thinking string
@@ -50,6 +51,16 @@ type server struct {
 
 func Serve(ctx context.Context, in io.Reader, out io.Writer, c *chat.Chat, state State) error {
 	s := &server{enc: json.NewEncoder(out), chat: c, state: state, history: append([]agent.Message{}, c.History()...)}
+	if state.Steering != "" {
+		if err := s.queue.SetMode(false, state.Steering); err != nil {
+			return err
+		}
+	}
+	if state.FollowUp != "" {
+		if err := s.queue.SetMode(true, state.FollowUp); err != nil {
+			return err
+		}
+	}
 	scan := bufio.NewScanner(in)
 	scan.Buffer(nil, 16<<20)
 	for scan.Scan() {

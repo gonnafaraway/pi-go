@@ -17,6 +17,7 @@ import (
 )
 
 func TestCodingSession(t *testing.T) {
+	t.Setenv("PI_CODING_AGENT_DIR", t.TempDir())
 	dir := t.TempDir()
 	t.Chdir(dir)
 	if err := os.WriteFile("input.txt", []byte("the answer is 42"), 0600); err != nil {
@@ -74,6 +75,7 @@ func TestCodingSession(t *testing.T) {
 }
 
 func TestRPC(t *testing.T) {
+	t.Setenv("PI_CODING_AGENT_DIR", t.TempDir())
 	input, err := os.CreateTemp(t.TempDir(), "stdin")
 	if err != nil {
 		t.Fatal(err)

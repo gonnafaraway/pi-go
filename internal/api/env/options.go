@@ -15,6 +15,8 @@ import (
 )
 
 type Options struct {
+	AgentDir, Steering, FollowUp                                                              string
+	Approve, Deny, NoPrompts, NoSkills, NoRetry                                               bool
 	TUI                                                                                       string
 	ContextWindow                                                                             int
 	API, Thinking                                                                             string
@@ -43,6 +45,10 @@ func Providers() map[string]Provider {
 }
 
 func Parse(argv []string, stderr io.Writer) (Options, error) {
+	return ParseWithTrust(argv, stderr, nil)
+}
+
+func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Options, error) {
 	var o Options
 	f := flag.NewFlagSet("pi", flag.ContinueOnError)
 	f.SetOutput(stderr)
@@ -50,9 +56,16 @@ func Parse(argv []string, stderr io.Writer) (Options, error) {
 		_, _ = fmt.Fprintln(stderr, "Usage: pi [options] [@file ...] [prompt]\nTrusted directories only. Default tools can run shell commands and modify files.")
 		f.PrintDefaults()
 	}
+	f.StringVar(&o.AgentDir, "agent-dir", os.Getenv("PI_CODING_AGENT_DIR"), "user configuration directory")
+	f.BoolVar(&o.Approve, "approve", false, "load project settings and resources for this run")
+	f.BoolVar(&o.Approve, "a", false, "alias for --approve")
+	f.BoolVar(&o.Deny, "no-approve", false, "skip project settings and resources")
+	f.BoolVar(&o.Deny, "na", false, "alias for --no-approve")
+	f.BoolVar(&o.NoSkills, "no-skills", false, "skip discovered skills")
+	f.BoolVar(&o.NoPrompts, "no-prompt-templates", false, "skip discovered templates")
 	f.StringVar(&o.Prompts, "prompt-template", "", "Markdown file or prompts directory")
 	f.StringVar(&o.Skills, "skill", "", "SKILL.md file or skills directory")
-	f.StringVar(&o.MCP, "mcp-config", "", "trusted stdio MCP configuration file")
+	f.StringVar(&o.MCP, "mcp-config", "", "trusted MCP configuration file")
 	f.BoolVar(&o.NoMCP, "no-mcp", false, "disable MCP servers")
 	f.StringVar(&o.Export, "export", "", "export a session to HTML and exit")
 	f.StringVar(&o.Fork, "fork", "", "copy an existing session into a new branch")
@@ -93,6 +106,12 @@ func Parse(argv []string, stderr io.Writer) (Options, error) {
 		}
 		o.Output = f.Arg(0)
 		return o, nil
+	}
+	if o.List || o.Version {
+		return o, nil
+	}
+	if err := o.configure(f, ask); err != nil {
+		return o, err
 	}
 	if o.TUI != "regular" && o.TUI != "fullscreen" {
 		return o, fmt.Errorf("unknown tui mode %q", o.TUI)
