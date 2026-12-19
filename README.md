@@ -1,14 +1,8 @@
 # pi-go
 
-Native Go coding agent and embeddable agent loop. Early, partial port of [Pi](https://github.com/earendil-works/pi/tree/b26feb748c83e678aecd1945bf9706cde0b2b278). Uses Bubble Tea v2 for the terminal, esbuild and goja for optional extensions and the Go standard library for HTTP adapters. See [coverage and limitations](docs/port.md) before migrating a workflow.
+A native Go coding agent and embeddable agent loop. This is a partial port of [Pi](https://github.com/earendil-works/pi/tree/b26feb748c83e678aecd1945bf9706cde0b2b278).
 
-Use `--tools read,grep,codemode` to let the model combine read-only calls in JavaScript. `--tools +codemode` also enables the default shell and file modification tools. Scripts use a fresh QuickJS runtime with a 64 MiB heap and a default two-minute deadline. The tool accepts a JSON object with a `code` string. Nested calls run serially and have the same side effects as direct calls. Only successful scripts persist store changes. Enable this experimental feature only in trusted workspaces.
-
-Use `--models 'openai/gpt-*:low,google/gemini-*:high'` or the `enabledModels` settings array to scope model cycling. Ctrl+P moves forward and Ctrl+Shift+P moves back in full-screen mode. The RPC command `cycle_model` uses the same order. An explicit `--model` wins at startup. `--thinking` overrides its suffix.
-
-In full-screen mode use `--use-theme dark`, `--use-theme light/dark` or `/theme my-theme`. Custom JSON files belong under `<agent-dir>/themes`. The `theme` setting sets the default. The system theme uses ANSI colors. Automatic pairs use the terminal background when available and fall back to `COLORFGBG` or dark.
-
-Use `/hotkeys` to inspect active full-screen shortcuts and `/reload` to reread the theme and `<agent-dir>/keybindings.json`. Supported action names accept a key, a list of alternatives or an empty list to disable the shortcut. Ctrl+Shift+F (also Ctrl+F on Windows and WSL) searches the transcript. Enter and Shift+Enter move through matches. Escape returns to the draft.
+[Quick start](#quick-start) · [Measured performance](#what-changed-in-go) · [Model catalog](#model-catalog) · [Go API](#go-api) · [Port status](docs/port.md)
 
 ## What changed in Go
 
@@ -18,17 +12,17 @@ The CLI builds as a native executable. Basic agent and file operations run witho
 
 | Scenario | Pi on Node.js | pi-go | Speedup |
 |---|---:|---:|---:|
-| Start a CLI, read a real file through a tool and exit | 458.57 ms | 48.00 ms | **9.55×** |
-| Run one in-memory agent turn with a scripted reply | 3.24 µs | 1.87 µs | 1.73× |
-| Apply 256 appends to a 64 KiB string with immutable Chord replay | 71.78 µs | 16.06 µs | 4.47× |
+| Start a CLI, read a real file through a tool and exit | 387.48 ms | 42.64 ms | **9.09×** |
+| Run one in-memory agent turn with a scripted reply | 2.574 µs | 1.447 µs | 1.78× |
+| Apply 256 appends to a 64 KiB string with immutable Chord replay | 72.405 µs | 11.558 µs | 6.26× |
 
-The CLI test saved **411 ms per invocation** on this machine. Both executables sent two requests to the same loopback server. The server checked the file contents returned by the tool before sending the final answer. These results exclude remote inference. For a task that also spends 5 seconds waiting for a model, saving 411 ms would reduce total time by about 7.5%, assuming everything else stays equal.
+The CLI took **345 ms less per invocation** (89% less elapsed time) on this machine. Both clients sent two requests to the same loopback server, which verified the contents of the file before replying. This matters most for scripts that launch a fresh process for each task. If both clients spent another five seconds waiting for a model, the same saving would cut total time by about 6.4%.
 
-Windows amd64, Ryzen 9 7900X, Node.js 22.23.2 and Go 1.26.2. The CLI row uses Pi 1.10.0 and pi-go `d66187b`, with 11 fresh processes per implementation after warm-up. The in-memory rows use the Pi 1.10.0 SDK or Chord `b26feb7` and pi-go `d57ef07`, with three timed samples each. All times are medians. [Reproduce the measurements and inspect the CLI samples](benchmarks/README.md).
+Medians on Windows amd64 with a Ryzen 9 7900X, Node.js 22.23.2 and Go 1.26.2. We compared pi-go `2627b5e` with the Pi 1.10.0 npm CLI and SDK and Chord `b26feb7`. The CLI test used 11 fresh processes per client after warm-up. The other tests used three timed samples each. These local measurements exclude hosted model latency, model quality and terminal rendering. [Reproduce the measurements and inspect the samples](benchmarks/README.md).
 
 ### Improvements within the Go port
 
-These figures compare earlier and later Go revisions. Allocations are cumulative bytes per operation, excluding memory already held by the input.
+These historical results compare Go revisions around each optimization ([versions and commands](benchmarks/README.md#in-memory-operations)). Allocations are cumulative bytes per operation, excluding memory already held by the input.
 
 | Change | Before | After | Allocated before → after |
 |---|---:|---:|---:|
@@ -73,6 +67,12 @@ pi --mode json -p "Inspect the failing tests"
 - Interactive commands include `/history`, `/session` and `/quit`. Use `--mode rpc` for JSON Lines on stdin and stdout.
 
 ## Interactive terminal
+
+Use `--models 'openai/gpt-*:low,google/gemini-*:high'` or the `enabledModels` settings array to scope model cycling. Ctrl+P moves forward and Ctrl+Shift+P moves back in full-screen mode. The RPC command `cycle_model` uses the same order. An explicit `--model` wins at startup. `--thinking` overrides its suffix.
+
+In full-screen mode use `--use-theme dark`, `--use-theme light/dark` or `/theme my-theme`. Custom JSON files belong under `<agent-dir>/themes`. The `theme` setting sets the default. The system theme uses ANSI colors. Automatic pairs use the terminal background when available and fall back to `COLORFGBG` or dark.
+
+Use `/hotkeys` to inspect active full-screen shortcuts and `/reload` to reread the theme and `<agent-dir>/keybindings.json`. Supported action names accept a key, a list of alternatives or an empty list to disable the shortcut. Ctrl+Shift+F (also Ctrl+F on Windows and WSL) searches the transcript. Enter and Shift+Enter move through matches. Escape returns to the draft.
 
 Use `/scoped-models` to choose which models Ctrl+P cycles through. Enter toggles the highlighted model, Ctrl+P toggles its provider, Ctrl+A enables filtered matches and Ctrl+X clears them. Alt+Up and Alt+Down reorder a subset. With all or no models selected, cycling uses all available models. Changes apply to the session immediately. Ctrl+S writes the selection to your profile.
 
@@ -267,6 +267,10 @@ Supported operations include `registerCommand` with argument text and `ctx.ui.no
 Build `go build ./cmd/pi-env` for the protocol v1 stdio file and command service. The `exec` operation supports `window` and `spill`. Large remote shell results include a path on the execution host to the complete output. Treat the files as potentially sensitive and remove them when finished. The `env` package also provides a multiplexed connection over a caller-supplied duplex stream. Use only a trusted, authenticated transport. The sync token identifies the start of framing and provides no authentication. Use `env.OpenSearch` for a background file index with deferred directories and scoped fuzzy queries. Close the search when done. Use `Connection.ListFiles` for bounded directory traversal with Git ignore rules and per-request cancellation. File operations run with the process user's permissions and require absolute paths. The `exec` operation runs commands with the privileges of the service account and streams stdout and stderr. It supports argv, a shell command, working directory, environment, timeout and cancellation. The current service has no network listener or SSH bootstrap.
 
 Use `env.Start(ctx, executable)` to launch a trusted local daemon or `env.Connect` for an existing duplex stream. Call `conn.Tools(cwd, "read", "edit", "write", "bash")` and pass the result to `pi.New` or `durable.Options.Tools`. Select `powershell` on Windows. Close the connection when finished. The working directory does not restrict filesystem access. Reads and edits are limited to 32 MiB, and remote writes are not atomic.
+
+## Code mode
+
+Use `--tools read,grep,codemode` to let the model combine read-only calls in JavaScript. `--tools +codemode` also enables the default shell and file modification tools. Scripts use a fresh QuickJS runtime with a 64 MiB heap and a default two-minute deadline. The tool accepts a JSON object with a `code` string. Nested calls run serially and have the same side effects as direct calls. Only successful scripts persist store changes. Enable this experimental feature only in trusted workspaces.
 
 ## Tool schemas
 

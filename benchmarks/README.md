@@ -12,11 +12,11 @@ node --experimental-transform-types benchmarks/upstream.mjs ../pi-bench ../pi-re
 
 ## CLI file read
 
-Use the runner in this checkout and a Go binary from the revision you want to measure. For the recorded comparison, build `d66187b` in a separate directory. On Windows, use `pi.exe` in both commands that reference the executable.
+Use the runner in this checkout and a Go binary from the revision you want to measure. For the recorded comparison, build `2627b5e` in a separate directory. On Windows, use `pi.exe` in both commands that reference the executable.
 
 ```sh
 npm install --prefix ../pi-bench --ignore-scripts --save-exact @earendil-works/pi-coding-agent@1.10.0
-git worktree add --detach ../pi-go-measured d66187b
+git worktree add --detach ../pi-go-measured 2627b5e
 go build -C ../pi-go-measured -o ../pi-bench/pi ./cmd/pi
 node benchmarks/cli.mjs ../pi-bench ../pi-bench/pi
 ```
@@ -29,10 +29,29 @@ Windows amd64, Ryzen 9 7900X, Node 22.23.2 and Go 1.26.2. Each row lists all 11 
 
 | CLI | Median | Samples (ms) |
 |---|---:|---|
+| Pi 1.10.0 (Node) | 387.48 | 371.01, 372.80, 373.62, 382.55, 386.94, 387.48, 389.30, 389.41, 394.27, 415.49, 470.93 |
+| pi-go `2627b5e` | 42.64 | 41.15, 41.42, 42.07, 42.40, 42.43, 42.64, 42.85, 43.06, 43.24, 54.33, 64.60 |
+
+A previous run on the same host is retained below. Compare clients within a run. System load and cache state can change between runs.
+
+| CLI | Median | Samples (ms) |
+|---|---:|---|
 | Pi 1.10.0 (Node) | 458.57 | 443.22, 449.03, 451.20, 451.20, 458.00, 458.57, 458.74, 458.88, 459.40, 467.80, 477.81 |
 | pi-go `d66187b` | 48.00 | 46.08, 46.76, 46.76, 46.92, 47.64, 48.00, 48.46, 48.65, 49.63, 51.13, 51.64 |
 
 ## In-memory operations
+
+The main README uses this repeat on `2627b5e`. To run the Go commands against that revision, use the measured worktree as the working directory. Values below are nanoseconds per operation.
+
+| Scenario | Pi samples | Pi median | Go samples | Go median |
+|---|---|---:|---|---:|
+| Single in-memory turn | 2574, 2486, 2606 | 2574 | 1302, 1447, 1476 | 1447 |
+| Chord immutable replay | 72405, 70800, 73507 | 72405 | 10753, 11709, 11558 | 11558 |
+| Search chat catalog | — | — | 39128, 38548, 37718 | 38548 |
+| Stream snapshots | — | — | 739772, 829030, 887287 | 829030 |
+| Session history | — | — | 222342, 226245, 204244 | 222342 |
+
+### Earlier Go revisions
 
 Windows amd64, Ryzen 9 7900X, Go 1.26.2, Node 22.23.2. Medians of three timed samples after warm-up. The Go baseline uses `a225927` plus the benchmark files. The optimized run uses `d57ef07`. Rerun on the same machine before drawing conclusions about changes.
 
