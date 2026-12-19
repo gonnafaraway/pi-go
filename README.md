@@ -34,6 +34,7 @@ These historical results compare Go revisions around each optimization ([version
 | Buffer 4,096 streamed fragments instead of copying the prefix each time | 36.79 ms | 1.13 ms | 146.04 MB → 1.93 MB |
 | [Search a 5 MB log for a single literal match](benchmarks/README.md#sparse-file-search) | 7.77 ms | 2.34 ms | 6.48 MB → 806 B |
 | Index a JSONL session with 2,048 messages for `/resume` | 37.21 ms | 34.49 ms | 30.83 MB → 10.46 MB |
+| [Open the session tree for 4,096 messages](benchmarks/README.md#opening-the-session-tree) | 6.01 ms | 1.20 ms | 5.94 MB → 0.52 MB |
 | Follow parent links to restore 4,096 messages in memory | 4.26 ms | 0.23 ms | 8.84 MB → 0.95 MB |
 | Combine adjacent appends during immutable replay | 2,000.24 µs | 16.06 µs | 19.06 MB → 75.57 kB |
 | Resolve eight model patterns against a warm catalog (679 matches) | 12.16 ms | 0.569 ms | 10.65 MB → 0.239 MB |

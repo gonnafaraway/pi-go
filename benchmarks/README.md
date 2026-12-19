@@ -138,6 +138,17 @@ Run `go test -run '^$' -bench '^BenchmarkSessionList$' -benchmem -count=5 -bench
 
 The main gain here was 66% fewer bytes allocated. The indexer discards decoded v3 entries after extracting searchable text, and joins the messages once. Legacy logs still need their preceding entries for migration.
 
+## Opening the session tree
+
+Run `go test -run '^$' -bench '^BenchmarkOpenTree$' -count=5 -benchmem -benchtime=400ms ./internal/api/transport/tui` on each revision. The benchmark opens `/tree` on 4,096 in-memory messages without forks, builds the rows, and verifies the row count and selected leaf. File reads and terminal rendering are outside the timer.
+
+| Windows amd64 | Samples (ms) | Median (ms) | Median B/op | Median allocs/op |
+|---|---|---:|---:|---:|
+| `ac80439` | 6.073978, 6.009248, 6.236233, 5.933740, 5.957285 | 6.009 | 5,940,406 | 49,219 |
+| `6477497` | 1.171982, 1.272181, 1.190026, 1.250146, 1.201616 | 1.202 | 524,432 | 4,098 |
+
+The linear case is **5.00× faster** with **91.2% fewer bytes allocated**. It reads the ordered entries directly and formats each row in one buffer. Forked histories still need a tree and use an iterative traversal. Their speedup is unmeasured.
+
 ## Sparse file search
 
 Run `go test -run '^$' -bench '^BenchmarkGrepSparse$' -count=5 -benchmem -benchtime=500ms ./internal/api/integration/local/tools` on `ad0d969`. For the baseline, copy only `internal/api/integration/local/tools/search_benchmark_test.go` into a worktree at `8d0c35d` and run the same command there. The benchmark opens a warm 5,000,007-byte file with 100,000 ordinary lines followed by one match. It checks the exact file name, line number and output. Directory traversal, Git, model calls and fixture creation are outside the timed interval.
