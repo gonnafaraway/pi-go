@@ -1,0 +1,6 @@
+/bin/
+/pi
+/pi.exe
+*.jsonl
+.env
+coverage.out

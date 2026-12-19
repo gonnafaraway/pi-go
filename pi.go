@@ -1,0 +1,36 @@
+// Package pi exposes the Pi agent loop for Go applications.
+// A Chat is intended for serial use. Separate conversations can run concurrently.
+package pi
+
+import (
+	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
+	"github.com/gonnafaraway/pi-go/internal/api/integration/external/llm"
+	"github.com/gonnafaraway/pi-go/internal/api/integration/local/tools"
+	"github.com/gonnafaraway/pi-go/internal/api/repository/session"
+	"github.com/gonnafaraway/pi-go/internal/api/usecase/chat"
+)
+
+type (
+	Block   = agent.Block
+	Message = agent.Message
+	Tool    = agent.Tool
+	Event   = agent.Event
+	Client  = llm.Client
+	Model   = chat.Model
+	Tools   = chat.Tools
+	Journal = chat.Journal
+	Chat    = chat.Chat
+)
+
+// New creates a conversation with caller-provided dependencies.
+func New(model Model, set Tools, journal Journal, history []Message) *Chat {
+	return chat.New(model, set, journal, history)
+}
+
+// LocalTools selects built-in tools by comma-separated name. An empty list disables all.
+func LocalTools(names string) (Tools, error) { return tools.New(names, "") }
+
+// OpenSession loads or creates a JSONL session. An empty path selects in-memory operation.
+func OpenSession(path string) (Journal, []Message, error) {
+	return session.Open("", path, false, path == "")
+}

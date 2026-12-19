@@ -1,0 +1,67 @@
+# pi-go
+
+Native Go coding agent and embeddable agent loop. Early, partial port of [Pi](https://github.com/earendil-works/pi/tree/b26feb748c83e678aecd1945bf9706cde0b2b278). Uses the Go standard library. See [coverage and limitations](docs/port.md) before migrating a workflow.
+
+## Quick start
+
+Go 1.26 or newer. Install with `go install github.com/gonnafaraway/pi-go/cmd/pi@latest` or build locally.
+
+```sh
+go build -o pi ./cmd/pi
+./pi --help
+./pi --list-models
+./pi --provider ollama --model qwen2.5-coder --no-tools -p "Explain Go interfaces"
+```
+
+The Ollama example needs a running local server with the model installed. For a hosted model, set `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` in your environment. Choose a model available to your account.
+
+```sh
+pi --provider openai --tools read,grep,ls,find -p "Summarize this repository"
+pi --provider anthropic --no-tools @README.md "Review the documentation"
+pi --provider openai --session review.jsonl
+pi --provider openai --session review.jsonl -p "What did we decide?"
+git diff | pi --no-tools --no-session -p "Review the patch"
+pi --mode json -p "Inspect the failing tests"
+```
+
+**Run in trusted working directories only.** Default tools are `read,bash,edit,write`. The model may execute commands without prompting, access files outside the working directory and transmit tool results to the provider. Shell commands inherit your environment. For Windows with PowerShell use `--tools read,powershell,edit,write`. Pass `--no-tools --no-context-files --no-session` to disable tools, automatic AGENTS.md inclusion and local history. Explicit `@file` attachments are still sent.
+
+## Configuration
+
+- `PI_PROVIDER` and `PI_MODEL` set defaults. Flags override them. `--list-models` prints static presets, not live availability.
+- For an OpenAI-compatible endpoint use `--provider custom --base-url http://localhost:8000/v1 --model NAME`. Only `PI_API_KEY` or explicit `--api-key` is used for a custom URL. Prefer environment variables over command-line secrets.
+- `--session-dir` or `PI_SESSION_DIR` overrides the default `~/.pi-go/sessions/<project>`. `-c` continues the most recently modified JSONL in that directory. Session files contain prompts, replies and tool results in plaintext.
+- `--prompt-template path/to/prompts` loads Markdown commands such as `/review`. `--skill path/to/skills` enables `/skill:NAME`. Place options before the prompt. Quote a complete command if its arguments contain spaces.
+- Interactive commands include `/history`, `/session` and `/quit`. Use `--mode rpc` for JSON Lines on stdin and stdout.
+
+## Go API
+
+```go
+journal, history, err := pi.OpenSession("") // in memory
+if err != nil { return err }
+tools, err := pi.LocalTools("read,grep,find,ls")
+if err != nil { return err }
+model := pi.Client{
+    HTTP: &http.Client{Timeout: 2 * time.Minute},
+    Provider: "openai", BaseURL: "https://api.openai.com/v1",
+    Key: os.Getenv("OPENAI_API_KEY"), Model: "gpt-4o-mini",
+    System: "Explain the repository.",
+}
+agent := pi.New(model, tools, journal, history)
+return agent.Prompt(ctx, "Find the entry point", func(e pi.Event) {
+    if e.Type == "message_update" { fmt.Print(e.Delta) }
+})
+```
+
+Import `pi "github.com/gonnafaraway/pi-go"`. Supply your own `Model`, `Tools` or `Journal` implementations for alternative transports or storage. Use one goroutine per conversation.
+
+## Development
+
+```sh
+go test ./...
+go vet ./...
+golangci-lint run ./...
+go test -race ./...
+```
+
+The architecture follows [go-arch-template](https://github.com/gonnafaraway/go-arch-template) with a CLI composition root. Contributions should follow the [Uber Go Style Guide](https://github.com/uber-go/guide/blob/master/style.md). MIT license, retaining the upstream copyright.

@@ -1,0 +1,110 @@
+package llm
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"strings"
+
+	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
+)
+
+func (c Client) openAI(history []agent.Message, tools []agent.Tool) (string, object) {
+	messages := []object{{"role": "system", "content": c.System}}
+	for _, m := range history {
+		item := object{"role": m.Role}
+		var calls []object
+		var text strings.Builder
+		for _, b := range m.Content {
+			if b.Type == "text" {
+				text.WriteString(b.Text)
+			}
+			if b.Type == "toolCall" {
+				calls = append(calls, object{"type": "function", "id": b.ID, "function": object{"name": b.Name, "arguments": string(b.Arguments)}})
+			}
+		}
+		item["content"] = text.String()
+		if len(calls) > 0 {
+			item["tool_calls"] = calls
+		}
+		if m.Role == "toolResult" {
+			item["role"] = "tool"
+			item["tool_call_id"] = m.ToolCallID
+		}
+		messages = append(messages, item)
+	}
+	body := object{"model": c.Model, "messages": messages, "stream": true}
+	var functions []object
+	for _, t := range tools {
+		functions = append(functions, object{"type": "function", "function": t})
+	}
+	if len(functions) > 0 {
+		body["tools"] = functions
+	}
+	return "/chat/completions", body
+}
+
+type fragment struct {
+	Index    int
+	ID       string
+	Function struct{ Name, Arguments string }
+}
+
+func readOpenAI(r io.Reader, delta func(string)) ([]agent.Block, error) {
+	var text strings.Builder
+	calls := make(map[int]fragment)
+	err := stream(r, func(data []byte) error {
+		var event struct {
+			Error   *struct{ Message string }
+			Choices []struct {
+				Delta struct {
+					Content string
+					Calls   []fragment `json:"tool_calls"`
+				}
+				Reason string `json:"finish_reason"`
+			}
+		}
+		if err := json.Unmarshal(data, &event); err != nil {
+			return err
+		}
+		if event.Error != nil {
+			return fmt.Errorf("provider: %s", event.Error.Message)
+		}
+		if len(event.Choices) == 0 {
+			return nil
+		}
+		choice := event.Choices[0]
+		if choice.Reason == "length" || choice.Reason == "content_filter" {
+			return fmt.Errorf("incomplete response: %s", choice.Reason)
+		}
+		d := choice.Delta
+		if d.Content != "" {
+			text.WriteString(d.Content)
+			delta(d.Content)
+		}
+		for _, part := range d.Calls {
+			f := calls[part.Index]
+			f.ID += part.ID
+			f.Function.Name += part.Function.Name
+			f.Function.Arguments += part.Function.Arguments
+			calls[part.Index] = f
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	var blocks []agent.Block
+	if text.Len() > 0 {
+		blocks = agent.Text(text.String())
+	}
+	for i := range len(calls) {
+		f := calls[i]
+		b, err := call(f.ID, f.Function.Name, f.Function.Arguments)
+		if err != nil {
+			return nil, err
+		}
+		blocks = append(blocks, b)
+	}
+	return blocks, nil
+}

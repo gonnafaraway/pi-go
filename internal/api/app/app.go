@@ -1,0 +1,87 @@
+// Package app wires the CLI, model, tools and session repository.
+package app
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"maps"
+	"net/http"
+	"os"
+	"slices"
+	"time"
+
+	"github.com/gonnafaraway/pi-go/internal/api/env"
+	"github.com/gonnafaraway/pi-go/internal/api/integration/external/llm"
+	"github.com/gonnafaraway/pi-go/internal/api/integration/local/tools"
+	"github.com/gonnafaraway/pi-go/internal/api/repository/session"
+	"github.com/gonnafaraway/pi-go/internal/api/service/resources"
+	"github.com/gonnafaraway/pi-go/internal/api/transport/cli"
+	"github.com/gonnafaraway/pi-go/internal/api/transport/rpc"
+	"github.com/gonnafaraway/pi-go/internal/api/usecase/chat"
+)
+
+func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer) error {
+	o, err := env.Parse(argv, stderr)
+	if errors.Is(err, flag.ErrHelp) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if o.Version {
+		_, _ = fmt.Fprintln(out, "pi-go 0.1.0")
+		return nil
+	}
+	if o.List {
+		providers := env.Providers()
+		for _, p := range slices.Sorted(maps.Keys(providers)) {
+			_, _ = fmt.Fprintf(out, "%s\t%s\n", p, providers[p].Model)
+		}
+		return nil
+	}
+	if o.Model == "" {
+		return errors.New("specify --model")
+	}
+	if preset := env.Providers()[o.Provider]; o.BaseURL == preset.URL && preset.Key != "" && o.Key == "" {
+		return fmt.Errorf("set %s or use --api-key", preset.Key)
+	}
+	set, err := tools.New(o.Tools, o.Exclude)
+	if err != nil {
+		return err
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	o.System += "\nWorking directory: " + cwd
+	if !o.NoContext {
+		data, err := os.ReadFile("AGENTS.md")
+		if err == nil {
+			o.System += "\nProject instructions (AGENTS.md):\n" + string(data)
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	o.System += "\n" + o.Append
+	client := llm.Client{
+		HTTP:     &http.Client{Timeout: 10 * time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
+		Provider: o.Provider, Model: o.Model, BaseURL: o.BaseURL, Key: o.Key, System: o.System,
+	}
+	lib, err := resources.Load(o.Prompts, o.Skills)
+	if err != nil {
+		return err
+	}
+	log, history, err := session.Open(o.Dir, o.Session, o.Continue, o.NoSession)
+	if err != nil {
+		return err
+	}
+	c := chat.New(client, set, log, history)
+	c.SetExpander(lib.Expand)
+	if o.Mode == "rpc" {
+		return rpc.Serve(ctx, in, out, c, rpc.State{ID: log.ID, Path: log.Path, Provider: o.Provider, Model: o.Model})
+	}
+	return cli.Run(ctx, o, in, out, stderr, c, log.Path)
+}

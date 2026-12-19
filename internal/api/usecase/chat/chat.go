@@ -1,0 +1,105 @@
+// Package chat orchestrates a single conversation. A conversation has one writer.
+package chat
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
+)
+
+type Model interface {
+	Complete(context.Context, []agent.Message, []agent.Tool, func(string)) (agent.Message, error)
+}
+type Tools interface {
+	Definitions() []agent.Tool
+	Execute(context.Context, string, json.RawMessage) (string, error)
+}
+type Journal interface{ Append(agent.Message) error }
+
+type Chat struct {
+	expand  func(string) string
+	model   Model
+	tools   Tools
+	log     Journal
+	history []agent.Message
+}
+
+func New(model Model, tools Tools, log Journal, history []agent.Message) *Chat {
+	return &Chat{model: model, tools: tools, log: log, history: history}
+}
+
+func (c *Chat) SetExpander(expand func(string) string) { c.expand = expand }
+
+func (c *Chat) History() []agent.Message { return append([]agent.Message(nil), c.history...) }
+
+func (c *Chat) record(m agent.Message, emit func(agent.Event)) error {
+	m.Timestamp = time.Now().UnixMilli()
+	if err := c.log.Append(m); err != nil {
+		return fmt.Errorf("save message: %w", err)
+	}
+	c.history = append(c.history, m)
+	emit(agent.Event{Type: "message_end", Message: &m})
+	return nil
+}
+
+func (c *Chat) Prompt(ctx context.Context, prompt string, emit func(agent.Event)) error {
+	if c.expand != nil {
+		prompt = c.expand(prompt)
+	}
+	if prompt == "" {
+		return errors.New("empty prompt")
+	}
+	start := len(c.history)
+	emit(agent.Event{Type: "agent_start"})
+	defer func() { emit(agent.Event{Type: "agent_end", Messages: c.history[start:]}) }()
+	if err := c.record(agent.Message{Role: "user", Content: agent.Text(prompt)}, emit); err != nil {
+		return err
+	}
+	for range 64 {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		emit(agent.Event{Type: "turn_start"})
+		m, err := c.model.Complete(ctx, c.history, c.tools.Definitions(), func(s string) { emit(agent.Event{Type: "message_update", Delta: s}) })
+		if err != nil {
+			return fmt.Errorf("complete turn: %w", err)
+		}
+		if len(m.Content) == 0 {
+			return errors.New("empty model reply")
+		}
+		m.Role = "assistant"
+		m.StopReason = "stop"
+		for _, b := range m.Content {
+			if b.Type == "toolCall" {
+				m.StopReason = "toolUse"
+			}
+		}
+		if err := c.record(m, emit); err != nil {
+			return err
+		}
+		for _, b := range m.Content {
+			if b.Type != "toolCall" {
+				continue
+			}
+			emit(agent.Event{Type: "tool_execution_start", ToolCallID: b.ID, ToolName: b.Name, Args: b.Arguments})
+			out, err := c.tools.Execute(ctx, b.Name, b.Arguments)
+			if err != nil {
+				out = err.Error()
+			}
+			result := agent.Message{Role: "toolResult", ToolCallID: b.ID, ToolName: b.Name, Content: agent.Text(out), IsError: err != nil}
+			emit(agent.Event{Type: "tool_execution_end", ToolCallID: b.ID, ToolName: b.Name, Result: &result, IsError: result.IsError})
+			if err := c.record(result, emit); err != nil {
+				return err
+			}
+		}
+		emit(agent.Event{Type: "turn_end", Message: &m})
+		if m.StopReason == "stop" {
+			return nil
+		}
+	}
+	return errors.New("turn limit reached (64)")
+}
