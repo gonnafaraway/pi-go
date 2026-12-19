@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 
 	pi "github.com/gonnafaraway/pi-go"
+	"github.com/gonnafaraway/pi-go/telemetry"
 )
 
 var (
@@ -26,6 +27,7 @@ var (
 )
 
 type Options struct {
+	Telemetry    telemetry.Adapter
 	Model        pi.Model
 	Tools        pi.Tools
 	ReadOnly     bool
@@ -35,6 +37,7 @@ type Options struct {
 }
 
 type Input struct {
+	Carrier    telemetry.Carrier
 	Text       string
 	Images     []pi.Block
 	RequestID  string
@@ -67,6 +70,7 @@ type request struct {
 	Input Input
 }
 type checkpoint struct {
+	Trace  telemetry.Carrier
 	Format int
 	View
 	Queue    []request
@@ -117,7 +121,7 @@ func Open(path string, opts Options) (*Harness, error) {
 	if err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(telemetry.WithAdapter(context.Background(), opts.Telemetry))
 	h := &Harness{storage: storage, lock: lock, options: opts, ctx: ctx, cancel: cancel, changed: make(chan struct{}), running: map[string]context.CancelFunc{}}
 	h.rows, err = storage.load()
 	if err != nil {
@@ -293,7 +297,21 @@ func (c Conversation) Commit(fn func(map[string]json.RawMessage) error) error {
 	return h.commit(state)
 }
 
-func (c Conversation) Submit(input Input) (Submission, error) {
+func (c Conversation) Submit(input Input) (submission Submission, err error) {
+	ctx := telemetry.Extract(c.h.ctx, input.Carrier)
+	err = telemetry.Trace(ctx, telemetry.Options{Name: "pi.durable.submit"}, func(ctx context.Context, span *telemetry.Span) error {
+		input.Carrier = telemetry.Inject(ctx)
+		var submitErr error
+		submission, submitErr = c.submit(input)
+		if submitErr == nil {
+			span.AddEvent("pi.durable.submission", telemetry.Attributes{"id": submission.ID()})
+		}
+		return submitErr
+	})
+	return submission, err
+}
+
+func (c Conversation) submit(input Input) (Submission, error) {
 	h := c.h
 	h.mu.Lock()
 	defer h.mu.Unlock()

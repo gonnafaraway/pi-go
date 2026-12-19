@@ -42,6 +42,9 @@ func (s *checkpoint) admit(req request) {
 	blocks := []pi.Block{{Type: "text", Text: req.Input.Text}}
 	blocks = append(blocks, req.Input.Images...)
 	s.Messages = append(s.Messages, pi.Message{Role: "user", Content: blocks, Timestamp: time.Now().UnixMilli()})
+	if len(s.Active) == 0 {
+		s.Trace = req.Input.Carrier
+	}
 	s.Active = append(s.Active, req.ID)
 }
 func (s *checkpoint) finish(answer *pi.Message, reason string) {
@@ -53,6 +56,7 @@ func (s *checkpoint) finish(answer *pi.Message, reason string) {
 		s.Results[id] = Result{ID: id, Status: status, Answer: answer, Reason: reason}
 	}
 	s.Active = nil
+	s.Trace = nil
 	s.Pending = nil
 	s.Turns = 0
 	s.Attempts = 0
@@ -164,7 +168,7 @@ func (h *Harness) work(ctx context.Context, id string) {
 				return
 			}
 			h.mu.Unlock()
-			blocks, callErr := h.invoke(ctx, call)
+			blocks, callErr := phase(ctx, s, "pi.tool", func(child context.Context) ([]pi.Block, error) { return h.invoke(child, call) })
 			h.mu.Lock()
 			if h.closed || h.failed != nil {
 				return
@@ -201,7 +205,7 @@ func (h *Harness) work(ctx context.Context, id string) {
 				return
 			}
 			h.mu.Unlock()
-			answer, modelErr := h.generate(ctx, s.Messages[s.ContextStart:])
+			answer, modelErr := phase(ctx, s, "pi.generation", func(child context.Context) (pi.Message, error) { return h.generate(child, s.Messages[s.ContextStart:]) })
 			h.mu.Lock()
 			if h.closed || h.failed != nil {
 				return

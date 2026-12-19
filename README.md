@@ -107,6 +107,10 @@ Use `models.json` in the agent directory for additional chat endpoints. For exam
 
 An explicit API key takes precedence over an `api_key` entry in the agent directory's `auth.json`, then the provider's `apiKey` and finally its standard environment variable on its built-in URL. The client supports literal keys, environment interpolation and provider headers. Command-based secrets and OAuth entries are not executed. An explicit `--base-url` bypasses stored keys and provider headers.
 
+## Telemetry
+
+The optional `telemetry` package provides callback-scoped tracing, explicit carriers, links, counters and histograms. Use `recorder := new(telemetry.Memory)` with `telemetry.WithAdapter(ctx, recorder)` on model requests or `durable.Options{Telemetry: recorder}` on a harness. Retrieve detached snapshots with `recorder.Spans()` and `recorder.Measurements("")`. There is no network exporter or implicit global recorder. Built-in instrumentation excludes prompt and output text. Treat attributes supplied by your own code as potentially sensitive.
+
 ## Durable Go SDK
 
 Import `github.com/gonnafaraway/pi-go/durable` and call `durable.Open(path, durable.Options{Model: model, Tools: tools})`. An empty path selects memory, a `.jsonl` suffix selects a synced append-only journal and other paths select SQLite. Use a separate file from CLI sessions and TypeScript Pi storage. The Go checkpoint format is independent. JSONL appends complete snapshots and can grow quickly.

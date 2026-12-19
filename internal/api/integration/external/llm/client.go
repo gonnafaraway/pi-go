@@ -34,7 +34,7 @@ func (c Client) ContextSize() int {
 
 type object = map[string]any
 
-func (c Client) Complete(ctx context.Context, history []agent.Message, tools []agent.Tool, delta func(string)) (agent.Message, error) {
+func (c Client) complete(ctx context.Context, history []agent.Message, tools []agent.Tool, delta func(string)) (agent.Message, error) {
 	if c.HTTP == nil {
 		return agent.Message{}, errors.New("missing HTTP client")
 	}
