@@ -34,6 +34,8 @@ type finished struct {
 }
 
 type screen struct {
+	shell                   shellRunner
+	runningShell            bool
 	startupErr              error
 	picker                  *treePicker
 	keys                    bindings
@@ -61,10 +63,11 @@ type screen struct {
 	tokens                  int
 }
 
-func Run(ctx context.Context, o env.Options, in io.Reader, out io.Writer, c *chat.Chat, log *session.Log, models rpc.ModelControl) error {
+func Run(ctx context.Context, o env.Options, in io.Reader, out io.Writer, c *chat.Chat, log *session.Log, models rpc.ModelControl, shell shellRunner) error {
 	run, cancel := context.WithCancel(ctx)
 	defer cancel()
 	s := newScreen(run, o, c, log, models)
+	s.shell = shell
 	if s.colors == nil || s.keys == nil {
 		return errors.New(s.status)
 	}
@@ -270,6 +273,9 @@ func (s *screen) submit(text string, follow bool) tea.Cmd {
 
 func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch v := msg.(type) {
+	case shellFinished:
+		s.finishShell(v)
+		return s, nil
 	case sessionsLoaded:
 		if s.picker != v.picker {
 			return s, nil
@@ -395,6 +401,13 @@ func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return s, tea.Quit
 			}
 		case "tui.input.submit", "app.message.followUp":
+			if s.runningShell {
+				s.status = "Wait for the command or press Esc"
+				return s, nil
+			}
+			if line := strings.TrimSpace(s.editor.Value()); strings.HasPrefix(line, "!") {
+				return s, s.startShell(line)
+			}
 			return s, s.submit(s.editor.Value(), action == "app.message.followUp")
 		case "tui.input.newLine":
 			s.editor.InsertString("\n")

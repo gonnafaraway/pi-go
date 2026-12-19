@@ -151,13 +151,16 @@ func shell(ctx context.Context, name string, a args) (string, error) {
 	return result.Output, nil
 }
 
-type ShellResult struct {
-	Output          string `json:"output"`
-	ExitCode        *int   `json:"exitCode,omitempty"`
-	Cancelled       bool   `json:"cancelled"`
-	Truncated       bool   `json:"truncated"`
-	FullOutputPath  string `json:"fullOutputPath,omitempty"`
-	FullOutputError string `json:"fullOutputError,omitempty"`
+type ShellResult = agent.ShellResult
+
+// Shell uses only a shell explicitly present in the active tool set.
+func (s Set) Shell(ctx context.Context, command string) (ShellResult, error) {
+	for _, def := range s.defs {
+		if def.Name == "bash" || def.Name == "powershell" {
+			return runShell(ctx, def.Name, args{Command: command})
+		}
+	}
+	return ShellResult{}, errors.New("shell disabled")
 }
 
 func (s Set) Bash(ctx context.Context, command string) (ShellResult, error) {

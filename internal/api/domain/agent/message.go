@@ -37,17 +37,20 @@ type Block struct {
 }
 
 type Message struct {
-	Usage      *Usage  `json:"usage,omitempty"`
-	API        string  `json:"api,omitempty"`
-	Role       string  `json:"role"`
-	Content    []Block `json:"content"`
-	ToolCallID string  `json:"toolCallId,omitempty"`
-	ToolName   string  `json:"toolName,omitempty"`
-	IsError    bool    `json:"isError,omitempty"`
-	Timestamp  int64   `json:"timestamp"`
-	Model      string  `json:"model,omitempty"`
-	Provider   string  `json:"provider,omitempty"`
-	StopReason string  `json:"stopReason,omitempty"`
+	*ShellResult
+	Command            string  `json:"command,omitempty"`
+	ExcludeFromContext bool    `json:"excludeFromContext,omitempty"`
+	Usage              *Usage  `json:"usage,omitempty"`
+	API                string  `json:"api,omitempty"`
+	Role               string  `json:"role"`
+	Content            []Block `json:"content"`
+	ToolCallID         string  `json:"toolCallId,omitempty"`
+	ToolName           string  `json:"toolName,omitempty"`
+	IsError            bool    `json:"isError,omitempty"`
+	Timestamp          int64   `json:"timestamp"`
+	Model              string  `json:"model,omitempty"`
+	Provider           string  `json:"provider,omitempty"`
+	StopReason         string  `json:"stopReason,omitempty"`
 }
 
 type Tool struct {

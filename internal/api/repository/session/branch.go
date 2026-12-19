@@ -169,6 +169,12 @@ func (l *Log) History() []agent.Message {
 		}
 		if e.Message != nil {
 			m := *e.Message
+			if m.Role == "bashExecution" {
+				if m.ExcludeFromContext || m.ShellResult == nil {
+					continue
+				}
+				m = agent.Message{Role: "user", Timestamp: m.Timestamp, Content: agent.Text(m.Transcript(m.Command))}
+			}
 			if m.Role == "custom" {
 				m.Role = "user"
 			}

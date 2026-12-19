@@ -54,7 +54,7 @@ func (s *screen) command(text string) (tea.Cmd, bool) {
 			s.changeTheme(arg)
 		}
 	case "/help":
-		s.note("/trust   /hotkeys   /reload   /theme [name]   /model [provider/model]   /thinking [level]   /session   /name <title>\n/new   /resume [file]   /clone   /fork [entry]   /tree [entry]   /label <entry> [text]   /export [file.html]\n/retry   /compact [instructions]   /history   /quit\nEnter during a turn steers. Alt+Enter queues a follow-up. Esc cancels. PgUp/PgDown scroll.")
+		s.note("/trust   /hotkeys   /reload   /theme [name]   /model [provider/model]   /thinking [level]   /session   /name <title>\n/new   /resume [file]   /clone   /fork [entry]   /tree [entry]   /label <entry> [text]   /export [file.html]\n/retry   /compact [instructions]   /history   /quit\nEnter during a turn steers. Alt+Enter queues a follow-up. Esc cancels. PgUp/PgDown scroll.\n!command runs in the enabled shell. !!command keeps output out of model context.")
 	case "/history":
 		s.restore()
 		s.view.GotoTop()
