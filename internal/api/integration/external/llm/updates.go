@@ -1,0 +1,127 @@
+package llm
+
+import (
+	"context"
+	"encoding/json"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
+)
+
+type streamKey struct {
+	kind  string
+	index int
+}
+type updates struct {
+	emit      func(agent.Update)
+	partial   agent.Message
+	indices   map[streamKey]int
+	closed    map[int]bool
+	fragments map[int][]byte
+}
+
+// Stream reports typed content events. The returned message is authoritative.
+func (c Client) Stream(ctx context.Context, h []agent.Message, tools []agent.Tool, emit func(agent.Update)) (agent.Message, error) {
+	if emit == nil {
+		return c.Complete(ctx, h, tools, nil)
+	}
+	c.updates = &updates{emit: emit, indices: map[streamKey]int{}, closed: map[int]bool{}, partial: agent.Message{Role: "assistant", Provider: c.Provider, Model: c.Model, API: c.API, Timestamp: time.Now().UnixMilli()}}
+	m, err := c.Complete(ctx, h, tools, nil)
+	if err == nil {
+		c.updates.finish(m)
+	}
+	return m, err
+}
+
+func (u *updates) send(i int, kind, suffix, text string) {
+	partial := u.partial
+	partial.Content = slices.Clone(partial.Content)
+	event := agent.Update{Type: kind + "_" + suffix, ContentIndex: i, Partial: &partial}
+	switch suffix {
+	case "delta":
+		event.Delta = text
+	case "end":
+		b := partial.Content[i]
+		if kind == "toolcall" {
+			event.ToolCall = &b
+		} else {
+			event.Content = b.Text + b.Thinking
+		}
+	}
+	u.emit(event)
+}
+func (u *updates) push(index int, kind, text, id, name string) {
+	if u == nil {
+		return
+	}
+	key := streamKey{kind, index}
+	pos, ok := u.indices[key]
+	if !ok {
+		pos = len(u.partial.Content)
+		u.indices[key] = pos
+		block := agent.Block{Type: kind}
+		if kind == "toolcall" {
+			block.Type = "toolCall"
+			block.ID = id
+			block.Name = name
+			block.Arguments = json.RawMessage("{}")
+		}
+		u.partial.Content = append(u.partial.Content, block)
+		u.send(pos, kind, "start", "")
+	}
+	b := &u.partial.Content[pos]
+	if id != "" {
+		b.ID = id
+	}
+	if name != "" {
+		b.Name = name
+	}
+	if text == "" {
+		return
+	}
+	switch kind {
+	case "text":
+		b.Text += text
+	case "thinking":
+		b.Thinking += text
+	case "toolcall":
+		if u.fragments == nil {
+			u.fragments = map[int][]byte{}
+		}
+		u.fragments[pos] = append(u.fragments[pos], text...)
+		raw := u.fragments[pos]
+		if strings.HasSuffix(strings.TrimSpace(text), "}") && json.Valid(raw) {
+			b.Arguments = slices.Clone(raw)
+		}
+	}
+	u.send(pos, kind, "delta", text)
+}
+func (u *updates) end(i int, b agent.Block) {
+	if u == nil || u.closed[i] {
+		return
+	}
+	u.partial.Content[i] = b
+	u.closed[i] = true
+	u.send(i, strings.ToLower(b.Type), "end", "")
+}
+func (u *updates) finish(m agent.Message) {
+	used := map[int]bool{}
+	for _, b := range m.Content {
+		kind := strings.ToLower(b.Type)
+		index := -1
+		for i, partial := range u.partial.Content {
+			if !used[i] && partial.Type == b.Type && (b.Type != "toolCall" || b.ID == partial.ID || partial.ID == "") {
+				index = i
+				break
+			}
+		}
+		if index < 0 {
+			index = len(u.partial.Content)
+			u.push(-1-index, kind, b.Text+b.Thinking+string(b.Arguments), b.ID, b.Name)
+		}
+		used[index] = true
+		u.end(index, b)
+	}
+}

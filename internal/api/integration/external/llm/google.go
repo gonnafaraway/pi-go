@@ -91,7 +91,11 @@ func (c Client) google(history []agent.Message, tools []agent.Tool) (string, obj
 	return "/models/" + url.PathEscape(strings.TrimPrefix(c.Model, "models/")) + ":streamGenerateContent?alt=sse", body
 }
 
-func googleStream(r io.Reader, delta func(string), m *agent.Message) ([]agent.Block, error) {
+func googleStream(r io.Reader, delta func(string), m *agent.Message, listeners ...*updates) ([]agent.Block, error) {
+	var u *updates
+	if len(listeners) > 0 {
+		u = listeners[0]
+	}
 	var blocks []agent.Block
 	complete := false
 	err := stream(r, func(data []byte) error {
@@ -142,13 +146,16 @@ func googleStream(r io.Reader, delta func(string), m *agent.Message) ([]agent.Bl
 					return err
 				}
 				b.ThoughtSignature = p.ThoughtSignature
+				u.push(len(blocks), "toolcall", string(fn.Args), fn.ID, fn.Name)
 				blocks = append(blocks, b)
 			} else if p.Text != "" {
 				delta(p.Text)
 				if n := len(blocks); n > 0 && blocks[n-1].Type == "text" && blocks[n-1].TextSignature == "" {
+					u.push(n-1, "text", p.Text, "", "")
 					blocks[n-1].Text += p.Text
 					blocks[n-1].TextSignature = p.ThoughtSignature
 				} else {
+					u.push(len(blocks), "text", p.Text, "", "")
 					blocks = append(blocks, agent.Block{Type: "text", Text: p.Text, TextSignature: p.ThoughtSignature})
 				}
 			}

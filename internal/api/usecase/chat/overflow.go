@@ -42,6 +42,17 @@ func (c *Chat) completeTurn(ctx context.Context, emit func(agent.Event)) (agent.
 	request := func() (agent.Message, error) {
 		partial := agent.Message{Role: "assistant", Content: []agent.Block{}, Timestamp: time.Now().UnixMilli()}
 		emit(agent.Event{Type: "message_start", Message: &partial})
+		if stream, ok := c.model.(interface {
+			Stream(context.Context, []agent.Message, []agent.Tool, func(agent.Update)) (agent.Message, error)
+		}); ok {
+			return stream.Stream(ctx, c.history, c.tools.Definitions(), func(update agent.Update) {
+				event := agent.Event{Type: "message_update", AssistantMessageEvent: &update, Message: update.Partial}
+				if update.Type == "text_delta" {
+					event.Delta = update.Delta
+				}
+				emit(event)
+			})
+		}
 		return c.model.Complete(ctx, c.history, c.tools.Definitions(), func(s string) {
 			emit(agent.Event{Type: "message_update", Delta: s, AssistantMessageEvent: &agent.Update{Type: "text_delta", Delta: s}})
 		})

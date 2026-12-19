@@ -76,7 +76,11 @@ type fragment struct {
 func readOpenAI(r io.Reader, delta func(string)) ([]agent.Block, error) {
 	return completionStream(r, delta, &agent.Message{})
 }
-func completionStream(r io.Reader, delta func(string), m *agent.Message) ([]agent.Block, error) {
+func completionStream(r io.Reader, delta func(string), m *agent.Message, listeners ...*updates) ([]agent.Block, error) {
+	var u *updates
+	if len(listeners) > 0 {
+		u = listeners[0]
+	}
 	var text strings.Builder
 	calls := make(map[int]fragment)
 	err := stream(r, func(data []byte) error {
@@ -110,6 +114,7 @@ func completionStream(r io.Reader, delta func(string), m *agent.Message) ([]agen
 		d := choice.Delta
 		if d.Content != "" {
 			text.WriteString(d.Content)
+			u.push(0, "text", d.Content, "", "")
 			delta(d.Content)
 		}
 		for _, part := range d.Calls {
@@ -118,6 +123,7 @@ func completionStream(r io.Reader, delta func(string), m *agent.Message) ([]agen
 			f.Function.Name += part.Function.Name
 			f.Function.Arguments += part.Function.Arguments
 			calls[part.Index] = f
+			u.push(part.Index, "toolcall", part.Function.Arguments, f.ID, f.Function.Name)
 		}
 		return nil
 	})

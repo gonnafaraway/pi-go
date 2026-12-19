@@ -57,9 +57,12 @@ type Tool struct {
 }
 
 type Update struct {
-	Type         string `json:"type"`
-	Delta        string `json:"delta"`
-	ContentIndex int    `json:"contentIndex"`
+	Content      string   `json:"content,omitempty"`
+	ToolCall     *Block   `json:"toolCall,omitempty"`
+	Partial      *Message `json:"partial,omitempty"`
+	Type         string   `json:"type"`
+	Delta        string   `json:"delta,omitempty"`
+	ContentIndex int      `json:"contentIndex"`
 }
 
 type Event struct {

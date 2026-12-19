@@ -18,6 +18,7 @@ import (
 )
 
 type Client struct {
+	updates                               *updates
 	Token                                 func(context.Context) (string, error)
 	Headers                               map[string]string
 	Retry                                 *RetryControl
@@ -117,16 +118,16 @@ func (c Client) complete(ctx context.Context, history []agent.Message, tools []a
 		switch api {
 		case "google-generative-ai":
 			m.API = api
-			m.Content, err = googleStream(resp.Body, delta, &m)
+			m.Content, err = googleStream(resp.Body, delta, &m, c.updates)
 		case "anthropic-messages":
 			m.API = "anthropic-messages"
-			m.Content, err = anthropicStream(resp.Body, delta, &m)
+			m.Content, err = anthropicStream(resp.Body, delta, &m, c.updates)
 		case "openai-responses":
 			m.API = "openai-responses"
-			m.Content, err = responsesStream(resp.Body, delta, &m)
+			m.Content, err = responsesStream(resp.Body, delta, &m, c.updates)
 		default:
 			m.API = "openai-completions"
-			m.Content, err = completionStream(resp.Body, delta, &m)
+			m.Content, err = completionStream(resp.Body, delta, &m, c.updates)
 		}
 		if known && m.Usage != nil {
 			cost := meta.Estimate(*m.Usage)

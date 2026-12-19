@@ -118,7 +118,11 @@ type outputItem struct {
 	Content               []struct{ Type, Text, Refusal string }
 }
 
-func responsesStream(r io.Reader, delta func(string), m *agent.Message) ([]agent.Block, error) {
+func responsesStream(r io.Reader, delta func(string), m *agent.Message, listeners ...*updates) ([]agent.Block, error) {
+	var u *updates
+	if len(listeners) > 0 {
+		u = listeners[0]
+	}
 	items := map[int]outputItem{}
 	partial := map[int]string{}
 	completed := false
@@ -139,8 +143,15 @@ func responsesStream(r io.Reader, delta func(string), m *agent.Message) ([]agent
 		}
 		switch e.Type {
 		case "response.output_text.delta", "response.refusal.delta":
+			u.push(e.Index, "text", e.Delta, "", "")
 			partial[e.Index] += e.Delta
 			delta(e.Delta)
+		case "response.output_item.added":
+			if e.Item.Type == "function_call" {
+				u.push(e.Index, "toolcall", "", e.Item.CallID, e.Item.Name)
+			}
+		case "response.function_call_arguments.delta":
+			u.push(e.Index, "toolcall", e.Delta, "", "")
 		case "response.output_item.done":
 			items[e.Index] = e.Item
 		case "response.failed", "response.incomplete", "error":
@@ -196,6 +207,7 @@ func responsesStream(r io.Reader, delta func(string), m *agent.Message) ([]agent
 			}
 			if value != "" {
 				if partial[i] == "" {
+					u.push(i, "text", value, "", "")
 					delta(value)
 				}
 				blocks = append(blocks, agent.Block{Type: "text", Text: value})

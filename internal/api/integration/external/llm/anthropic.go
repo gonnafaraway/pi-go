@@ -85,7 +85,11 @@ func (c Client) anthropic(history []agent.Message, tools []agent.Tool) (string, 
 func readAnthropic(r io.Reader, delta func(string)) ([]agent.Block, error) {
 	return anthropicStream(r, delta, &agent.Message{})
 }
-func anthropicStream(r io.Reader, delta func(string), m *agent.Message) ([]agent.Block, error) {
+func anthropicStream(r io.Reader, delta func(string), m *agent.Message, listeners ...*updates) ([]agent.Block, error) {
+	var u *updates
+	if len(listeners) > 0 {
+		u = listeners[0]
+	}
 	var blocks []agent.Block
 	var id, name, kind string
 	var value, signature strings.Builder
@@ -139,11 +143,28 @@ func anthropicStream(r io.Reader, delta func(string), m *agent.Message) ([]agent
 				signature.WriteString(e.Block.Data)
 			}
 			id, name, kind = e.Block.ID, e.Block.Name, e.Block.Type
+			switch kind {
+			case "text":
+				u.push(len(blocks), "text", e.Block.Text, "", "")
+			case "thinking", "redacted_thinking":
+				u.push(len(blocks), "thinking", e.Block.Thinking, "", "")
+			case "tool_use":
+				u.push(len(blocks), "toolcall", "", id, name)
+			}
 			value.WriteString(e.Block.Text)
 			if e.Block.Text != "" {
 				delta(e.Block.Text)
 			}
 		case "content_block_delta":
+			if e.Delta.JSON != "" {
+				u.push(len(blocks), "toolcall", e.Delta.JSON, id, name)
+			}
+			if e.Delta.Thinking != "" {
+				u.push(len(blocks), "thinking", e.Delta.Thinking, "", "")
+			}
+			if e.Delta.Text != "" {
+				u.push(len(blocks), "text", e.Delta.Text, "", "")
+			}
 			value.WriteString(e.Delta.JSON)
 			value.WriteString(e.Delta.Thinking)
 			signature.WriteString(e.Delta.Signature)
@@ -163,6 +184,9 @@ func anthropicStream(r io.Reader, delta func(string), m *agent.Message) ([]agent
 					return err
 				}
 				blocks = append(blocks, b)
+			}
+			if u != nil && len(blocks) > 0 && len(u.partial.Content) == len(blocks) {
+				u.end(len(blocks)-1, blocks[len(blocks)-1])
 			}
 			kind = ""
 		case "message_delta":
