@@ -18,6 +18,7 @@ import (
 )
 
 type Options struct {
+	ShellPath, ShellCommandPrefix                                                             string
 	Retry                                                                                     RetrySettings
 	MaxTurns                                                                                  int
 	ModelThinkingLevels                                                                       map[string]string

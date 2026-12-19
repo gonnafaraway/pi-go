@@ -12,7 +12,8 @@ import (
 )
 
 type settings struct {
-	Compaction struct {
+	ShellPath, ShellCommandPrefix string
+	Compaction                    struct {
 		Enabled *bool
 		TokenLimits
 		ModelOverrides modelLimits
@@ -140,6 +141,7 @@ func (o *Options) configure(f *flag.FlagSet, ask func(string) bool) error {
 		}
 	}
 	o.ResourceDirs = dirs
+	o.ShellPath, o.ShellCommandPrefix = cfg.ShellPath, cfg.ShellCommandPrefix
 	flags := map[string]bool{}
 	f.Visit(func(v *flag.Flag) { flags[v.Name] = true })
 	if o.Provider == "" && !strings.Contains(o.Model, "/") {

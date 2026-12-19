@@ -90,6 +90,7 @@ func prepareRuntime(ctx context.Context, o env.Options, stderr io.Writer) (*runt
 	disabled = disabled || o.DisabledBuiltins["codemode"]
 	noSearch = noSearch || o.DisabledBuiltins["tool-search"]
 	local, err := tools.New(names, exclude)
+	local = local.WithShell(o.ShellPath, o.ShellCommandPrefix)
 	if err != nil {
 		return nil, err
 	}

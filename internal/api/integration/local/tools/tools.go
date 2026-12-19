@@ -9,7 +9,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -40,7 +39,12 @@ func fields(required []string, optional ...string) schema {
 	return schema{"type": "object", "properties": props, "required": required}
 }
 
-type Set struct{ defs []agent.Tool }
+type Set struct {
+	defs              []agent.Tool
+	shellPath, prefix string
+}
+
+func (s Set) WithShell(path, prefix string) Set { s.shellPath = path; s.prefix = prefix; return s }
 
 func New(names, exclude string) (Set, error) {
 	all := map[string]agent.Tool{
@@ -108,7 +112,7 @@ func (s Set) Execute(ctx context.Context, name string, data json.RawMessage) (st
 	}
 	switch name {
 	case "bash", "powershell":
-		return shell(ctx, name, a)
+		return s.shell(ctx, name, a)
 	case "ls", "find", "grep":
 		return search(ctx, name, a)
 	case "read":
@@ -141,8 +145,8 @@ func (w *output) String() string {
 	return strings.ToValidUTF8(string(w.data), "�")
 }
 
-func shell(ctx context.Context, name string, a args) (string, error) {
-	result, err := runShell(ctx, name, a)
+func (s Set) shell(ctx context.Context, name string, a args) (string, error) {
+	result, err := s.runShell(ctx, name, a)
 	if err != nil {
 		return "", err
 	}
@@ -161,7 +165,7 @@ type ShellResult = agent.ShellResult
 func (s Set) Shell(ctx context.Context, command string) (ShellResult, error) {
 	for _, def := range s.defs {
 		if def.Name == "bash" || def.Name == "powershell" {
-			return runShell(ctx, def.Name, args{Command: command})
+			return s.runShell(ctx, def.Name, args{Command: command})
 		}
 	}
 	return ShellResult{}, errors.New("shell disabled")
@@ -171,10 +175,10 @@ func (s Set) Bash(ctx context.Context, command string) (ShellResult, error) {
 	if !slices.ContainsFunc(s.defs, func(t agent.Tool) bool { return t.Name == "bash" }) {
 		return ShellResult{}, errors.New("bash disabled")
 	}
-	return runShell(ctx, "bash", args{Command: command})
+	return s.runShell(ctx, "bash", args{Command: command})
 }
 
-func runShell(ctx context.Context, name string, a args) (ShellResult, error) {
+func (s Set) runShell(ctx context.Context, name string, a args) (ShellResult, error) {
 	if a.Command == "" {
 		return ShellResult{}, errors.New("missing command")
 	}
@@ -187,15 +191,10 @@ func runShell(ctx context.Context, name string, a args) (ShellResult, error) {
 		ctx, cancel = context.WithTimeout(ctx, timeout)
 		defer cancel()
 	}
-	argv := []string{"-c", a.Command}
-	if name == "powershell" {
-		name = "pwsh"
-		if _, err := exec.LookPath(name); err != nil && runtime.GOOS == "windows" {
-			name = "powershell.exe"
-		}
-		argv = []string{"-NoProfile", "-NonInteractive", "-Command", a.Command}
+	cmd, err := s.shellCommand(name, a.Command)
+	if err != nil {
+		return ShellResult{}, err
 	}
-	cmd := exec.Command(name, argv...)
 	cmd.WaitDelay = time.Second
 	var out shellOutput
 	defer out.close()

@@ -21,7 +21,7 @@ func TestTrustAndPrecedence(t *testing.T) {
 	}
 	for name, content := range map[string]string{
 		filepath.Join(agentDir, "settings.json"): `{"defaultProvider":"ollama","defaultModel":"global","defaultTools":["-bash","+ls"]}`,
-		".pi/settings.json":                      `{"defaultModel":"project","defaultTools":[],"defaultProjectTrust":"always"}`,
+		".pi/settings.json":                      `{"defaultModel":"project","shellPath":"/test/bash","shellCommandPrefix":"echo project","defaultTools":[],"defaultProjectTrust":"always"}`,
 		".pi/mcp.json":                           `{"mcpServers":{}}`,
 		".pi/SYSTEM.md":                          "project system",
 		"AGENTS.md":                              "base",
@@ -46,6 +46,9 @@ func TestTrustAndPrecedence(t *testing.T) {
 		o, err := ParseWithTrust(tt.argv, io.Discard, func(string) bool { return true })
 		if err != nil || o.Model != tt.model || (o.MCP != "") != tt.trust || (o.System == "project system") != tt.trust {
 			t.Fatalf("%v: %s %s %v", tt.argv, o.Model, o.MCP, err)
+		}
+		if (o.ShellPath == "/test/bash") != tt.trust || (o.ShellCommandPrefix == "echo project") != tt.trust {
+			t.Fatal("shell settings bypassed trust", tt.argv)
 		}
 		if tt.trust && o.Tools != "" || !tt.trust && o.Tools != "read,edit,write,ls" {
 			t.Fatal(o.Tools)
