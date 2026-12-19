@@ -62,6 +62,8 @@ Run `pi` in a terminal to start the full-screen editor. Use `--tui-mode regular`
 
 In the full-screen editor, submit `!command` to run a command and include its result in the conversation. `!!command` shows output without appending it to the session. Large outputs may still spill to temporary files. The first enabled shell in `--tools` is used. On Windows the Bash tool looks for Git Bash before the WSL launcher. Configure an absolute `shellPath` and an optional `shellCommandPrefix` in user or trusted project settings for Bash. Use `--tools read,powershell,edit,write` for PowerShell. These commands run locally with your account permissions. Shell tools receive the current `PI_SESSION_ID`, `PI_SESSION_FILE` (when persisted), `PI_MODEL`, `PI_PROVIDER` and `PI_REASONING_LEVEL`. Esc cancels the shell process group. Model shell calls accept a positive timeout in seconds, including fractions. Without a timeout the command runs until completion or cancellation.
 
+CLI options may follow the prompt. After `--` all arguments are positional. Repeat `--skill`, `--theme`, `--prompt-template` and `--append-system-prompt` to combine sources. System prompt arguments can be text or paths to files. `--no-themes`, `-ns` and `-np` turn off discovery while retaining explicit paths. Use `--verbose` for startup counts and `PI_OFFLINE=1` for cached packages.
+
 Use `/help` for commands. `/model` (Ctrl+L) and `/thinking` open searchable selectors, `/model provider/id` selects a model. `/new`, `/resume [FILE]`, `/clone`, `/tree` and `/fork ENTRY_ID` manage sessions. `/export FILE.html` writes a self-contained HTML transcript.
 
 ## Model catalog

@@ -18,6 +18,8 @@ import (
 )
 
 type Options struct {
+	NoThemes, NoBuiltinTools, Verbose                                                         bool
+	ThemePaths                                                                                []string
 	ShellPath, ShellCommandPrefix                                                             string
 	Retry                                                                                     RetrySettings
 	MaxTurns                                                                                  int
@@ -114,7 +116,16 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 	addExtension := func(file string) error { o.Extensions = append(o.Extensions, file); return nil }
 	f.Func("extension", "load an explicit JavaScript or TypeScript extension", addExtension)
 	f.Func("e", "alias for --extension", addExtension)
-	f.BoolVar(&o.Offline, "offline", false, "use only cached packages")
+	f.BoolVar(&o.NoBuiltinTools, "no-builtin-tools", false, "disable default built-in tools")
+	f.BoolVar(&o.NoBuiltinTools, "nbt", false, "alias for --no-builtin-tools")
+	f.BoolVar(&o.NoContext, "nc", false, "alias for --no-context-files")
+	f.BoolVar(&o.NoPrompts, "np", false, "alias for --no-prompt-templates")
+	f.BoolVar(&o.NoSkills, "ns", false, "alias for --no-skills")
+	f.StringVar(&o.Exclude, "xt", "", "alias for --exclude-tools")
+	f.BoolVar(&o.Verbose, "verbose", false, "show startup resources on stderr")
+	f.Func("theme", "load a theme file or directory (repeatable)", func(path string) error { o.ThemePaths = append(o.ThemePaths, path); return nil })
+	f.BoolVar(&o.NoThemes, "no-themes", false, "disable automatic custom theme discovery")
+	f.BoolVar(&o.Offline, "offline", os.Getenv("PI_OFFLINE") == "1", "use only cached packages")
 	f.BoolVar(&o.NoExtensions, "no-extensions", false, "disable extensions")
 	f.BoolVar(&o.NoExtensions, "ne", false, "alias for --no-extensions")
 	f.StringVar(&o.AgentDir, "agent-dir", os.Getenv("PI_CODING_AGENT_DIR"), "user configuration directory")
@@ -124,8 +135,8 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 	f.BoolVar(&o.Deny, "na", false, "alias for --no-approve")
 	f.BoolVar(&o.NoSkills, "no-skills", false, "skip discovered skills")
 	f.BoolVar(&o.NoPrompts, "no-prompt-templates", false, "skip discovered templates")
-	f.StringVar(&o.Prompts, "prompt-template", "", "Markdown file or prompts directory")
-	f.StringVar(&o.Skills, "skill", "", "SKILL.md file or skills directory")
+	f.Func("prompt-template", "Markdown file or prompts directory (repeatable)", appendPath(&o.Prompts))
+	f.Func("skill", "SKILL.md file or skills directory (repeatable)", appendPath(&o.Skills))
 	f.StringVar(&o.MCP, "mcp-config", "", "trusted MCP configuration file")
 	f.BoolVar(&o.NoMCP, "no-mcp", false, "disable MCP servers")
 	f.StringVar(&o.Export, "export", "", "export a session to HTML and exit")
@@ -145,7 +156,13 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 	f.StringVar(&o.BaseURL, "base-url", os.Getenv("PI_BASE_URL"), "custom API root (supply a key explicitly)")
 	f.StringVar(&o.Key, "api-key", "", "API key (prefer provider environment variable)")
 	f.StringVar(&o.System, "system-prompt", "You are Pi, a coding assistant. Inspect relevant files before editing. Verify changes and report results concisely.", "system instructions")
-	f.StringVar(&o.Append, "append-system-prompt", "", "extra instructions")
+	f.Func("append-system-prompt", "extra instructions or file (repeatable)", func(input string) error {
+		if o.Append != "" {
+			o.Append += "\n\n"
+		}
+		o.Append += promptSource(input, stderr)
+		return nil
+	})
 	f.StringVar(&o.Mode, "mode", "text", "text, json or rpc")
 	f.StringVar(&o.Tools, "tools", "read,bash,edit,write", "comma-separated tool names")
 	f.StringVar(&o.Tools, "t", "read,bash,edit,write", "alias for --tools")
@@ -165,7 +182,7 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 	f.BoolVar(&o.Version, "version", false, "show version")
 	f.BoolVar(&o.Version, "v", false, "show version")
 	f.BoolVar(&o.List, "list-models", false, "search the offline chat model catalog")
-	if err := f.Parse(argv); err != nil {
+	if err := f.Parse(orderedArgs(f, argv)); err != nil {
 		return o, err
 	}
 	if o.Export != "" {
@@ -179,8 +196,14 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 		o.Query = strings.Join(f.Args(), " ")
 		return o, nil
 	}
-	var explicitID bool
+	var explicitID, explicitTools bool
 	f.Visit(func(v *flag.Flag) {
+		if v.Name == "system-prompt" {
+			o.System = promptSource(o.System, stderr)
+		}
+		if v.Name == "tools" || v.Name == "t" {
+			explicitTools = true
+		}
 		if v.Name == "session-id" {
 			explicitID = true
 		}
@@ -203,7 +226,7 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 		return o, fmt.Errorf("invalid mode %q", o.Mode)
 	}
 	o.Tools = toolList(strings.Split(o.Tools, ","))
-	if o.NoTools {
+	if o.NoTools || o.NoBuiltinTools && !explicitTools {
 		o.Tools = ""
 	}
 	registry, err := LoadRegistry(o.AgentDir)

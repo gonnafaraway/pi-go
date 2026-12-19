@@ -29,7 +29,25 @@ func loadPackages(ctx context.Context, o *env.Options, w io.Writer) error {
 		resources.Extensions = nil
 	}
 	o.Extensions = unique(append(append(extra.Extensions, resources.Extensions...), selected.Files...))
-	o.ThemeFiles = unique(append(extra.Themes, resources.Themes...))
+	o.ThemeFiles = nil
+	if !o.NoThemes {
+		o.ThemeFiles = append(extra.Themes, resources.Themes...)
+		for _, dir := range o.ResourceDirs {
+			files, err := themeSources(filepath.Join(dir, "themes"), false)
+			if err != nil {
+				return err
+			}
+			o.ThemeFiles = append(o.ThemeFiles, files...)
+		}
+	}
+	for _, path := range o.ThemePaths {
+		files, err := themeSources(path, true)
+		if err != nil {
+			return err
+		}
+		o.ThemeFiles = append(o.ThemeFiles, files...)
+	}
+	o.ThemeFiles = unique(o.ThemeFiles)
 	resources.Skills = append(extra.Skills, resources.Skills...)
 	resources.Prompts = append(extra.Prompts, resources.Prompts...)
 	if !o.NoPrompts {
@@ -40,6 +58,30 @@ func loadPackages(ctx context.Context, o *env.Options, w io.Writer) error {
 	}
 	return nil
 }
+func themeSources(path string, explicit bool) ([]string, error) {
+	info, err := os.Stat(path)
+	if !explicit && os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !info.IsDir() {
+		return []string{path}, nil
+	}
+	entries, err := os.ReadDir(path)
+	if err != nil {
+		return nil, err
+	}
+	var files []string
+	for _, entry := range entries {
+		if entry.Type().IsRegular() && strings.HasSuffix(entry.Name(), ".json") {
+			files = append(files, filepath.Join(path, entry.Name()))
+		}
+	}
+	return files, nil
+}
+
 func joinPaths(paths []string, others string) string {
 	return strings.Join(unique(append(paths, filepath.SplitList(others)...)), string(os.PathListSeparator))
 }

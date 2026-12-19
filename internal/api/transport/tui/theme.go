@@ -13,11 +13,19 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+
+	"github.com/gonnafaraway/pi-go/internal/api/env"
 )
 
 //go:embed dark.json light.json
 var builtins embed.FS
 
+func themeDir(o env.Options) string {
+	if o.NoThemes {
+		return ""
+	}
+	return o.AgentDir
+}
 func terminalDark() bool {
 	parts := strings.Split(os.Getenv("COLORFGBG"), ";")
 	bg, err := strconv.Atoi(parts[len(parts)-1])
@@ -25,7 +33,7 @@ func terminalDark() bool {
 }
 
 func (s *screen) changeTheme(selection string) {
-	colors, err := loadPalette(s.options.AgentDir, selection, s.dark, s.options.ThemeFiles...)
+	colors, err := loadPalette(themeDir(s.options), selection, s.dark, s.options.ThemeFiles...)
 	if err != nil {
 		s.status = safe(err.Error())
 		return
@@ -123,14 +131,15 @@ func loadPalette(dir, selection string, dark bool, files ...string) (palette, er
 	if name == "dark" || name == "light" {
 		data, err = builtins.ReadFile(name + ".json")
 	} else {
-		data, err = os.ReadFile(filepath.Join(dir, "themes", name+".json"))
-		if os.IsNotExist(err) {
-			for i := len(files) - 1; i >= 0; i-- {
-				if filepath.Base(files[i]) == name+".json" {
-					data, err = os.ReadFile(files[i])
-					break
-				}
+		err = os.ErrNotExist
+		for i := len(files) - 1; i >= 0; i-- {
+			if filepath.Base(files[i]) == name+".json" {
+				data, err = os.ReadFile(files[i])
+				break
 			}
+		}
+		if os.IsNotExist(err) && dir != "" {
+			data, err = os.ReadFile(filepath.Join(dir, "themes", name+".json"))
 		}
 	}
 	if err != nil {

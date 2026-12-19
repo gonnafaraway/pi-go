@@ -123,6 +123,9 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 	}
 	defer runtime.close()
 	o = runtime.current.options
+	if o.Verbose {
+		_, _ = fmt.Fprintf(stderr, "Loaded %d tools, %d commands, %d extensions and %d theme files\n", len(runtime.current.active.Definitions()), len(runtime.current.commands), len(o.Extensions), len(o.ThemeFiles))
+	}
 	client := llm.Client{
 		Token:        o.Token,
 		Headers:      o.Headers,

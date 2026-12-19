@@ -227,7 +227,7 @@ func (o *Options) configure(f *flag.FlagSet, ask func(string) bool) error {
 			}
 		}
 	}
-	if extra != "" {
+	if extra != "" && !flags["append-system-prompt"] {
 		o.Append = extra + "\n" + o.Append
 	}
 	sep := string(os.PathListSeparator)
