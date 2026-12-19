@@ -77,10 +77,10 @@ func (s *screen) openTree(command string) {
 	s.picker = p
 }
 
-func (s *screen) treeKey(key tea.KeyPressMsg) {
+func (s *screen) treeKey(key tea.KeyPressMsg) tea.Cmd {
 	p := s.picker
 	if p.scope != nil && s.scopeKey(key) {
-		return
+		return nil
 	}
 	switch key.String() {
 	case "esc", "ctrl+c":
@@ -88,20 +88,20 @@ func (s *screen) treeKey(key tea.KeyPressMsg) {
 			p.cancel()
 		}
 		s.picker = nil
-		return
+		return nil
 	case "enter":
 		if len(p.visible) == 0 {
-			return
+			return nil
 		}
 		id := p.visible[p.cursor].id
 		if p.command == "/settings" {
 			s.updateSetting(id)
-			return
+			return nil
 		}
 		s.picker = nil
-		if p.command == "/model" || p.command == "/thinking" {
-			s.command(p.command + " " + id)
-			return
+		if p.command == "/model" || p.command == "/thinking" || isAccountCommand(p.command) {
+			cmd, _ := s.command(p.command + " " + id)
+			return cmd
 		}
 		if err := s.navigate(p.command, id); err != nil {
 			s.status = safe(err.Error())
@@ -109,7 +109,7 @@ func (s *screen) treeKey(key tea.KeyPressMsg) {
 				s.startupErr = err
 			}
 		}
-		return
+		return nil
 	case "up", "down", "pgup", "pgdown", "home", "end":
 		step := map[string]int{
 			"up":     -1,
@@ -120,17 +120,18 @@ func (s *screen) treeKey(key tea.KeyPressMsg) {
 			"end":    len(p.visible),
 		}
 		p.cursor = max(0, min(len(p.visible)-1, p.cursor+step[key.String()]))
-		return
+		return nil
 	case "backspace":
 		_, size := utf8.DecodeLastRuneInString(p.query)
 		p.query = p.query[:len(p.query)-size]
 	default:
 		if key.Text == "" {
-			return
+			return nil
 		}
 		p.query += safe(key.Text)
 	}
 	p.filter()
+	return nil
 }
 
 func (p *treePicker) filter() {

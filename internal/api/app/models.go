@@ -13,11 +13,13 @@ import (
 )
 
 type controller struct {
-	fixedEndpoint bool
-	scope         []env.Selection
-	registry      env.Registry
-	client        *llm.Client
-	initial       llm.Client
+	agentDir       string
+	explicitAccess bool
+	fixedEndpoint  bool
+	scope          []env.Selection
+	registry       env.Registry
+	client         *llm.Client
+	initial        llm.Client
 }
 
 func newController(c *llm.Client) *controller { return &controller{client: c, initial: *c} }

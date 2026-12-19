@@ -243,6 +243,8 @@ Use `h.Root().Submit(durable.Input{Text: prompt, RequestID: id})` and `submissio
 
 ## Authentication
 
+Run `/login` or `/logout` in a full-screen session and choose a provider. You can also type `/login openai`, `/login openrouter --api-key` or `/logout openai`. Enter API keys only at the separate hidden terminal prompt. The selected account reloads without restarting the session. Logout removes only the stored entry. Environment variables, custom endpoints and keys supplied at launch still apply.
+
 `pi auth login openai-codex` starts device authorization. The CLI refreshes stored credentials on demand. Alternatively, `PI_CODEX_ACCESS_TOKEN` accepts a current OAuth access token containing the account claim. Codex Responses uses server-sent events over HTTP. WebSocket connections and cached WebSocket turns remain unsupported.
 
 `--provider google-ai-ultra` uses Google Interactions with a valid `GOOGLE_AI_ULTRA_ACCESS_TOKEN` or a non-expired OAuth entry in `auth.json`. Google requires an approved application. Interactive registration and proof-bound refresh are unavailable. The Go default is `gemini-4-neon` because the upstream default `gemini-helium` is absent from the pinned snapshot.

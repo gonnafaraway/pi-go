@@ -44,6 +44,7 @@ type Options struct {
 	Thinking                        string
 	ModelThinkingLevels             map[string]string
 	ExplicitModel, ExplicitThinking bool
+	ExplicitAccess                  bool
 	scopedThinking                  bool
 
 	Mode, TUI                 string
@@ -248,6 +249,7 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 		}
 	}
 	p := providerPresets[o.Provider]
+	o.ExplicitAccess = o.BaseURL != "" || o.Key != ""
 	o.FixedEndpoint = o.BaseURL != "" || o.API != ""
 	if o.BaseURL == "" {
 		endpoint, err := registry.Resolve(o.Provider, o.Model, o.Key)

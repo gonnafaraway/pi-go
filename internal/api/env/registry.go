@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -58,6 +60,8 @@ func supportsAccount(provider string) bool {
 		return false
 	}
 }
+
+func (r Registry) StoredProviders() []string { return slices.Sorted(maps.Keys(r.keys)) }
 
 func (r Registry) Has(name string) bool {
 	_, builtIn := providerPresets[name]

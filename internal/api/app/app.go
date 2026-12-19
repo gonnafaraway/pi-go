@@ -105,10 +105,20 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 	if o.Model == "" {
 		return errors.New("specify --model")
 	}
-	if preset := env.Providers()[o.Provider]; preset.Key != "" && o.Key == "" && o.Token == nil &&
-		!o.Bedrock.UseCredentialChain &&
-		(o.BaseURL == preset.URL || !o.FixedEndpoint && o.Registry.Custom[o.Provider].BaseURL == "") {
-		return fmt.Errorf("set %s or use --api-key", preset.Key)
+	fullscreen := o.TUI == "fullscreen" && o.Mode == "text" && !o.Print && tui.Interactive(in, out)
+	missingKey := requiresLogin(
+		o.Registry,
+		o.Provider,
+		o.BaseURL,
+		o.Key,
+		o.Token != nil || o.Bedrock.UseCredentialChain,
+	) &&
+		(!o.FixedEndpoint || o.BaseURL == env.Providers()[o.Provider].URL)
+	if missingKey {
+		if !fullscreen {
+			return fmt.Errorf("set %s or use --api-key", env.Providers()[o.Provider].Key)
+		}
+		o.Token = loginRequired
 	}
 	runtime := &sessionRuntime{ctx: ctx, base: o, stderr: stderr}
 	if err = runtime.load(); err != nil {
@@ -194,6 +204,8 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 	}
 	control := newController(&client)
 	control.registry = o.Registry
+	control.agentDir = o.AgentDir
+	control.explicitAccess = o.ExplicitAccess
 	control.fixedEndpoint = o.FixedEndpoint
 	control.scope = o.Scope
 	choice := rpc.RestoreSelection(
@@ -233,7 +245,7 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 			},
 		)
 	}
-	if o.TUI == "fullscreen" && o.Mode == "text" && !o.Print && tui.Interactive(in, out) {
+	if fullscreen {
 		return tui.Run(ctx, o, in, out, c, log, control, runtime.current.local.Shell, runtime.commandNames)
 	}
 	return cli.Run(ctx, o, in, out, stderr, c, log.Path)

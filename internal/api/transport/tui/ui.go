@@ -27,7 +27,7 @@ import (
 
 func Interactive(in *os.File, out io.Writer) bool {
 	f, ok := out.(*os.File)
-	return ok && term.IsTerminal(in.Fd()) && term.IsTerminal(f.Fd()) && os.Getenv("TERM") != "dumb"
+	return in != nil && ok && term.IsTerminal(in.Fd()) && term.IsTerminal(f.Fd()) && os.Getenv("TERM") != "dumb"
 }
 
 type finished struct {
@@ -271,6 +271,11 @@ func (s *screen) submit(text string, follow bool) tea.Cmd {
 		return nil
 	}
 	if s.cancel != nil {
+		if isAccountCommand(text) {
+			s.editor.Reset()
+			s.status = "Wait for the current turn before changing accounts"
+			return nil
+		}
 		if s.compacting {
 			s.status = "Wait for compaction or press Esc"
 			return nil
@@ -285,6 +290,13 @@ func (s *screen) submit(text string, follow bool) tea.Cmd {
 		return nil
 	}
 	s.editor.Reset()
+	if isAccountCommand(text) {
+		name, _, _ := strings.Cut(text, " ")
+		if name != "/login" && name != "/logout" {
+			s.status = "Use /login or /logout and choose a provider"
+			return nil
+		}
+	}
 	if cmd, handled := s.command(text); handled {
 		return cmd
 	}
@@ -304,6 +316,9 @@ func (s *screen) submit(text string, follow bool) tea.Cmd {
 
 func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch v := msg.(type) {
+	case accountResult:
+		s.accountDone(v)
+		return s, nil
 	case clipboardResult:
 		if v.err != nil {
 			s.status = "Clipboard unavailable: " + safe(v.err.Error())
@@ -394,7 +409,7 @@ func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return s, nil
 		}
 		if s.picker != nil {
-			s.treeKey(v)
+			cmd := s.treeKey(v)
 			if s.options.Resume && s.picker == nil {
 				if s.log.Path == "" {
 					return s, tea.Quit
@@ -404,7 +419,7 @@ func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					return s, s.submit(s.options.Prompt, false)
 				}
 			}
-			return s, nil
+			return s, cmd
 		}
 		if s.searching {
 			s.searchKey(v)
