@@ -176,7 +176,7 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 	control := newController(&client)
 	control.registry = o.Registry
 	control.scope = o.Scope
-	c.SetCompaction(o.ContextWindow, o.ContextWindow > 0)
+	c.ConfigureCompaction(o.ContextWindow, o.ReserveTokens, o.KeepTokens, o.AutoCompact)
 	if o.Mode == "rpc" {
 		return rpc.Serve(ctx, in, out, c, rpc.State{Bash: local.Bash, AbortRetry: client.Retry.Abort, Steering: o.Steering, FollowUp: o.FollowUp, Models: control, Commands: slices.Sorted(maps.Keys(lib)), Log: log, Thinking: o.Thinking, ID: log.ID, Path: log.Path, Provider: o.Provider, Model: o.Model})
 	}

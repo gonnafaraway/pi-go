@@ -26,6 +26,11 @@ type Client struct {
 	BaseURL, Key, Provider, Model, System string
 }
 
+func (c Client) ContextSize() int {
+	meta, _ := catalog.Lookup(c.Provider, c.Model)
+	return meta.ContextWindow
+}
+
 type object = map[string]any
 
 func (c Client) Complete(ctx context.Context, history []agent.Message, tools []agent.Tool, delta func(string)) (agent.Message, error) {

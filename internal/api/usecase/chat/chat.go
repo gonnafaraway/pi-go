@@ -21,14 +21,16 @@ type Tools interface {
 type Journal interface{ Append(agent.Message) error }
 
 type Chat struct {
-	source        string
-	contextWindow int
-	autoCompact   bool
-	expand        func(string) string
-	model         Model
-	tools         Tools
-	log           Journal
-	history       []agent.Message
+	reserveTokens, keepTokens int
+	dynamicWindow             bool
+	source                    string
+	contextWindow             int
+	autoCompact               bool
+	expand                    func(string) string
+	model                     Model
+	tools                     Tools
+	log                       Journal
+	history                   []agent.Message
 }
 
 func New(model Model, tools Tools, log Journal, history []agent.Message) *Chat {
@@ -87,17 +89,16 @@ func (c *Chat) RunInput(ctx context.Context, prompt Input, emit func(agent.Event
 	if prompt.Text == "" {
 		return errors.New("empty prompt")
 	}
-	if c.autoCompact && c.contextWindow > 0 && estimate(c.history) > c.contextWindow-min(16384, c.contextWindow/4) {
-		emit(agent.Event{Type: "auto_compaction_start"})
-		_, err := c.Compact(ctx, "")
-		emit(agent.Event{Type: "auto_compaction_end"})
-		if err != nil && !errors.Is(err, errTooShort) {
-			return err
+	var emitted []agent.Message
+	send := emit
+	emit = func(e agent.Event) {
+		if e.Type == "message_end" && e.Message != nil {
+			emitted = append(emitted, *e.Message)
 		}
+		send(e)
 	}
-	start := len(c.history)
 	emit(agent.Event{Type: "agent_start"})
-	defer func() { emit(agent.Event{Type: "agent_end", Messages: c.history[start:]}) }()
+	defer func() { emit(agent.Event{Type: "agent_end", Messages: emitted}) }()
 	pending := append([]Input{prompt}, next(false)...)
 	for turn := range 64 {
 		if err := ctx.Err(); err != nil {
@@ -140,6 +141,9 @@ func (c *Chat) RunInput(ctx context.Context, prompt Input, emit func(agent.Event
 		}
 		if handled > 0 && handled == len(pending) && turn == 0 {
 			return nil
+		}
+		if err := c.compactIfNeeded(ctx, emit); err != nil {
+			return err
 		}
 		partial := agent.Message{Role: "assistant", Content: []agent.Block{}, Timestamp: time.Now().UnixMilli()}
 		emit(agent.Event{Type: "message_start", Message: &partial})

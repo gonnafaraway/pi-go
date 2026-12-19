@@ -12,6 +12,10 @@ import (
 )
 
 type settings struct {
+	Compaction struct {
+		Enabled                         *bool
+		ReserveTokens, KeepRecentTokens int
+	}
 	Theme                                               string
 	EnabledModels                                       []string
 	DefaultProvider, DefaultModel, DefaultThinkingLevel string
@@ -140,6 +144,14 @@ func (o *Options) configure(f *flag.FlagSet, ask func(string) bool) error {
 	}
 	if !flags["thinking"] && cfg.DefaultThinkingLevel != "" {
 		o.Thinking = cfg.DefaultThinkingLevel
+	}
+	o.AutoCompact = cfg.Compaction.Enabled == nil || *cfg.Compaction.Enabled
+	if flags["context-window"] {
+		o.AutoCompact = o.ContextWindow > 0
+	}
+	o.ReserveTokens, o.KeepTokens = cfg.Compaction.ReserveTokens, cfg.Compaction.KeepRecentTokens
+	if o.ContextWindow < 0 || o.ReserveTokens < 0 || o.KeepTokens < 0 {
+		return errors.New("compaction token limits cannot be negative")
 	}
 	if !flags["use-theme"] {
 		o.Theme = cfg.Theme

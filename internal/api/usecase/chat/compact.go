@@ -10,7 +10,7 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 )
 
-var errTooShort = errors.New("need at least two user turns to compact")
+var errTooShort = errors.New("no safe compaction boundary")
 
 type Compaction struct {
 	Summary              string       `json:"summary"`
@@ -27,12 +27,47 @@ type summaryJournal interface {
 
 func (c *Chat) SetCompaction(window int, enabled bool) {
 	if window > 0 {
+		c.dynamicWindow = false
 		c.contextWindow = window
 	}
 	if c.contextWindow == 0 {
 		c.contextWindow = 128000
 	}
 	c.autoCompact = enabled
+}
+
+// ConfigureCompaction follows model changes unless a fixed context window was supplied.
+func (c *Chat) ConfigureCompaction(window, reserve, keep int, enabled bool) {
+	c.SetCompaction(window, enabled)
+	c.dynamicWindow = window == 0
+	c.reserveTokens = reserve
+	c.keepTokens = keep
+}
+
+func (c *Chat) compactIfNeeded(ctx context.Context, emit func(agent.Event)) error {
+	if !c.autoCompact {
+		return nil
+	}
+	window := c.contextWindow
+	if source, ok := c.model.(interface{ ContextSize() int }); ok && c.dynamicWindow {
+		if size := source.ContextSize(); size > 0 {
+			window = size
+		}
+	}
+	reserve := c.reserveTokens
+	if reserve <= 0 {
+		reserve = min(16384, window/4)
+	}
+	if estimate(c.history) <= window-min(reserve, window-1) {
+		return nil
+	}
+	emit(agent.Event{Type: "auto_compaction_start"})
+	_, err := c.Compact(ctx, "")
+	emit(agent.Event{Type: "auto_compaction_end"})
+	if errors.Is(err, errTooShort) {
+		return nil
+	}
+	return err
 }
 
 func (c *Chat) AutoCompact() bool { return c.autoCompact }
@@ -42,7 +77,7 @@ func estimate(messages []agent.Message) int {
 	for _, m := range messages {
 		total += 4
 		for _, b := range m.Content {
-			total += (len(b.Text) + len(b.Arguments) + len(b.Name) + 3) / 4
+			total += (len(b.Text) + len(b.Thinking) + len(b.Arguments) + len(b.Name) + 3) / 4
 			if b.Type == "image" {
 				total += 1600
 			}
@@ -51,7 +86,7 @@ func estimate(messages []agent.Message) int {
 	return total
 }
 
-// Compact summarizes only complete turns. A failed model request or journal
+// Compact retains complete tool-call groups, including the latest group in a split turn. A failed model request or journal
 // write leaves the active context untouched.
 func (c *Chat) Compact(ctx context.Context, instructions string) (Compaction, error) {
 	log, ok := c.log.(summaryJournal)
@@ -59,20 +94,32 @@ func (c *Chat) Compact(ctx context.Context, instructions string) (Compaction, er
 		return Compaction{}, errors.New("journal does not support compaction")
 	}
 	before := estimate(c.history)
-	target := min(20000, before/2)
-	cut, recent := 0, 0
+	keep := c.keepTokens
+	if keep <= 0 {
+		keep = 20000
+	}
+	target := min(keep, before/2)
+	cut, recent, split := 0, 0, 0
 	for i := len(c.history) - 1; i > 0; i-- {
 		recent += estimate(c.history[i : i+1])
 		if c.history[i].Role != "user" {
+			if c.history[i].Role == "assistant" && c.history[i-1].Role == "toolResult" {
+				if split == 0 || recent <= target {
+					split = i
+				}
+			}
 			continue
 		}
-		if i == 1 && c.history[0].Role == "user" && c.history[0].Timestamp == 0 {
+		if i == 1 && c.history[0].Role == "user" && c.history[0].Timestamp == 0 && len(c.history[0].Content) > 0 && strings.HasPrefix(c.history[0].Content[0].Text, "Summary of previous conversation:") {
 			break
 		}
 		cut = i
 		if recent >= target {
 			break
 		}
+	}
+	if cut == 0 {
+		cut = split
 	}
 	if cut == 0 {
 		return Compaction{}, errTooShort
@@ -82,6 +129,9 @@ func (c *Chat) Compact(ctx context.Context, instructions string) (Compaction, er
 		transcript[i] = m
 		transcript[i].Content = append([]agent.Block(nil), m.Content...)
 		for j, b := range m.Content {
+			if b.Type == "thinking" {
+				transcript[i].Content[j] = agent.Block{Type: "text", Text: "[thinking omitted]"}
+			}
 			if b.Type == "image" {
 				transcript[i].Content[j] = agent.Block{Type: "text", Text: "[attached image omitted]"}
 			}
