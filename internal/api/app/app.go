@@ -131,11 +131,13 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 	}
 	names, search, include := splitMCP(names)
 	exclude, noSearch, omit := splitMCP(exclude)
+	disabled = disabled || o.DisabledBuiltins["codemode"]
+	noSearch = noSearch || o.DisabledBuiltins["tool-search"]
 	local, err := tools.New(names, exclude)
 	if err != nil {
 		return err
 	}
-	if o.NoMCP || o.NoTools {
+	if o.NoMCP || o.NoTools || o.DisabledBuiltins["mcp"] {
 		o.MCP = ""
 	}
 	set, err := mcp.Connect(ctx, local, o.MCP)
@@ -200,7 +202,7 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 	var active chat.Tools = set
 	var hooks *extensions.Set
 	commands := lib.Commands()
-	if !o.NoExtensions && len(o.Extensions) > 0 {
+	if len(o.Extensions) > 0 {
 		ext, err := extensions.New(ctx, set, o.Extensions, o.NoTools, o.Exclude)
 		if err != nil {
 			return err

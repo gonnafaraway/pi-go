@@ -12,18 +12,26 @@ import (
 )
 
 func loadPackages(ctx context.Context, o *env.Options, w io.Writer) error {
-	explicit := o.Extensions
-	if o.NoExtensions {
-		explicit = nil
-	}
-	resources, err := packages.Load(ctx, o.ResourceDirs, explicit, o.Offline, w)
+	selected, err := packages.Extensions(o.ResourceDirs, o.Extensions, o.NoExtensions)
 	if err != nil {
 		return err
 	}
-	o.ThemeFiles = resources.Themes
-	if !o.NoExtensions {
-		o.Extensions = unique(resources.Extensions)
+	o.DisabledBuiltins = selected.Disabled
+	resources, err := packages.Load(ctx, o.ResourceDirs, nil, o.Offline, w)
+	if err != nil {
+		return err
 	}
+	extra, err := packages.Explicit(ctx, o.AgentDir, selected.Explicit, o.Offline)
+	if err != nil {
+		return err
+	}
+	if o.NoExtensions {
+		resources.Extensions = nil
+	}
+	o.Extensions = unique(append(append(extra.Extensions, resources.Extensions...), selected.Files...))
+	o.ThemeFiles = unique(append(extra.Themes, resources.Themes...))
+	resources.Skills = append(extra.Skills, resources.Skills...)
+	resources.Prompts = append(extra.Prompts, resources.Prompts...)
 	if !o.NoPrompts {
 		o.Prompts = joinPaths(resources.Prompts, o.Prompts)
 	}

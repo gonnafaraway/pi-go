@@ -239,6 +239,19 @@ func (r *Resources) merge(other Resources) {
 // Load resolves only scopes approved by the caller. A broken package cannot
 // prevent remaining resources from being discovered.
 func Load(ctx context.Context, dirs, explicit []string, offline bool, w io.Writer) (Resources, error) {
+	r, err := configured(ctx, dirs, offline, w)
+	if err != nil || len(explicit) == 0 {
+		return r, err
+	}
+	if len(dirs) == 0 {
+		return r, errors.New("missing package directory")
+	}
+	extra, err := Explicit(ctx, dirs[0], explicit, offline)
+	r.merge(extra)
+	return r, err
+}
+
+func configured(ctx context.Context, dirs []string, offline bool, w io.Writer) (Resources, error) {
 	type scoped struct {
 		entry
 		dir string
@@ -298,16 +311,25 @@ func Load(ctx context.Context, dirs, explicit []string, offline bool, w io.Write
 		}
 		r.merge(found)
 	}
+	return r, ctx.Err()
+}
+
+// Explicit resolves only sources passed by the caller.
+func Explicit(ctx context.Context, dir string, explicit []string, offline bool) (Resources, error) {
+	var r Resources
 	for _, raw := range explicit {
 		s, err := parse(".", raw)
 		if err != nil {
 			return r, err
 		}
-		root, err := s.resolve(ctx, filepath.Join(dirs[0], "tmp", "extensions"), false, offline)
+		root, err := s.resolve(ctx, filepath.Join(dir, "tmp", "extensions"), false, offline)
 		if err != nil {
 			return r, err
 		}
 		found, err := discover(root, declaration{})
+		if err == nil && len(found.Extensions) == 0 {
+			found.Extensions, err = entryPoints(root)
+		}
 		if err != nil {
 			return r, err
 		}

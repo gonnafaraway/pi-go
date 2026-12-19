@@ -17,6 +17,7 @@ import (
 )
 
 type Options struct {
+	DisabledBuiltins                                                                          map[string]bool
 	Token                                                                                     func(context.Context) (string, error)
 	ResourceDirs, ThemeFiles                                                                  []string
 	Offline                                                                                   bool
