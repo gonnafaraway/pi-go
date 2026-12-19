@@ -206,26 +206,35 @@ func (c *Chat) loop(ctx context.Context, pending []Input, emit func(agent.Event)
 		if err != nil {
 			return fmt.Errorf("complete turn: %w", err)
 		}
+		truncated := m.StopReason == "length"
+		if len(m.Content) == 0 && truncated {
+			return errors.New("model reached its output token limit without returning content")
+		}
 		if len(m.Content) == 0 {
 			return errors.New("empty model reply")
 		}
 		m.Role = "assistant"
-		m.StopReason = "stop"
-		for _, b := range m.Content {
-			if b.Type == "toolCall" {
-				m.StopReason = "toolUse"
+		if !truncated {
+			m.StopReason = "stop"
+			for _, b := range m.Content {
+				if b.Type == "toolCall" {
+					m.StopReason = "toolUse"
+				}
 			}
 		}
 		if err := c.record(m, emit); err != nil {
 			return err
 		}
-		results, err := c.execute(ctx, m.Content, emit)
+		results, err := c.execute(ctx, m.Content, truncated, emit)
 		if err != nil {
 			return err
 		}
 		emit(agent.Event{Type: "turn_end", Message: &m, ToolResults: results})
 		if err := ctx.Err(); err != nil {
 			return err
+		}
+		if truncated && len(results) == 0 {
+			return errors.New("model response was truncated at the output token limit")
 		}
 		if c.autoCompact && m.Usage != nil && m.Usage.Input > c.window() {
 			if err := c.autoCompactHistory(ctx, "overflow", false, emit); err != nil && !errors.Is(err, errTooShort) {

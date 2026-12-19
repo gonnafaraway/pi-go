@@ -108,7 +108,10 @@ func completionStream(r io.Reader, delta func(string), m *agent.Message, listene
 			return nil
 		}
 		choice := event.Choices[0]
-		if choice.Reason == "length" || choice.Reason == "content_filter" {
+		if choice.Reason == "length" {
+			m.StopReason = "length"
+		}
+		if choice.Reason == "content_filter" {
 			return fmt.Errorf("incomplete response: %s", choice.Reason)
 		}
 		d := choice.Delta
@@ -136,6 +139,9 @@ func completionStream(r io.Reader, delta func(string), m *agent.Message, listene
 	}
 	for i := range len(calls) {
 		f := calls[i]
+		if m.StopReason == "length" {
+			f.Function.Arguments = "{}"
+		}
 		b, err := call(f.ID, f.Function.Name, f.Function.Arguments)
 		if err != nil {
 			return nil, err

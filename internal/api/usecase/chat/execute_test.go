@@ -43,7 +43,7 @@ func TestOrderedParallelResults(t *testing.T) {
 		{Type: "toolCall", ID: "two", Name: "read", Arguments: json.RawMessage("2")},
 	}
 	go func() { <-tc.entered; <-tc.entered; close(tc.unblock) }()
-	results, err := c.execute(ctx, calls, func(agent.Event) {})
+	results, err := c.execute(ctx, calls, false, func(agent.Event) {})
 	if err != nil || ctx.Err() != nil || len(results) != 2 || results[0].IsError || results[1].IsError || tc.results[0] != "one" || tc.results[1] != "two" {
 		t.Fatalf("results %v err %v", results, err)
 	}

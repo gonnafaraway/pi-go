@@ -92,6 +92,7 @@ func anthropicStream(r io.Reader, delta func(string), m *agent.Message, listener
 	}
 	var blocks []agent.Block
 	var id, name, kind string
+	var argumentErr error
 	var value, signature strings.Builder
 	err := stream(r, func(data []byte) error {
 		var e struct {
@@ -181,7 +182,11 @@ func anthropicStream(r io.Reader, delta func(string), m *agent.Message, listener
 			case "tool_use":
 				b, err := call(id, name, value.String())
 				if err != nil {
-					return err
+					if id == "" || name == "" {
+						return err
+					}
+					argumentErr = err
+					b, _ = call(id, name, "{}")
 				}
 				blocks = append(blocks, b)
 			}
@@ -191,7 +196,7 @@ func anthropicStream(r io.Reader, delta func(string), m *agent.Message, listener
 			kind = ""
 		case "message_delta":
 			if e.Delta.Stop == "max_tokens" {
-				return fmt.Errorf("response reached token limit")
+				m.StopReason = "length"
 			}
 		case "message_stop":
 			if kind != "" {
@@ -201,5 +206,8 @@ func anthropicStream(r io.Reader, delta func(string), m *agent.Message, listener
 		}
 		return nil
 	})
+	if err == nil && argumentErr != nil && m.StopReason != "length" {
+		return nil, argumentErr
+	}
 	return blocks, err
 }

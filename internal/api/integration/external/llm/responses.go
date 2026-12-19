@@ -193,10 +193,11 @@ func responsesStream(r io.Reader, delta func(string), m *agent.Message, listener
 			Index                           int `json:"output_index"`
 			Item                            outputItem
 			Response                        struct {
-				Status string
-				Output []outputItem
-				Usage  *tokenUsage
-				Error  struct{ Message string }
+				Status     string
+				Incomplete struct{ Reason string } `json:"incomplete_details"`
+				Output     []outputItem
+				Usage      *tokenUsage
+				Error      struct{ Message string }
 			}
 		}
 		if err := json.Unmarshal(data, &e); err != nil {
@@ -244,10 +245,12 @@ func responsesStream(r io.Reader, delta func(string), m *agent.Message, listener
 			if err := merge(e.Index, e.Item); err != nil {
 				return err
 			}
-		case "response.failed", "response.incomplete", "error":
+		case "response.failed", "error":
 			return fmt.Errorf("%s: %s%s", e.Type, e.Message, e.Response.Error.Message)
-		case "response.completed":
-			if e.Response.Status != "" && e.Response.Status != "completed" {
+		case "response.completed", "response.incomplete":
+			if e.Type == "response.incomplete" && e.Response.Incomplete.Reason == "max_output_tokens" && (e.Response.Status == "" || e.Response.Status == "incomplete") {
+				m.StopReason = "length"
+			} else if e.Type == "response.incomplete" || e.Response.Status != "" && e.Response.Status != "completed" {
 				return fmt.Errorf("response status: %s", e.Response.Status)
 			}
 			if e.Response.Usage != nil {
@@ -312,6 +315,9 @@ func responsesStream(r io.Reader, delta func(string), m *agent.Message, listener
 		case "function_call":
 			if item.CallID == "" || item.Name == "" {
 				return nil, io.ErrUnexpectedEOF
+			}
+			if m.StopReason == "length" {
+				item.Arguments = "{}"
 			}
 			if item.Arguments == "" && args[i] != nil {
 				item.Arguments = args[i].String()

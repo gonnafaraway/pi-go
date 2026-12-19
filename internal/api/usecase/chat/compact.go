@@ -146,6 +146,9 @@ func (c *Chat) Compact(ctx context.Context, instructions string) (Compaction, er
 	if err != nil {
 		return Compaction{}, fmt.Errorf("summarize: %w", err)
 	}
+	if response.StopReason == "length" {
+		return Compaction{}, errors.New("summary reached the output token limit")
+	}
 	var parts []string
 	for _, b := range response.Content {
 		if b.Type == "text" {

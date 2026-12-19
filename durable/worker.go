@@ -84,11 +84,16 @@ func (s *checkpoint) response(m pi.Message, err error) {
 	}
 	m.Role = "assistant"
 	m.Timestamp = time.Now().UnixMilli()
-	m.StopReason = "stop"
+	truncated := m.StopReason == "length"
+	if !truncated {
+		m.StopReason = "stop"
+	}
 	for _, b := range m.Content {
 		if b.Type == "toolCall" {
 			s.Pending = append(s.Pending, b)
-			m.StopReason = "toolUse"
+			if !truncated {
+				m.StopReason = "toolUse"
+			}
 		}
 	}
 	s.Messages = append(s.Messages, m)
@@ -113,6 +118,16 @@ func (s *checkpoint) response(m pi.Message, err error) {
 	s.Turns++
 	s.Phase = ""
 	s.Attempts = 0
+	if truncated {
+		if len(s.Pending) == 0 {
+			s.finish(nil, "response reached the output token limit")
+			return
+		}
+		for len(s.Pending) > 0 {
+			s.result(nil, errors.New("tool skipped at output token limit, re-issue with complete arguments"))
+		}
+		return
+	}
 	if len(s.Pending) == 0 {
 		s.finish(&m, "")
 	}

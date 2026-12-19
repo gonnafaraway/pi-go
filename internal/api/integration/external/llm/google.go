@@ -163,6 +163,9 @@ func googleStream(r io.Reader, delta func(string), m *agent.Message, listeners .
 		switch first.FinishReason {
 		case "":
 			return nil
+		case "MAX_TOKENS":
+			m.StopReason = "length"
+			fallthrough
 		case "STOP":
 			complete = true
 			return io.EOF
