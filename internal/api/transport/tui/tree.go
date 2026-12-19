@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
@@ -31,44 +32,28 @@ func (s *screen) openTree(command string) {
 	p := &treePicker{command: command}
 	labels := s.log.Labels()
 	leaf := s.log.Leaf()
-	var visit func([]*session.Node, int)
-	visit = func(nodes []*session.Node, depth int) {
-		for _, node := range nodes {
-			e := node.Entry
-			head, description := e.Type, e.Summary
-			if e.Message != nil {
-				head = e.Message.Role
-				description = session.Text(*e.Message)
-			}
-			if e.Type != "label" && (command != "/fork" || head == "user") {
-				mark := " "
-				if leaf != nil && *leaf == e.ID {
-					mark = "●"
-					p.cursor = len(p.rows)
-				}
-				label := labels[e.ID]
-				if label != "" {
-					label = "[" + label + "] "
-				}
-				text := fmt.Sprintf(
-					"%s %s%s%s  %s  %s",
-					mark,
-					strings.Repeat("  ", min(depth, 8)),
-					label,
-					head,
-					strings.Join(strings.Fields(safe(description)), " "),
-					e.ID,
-				)
-				p.rows = append(p.rows, treeRow{e.ID, strings.NewReplacer("\n", " ", "\t", " ").Replace(safe(text))})
-			}
-			level := depth
-			if len(node.Children) > 1 {
-				level++
-			}
-			visit(node.Children, level)
+	p.rows = make([]treeRow, 0, s.log.EntryCount())
+	s.log.WalkTree(func(e *session.Entry, depth int) {
+		head, description := e.Type, e.Summary
+		if e.Message != nil {
+			head = e.Message.Role
+			description = session.Text(*e.Message)
 		}
-	}
-	visit(s.log.Tree(), 0)
+		if e.Type == "label" || command == "/fork" && head != "user" {
+			return
+		}
+		mark := " "
+		if leaf != nil && *leaf == e.ID {
+			mark = "●"
+			p.cursor = len(p.rows)
+		}
+		label := labels[e.ID]
+		if label != "" {
+			label = "[" + label + "] "
+		}
+		text := treeLine(mark, depth, label, head, description, e.ID)
+		p.rows = append(p.rows, treeRow{e.ID, text})
+	})
 	if len(p.rows) == 0 {
 		s.status = "No matching session entries"
 		return
@@ -78,6 +63,36 @@ func (s *screen) openTree(command string) {
 		p.cursor = len(p.rows) - 1
 	}
 	s.picker = p
+}
+
+func treeLine(mark string, depth int, label, head, description, id string) string {
+	var text strings.Builder
+	indent := min(8, depth) * 2
+	text.Grow(len(mark) + indent + len(label) + len(head) + len(description) + len(id) + 5)
+	text.WriteString(mark)
+	text.WriteString(strings.Repeat(" ", indent+1))
+	text.WriteString(label)
+	text.WriteString(head)
+	text.WriteString("  ")
+	space := false
+	for field := range strings.FieldsSeq(description) {
+		if space {
+			text.WriteByte(' ')
+		}
+		text.WriteString(field)
+		space = true
+	}
+	text.WriteString("  ")
+	text.WriteString(id)
+	return strings.Map(func(r rune) rune {
+		if r == '\n' || r == '\t' {
+			return ' '
+		}
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, text.String())
 }
 
 func (s *screen) treeKey(key tea.KeyPressMsg) tea.Cmd {
