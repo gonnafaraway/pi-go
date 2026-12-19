@@ -17,7 +17,7 @@ var bundled []byte
 
 type Compatibility struct {
 	ImageInput           string `json:"imageInput,omitempty"`
-	SendImageOptInHeader bool   `json:"sendImageOptInHeader,omitempty"`
+	SendImageOptInHeader *bool  `json:"sendImageOptInHeader,omitempty"`
 	Adaptive             bool   `json:"forceAdaptiveThinking,omitempty"`
 }
 
@@ -101,6 +101,10 @@ func (m Model) clone() Model {
 	}
 	if m.Compat != nil {
 		c := *m.Compat
+		if c.SendImageOptInHeader != nil {
+			v := *c.SendImageOptInHeader
+			c.SendImageOptInHeader = &v
+		}
 		m.Compat = &c
 	}
 	m.ThinkingLevelMap = maps.Clone(m.ThinkingLevelMap)

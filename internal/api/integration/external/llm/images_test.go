@@ -74,7 +74,7 @@ func TestImageErrors(t *testing.T) {
 			w.WriteHeader(tc.status)
 			_, _ = w.Write([]byte(tc.body))
 		}))
-		c := pi.Client{HTTP: server.Client(), BaseURL: server.URL, API: tc.api, Model: "test"}
+		c := pi.Client{HTTP: server.Client(), BaseURL: server.URL, API: tc.api, Model: "test", Key: "test"}
 		input := []pi.Block{{Type: "text", Text: "prompt"}}
 		result, err := c.GenerateImages(t.Context(), input, pi.ImagesOptions{})
 		if err == nil || result.StopReason != "error" || len(result.Output) != 0 {

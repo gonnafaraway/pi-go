@@ -78,9 +78,10 @@ func (c Client) postJSON(ctx context.Context, m catalog.Model, path string, body
 		}
 	}
 	req.Header.Set("Content-Type", "application/json")
-	if key != "" {
-		req.Header.Set("Authorization", "Bearer "+key)
+	if key == "" {
+		return fmt.Errorf("no API key for provider %s", m.Provider)
 	}
+	req.Header.Set("Authorization", "Bearer "+key)
 	for _, set := range []map[string]string{m.Headers, headers, c.Headers} {
 		for k, v := range set {
 			req.Header.Set(k, v)
@@ -112,30 +113,46 @@ func (c Client) postJSON(ctx context.Context, m catalog.Model, path string, body
 }
 
 func piUsage(raw json.RawMessage, m catalog.Model) *agent.Usage {
-	var u agent.Usage
-	var fields struct {
-		Input, Output, TotalTokens *int
-		Cost                       *struct{ Total *float64 }
-	}
-	if json.Unmarshal(raw, &fields) != nil || json.Unmarshal(raw, &u) != nil {
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(raw, &fields) != nil {
 		return nil
 	}
-	reported := fields.Cost != nil && fields.Cost.Total != nil
-	if fields.Input == nil && fields.Output == nil && !reported {
+	count := func(key string) (int, bool) {
+		var value *int
+		if json.Unmarshal(fields[key], &value) != nil || value == nil {
+			return 0, false
+		}
+		return max(0, *value), true
+	}
+	input, hasInput := count("input")
+	output, hasOutput := count("output")
+	var price struct{ Total *float64 }
+	reported := json.Unmarshal(fields["cost"], &price) == nil && price.Total != nil
+	if !hasInput && !hasOutput && !reported {
 		return nil
 	}
-	u.Input = max(0, u.Input)
-	u.Output = max(0, u.Output)
-	u.CacheRead = max(0, u.CacheRead)
-	u.CacheWrite = max(0, u.CacheWrite)
-	if fields.TotalTokens == nil || u.TotalTokens < 0 {
-		u.TotalTokens = u.Input + u.Output + u.CacheRead + u.CacheWrite
+	u := agent.Usage{Input: input, Output: output}
+	u.CacheRead, _ = count("cacheRead")
+	u.CacheWrite, _ = count("cacheWrite")
+	u.Reasoning, _ = count("reasoning")
+	if images, ok := count("imageOutput"); ok {
+		u.ImageOutput = &images
 	}
-	if !reported {
-		cost := m.Estimate(u)
-		u.Cost = &cost
-	} else {
-		u.Cost.Total = max(0, u.Cost.Total)
+	u.TotalTokens = u.Input + u.Output + u.CacheRead + u.CacheWrite
+	var total *int
+	if json.Unmarshal(fields["totalTokens"], &total) == nil && total != nil && *total >= 0 {
+		u.TotalTokens = *total
 	}
+	cost := m.Estimate(u)
+	if reported {
+		cost = agent.Cost{}
+		_ = json.Unmarshal(fields["cost"], &cost)
+		cost.Total = max(0, *price.Total)
+		cost.Input = max(0, cost.Input)
+		cost.Output = max(0, cost.Output)
+		cost.CacheRead = max(0, cost.CacheRead)
+		cost.CacheWrite = max(0, cost.CacheWrite)
+	}
+	u.Cost = &cost
 	return &u
 }

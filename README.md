@@ -78,6 +78,25 @@ Use `/help` for commands. `/model` (Ctrl+L) and `/thinking` open searchable sele
 
 The bundled [Pi catalog](https://pi.dev/api/models/revisions/sha256-06f4aa900bf508b51715f729198d49f942a0f4e07cfb4b628bf28c00d32b371b?types=chat,image,classifier) matches the upstream Nix pin. Search with `pi --list-models gemini` or `pi.SearchModels("chat", "gemini")`. The SDK can also search image and classifier metadata. RPC session cost estimates multiply reported usage by the snapshot's per-million token rates. These estimates omit provider-specific tier adjustments and unreported usage. Always check actual billing with the provider.
 
+### Classification
+
+`client.Classify(ctx, input, pi.ClassifierOptions{})` accepts a `pi.ClassifierContext` with a state object, optional image blocks and named questions. Set `Criteria` to a map of choices or the meanings of "true" and "false". Use `Levels` for ordered scores. The result retains reported usage even when an answer is refused. Callers must supply a key or token resolver. Cloudflare also requires a base URL containing the account ID.
+
+```go
+input := pi.ClassifierContext{
+    State: map[string]any{"testOutput": "ok example.org/demo"},
+    Questions: map[string]pi.ClassifierQuestion{
+        "passed": {Type: "bool", Instructions: "Did the test pass?",
+            Criteria: map[string]string{"true": "passed", "false": "failed"}},
+    },
+}
+result, err := client.Classify(ctx, input, pi.ClassifierOptions{})
+if err != nil {
+    return err
+}
+fmt.Println(*result.Answers["passed"].Probability)
+```
+
 ### Image generation
 
 Call `client.GenerateImages(ctx, []pi.Block{{Type: "text", Text: prompt}}, pi.ImagesOptions{AspectRatio: "1:1", Size: "1K"})` with a `pi.Client` configured with `HTTP`, `Provider`, `Model` and `Key` or `Token`. Use `pi.LookupModel("image", provider, id)` to inspect the endpoint and capabilities. For a custom model, provide `BaseURL` and `API`. Supported APIs are `openrouter-images`, `openrouter-chat-images` and `pi-image`. Output contains text and inline base64 image blocks. On failure check both the Go error and the returned result for reported usage. The client makes one request per call.
