@@ -58,7 +58,7 @@ func (c *Chat) compactIfNeeded(ctx context.Context, emit func(agent.Event)) erro
 	} else if reserve <= 0 {
 		reserve = min(16384, window/4)
 	}
-	if estimate(c.history) <= window-min(reserve, window-1) {
+	if c.contextTokens() <= window-min(reserve, window-1) {
 		return nil
 	}
 	err := c.autoCompactHistory(ctx, "threshold", false, emit)
@@ -91,7 +91,7 @@ func (c *Chat) Compact(ctx context.Context, instructions string) (Compaction, er
 	if !ok {
 		return Compaction{}, errors.New("journal does not support compaction")
 	}
-	before := estimate(c.history)
+	before := c.contextTokens()
 	keep := c.keepTokens
 	if c.tokenLimits != nil {
 		_, keep = c.tokenLimits()
@@ -175,6 +175,8 @@ func (c *Chat) Compact(ctx context.Context, instructions string) (Compaction, er
 		return Compaction{}, err
 	}
 	c.history = log.History()
+	c.usageStart = len(c.history)
+	c.awaitingUsage = true
 	return Compaction{
 		Summary:              summary,
 		TokensBefore:         before,

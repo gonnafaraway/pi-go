@@ -44,6 +44,7 @@ type object = map[string]any
 // State transitions and output share a lock. A completed agent_end is a barrier:
 // callers may immediately submit another prompt without racing the old worker.
 type server struct {
+	usage      *chat.ContextUsage
 	compacting bool
 	shell      bool
 	mu         sync.Mutex
@@ -88,6 +89,7 @@ func Serve(ctx context.Context, in io.Reader, out io.Writer, c *chat.Chat, state
 		}
 		if err == nil && req.Type == "bash" && s.cancel == nil && s.state.Bash != nil {
 			run, cancel := context.WithCancel(ctx)
+			s.usage = s.chat.ContextUsage()
 			s.cancel = cancel
 			s.done = make(chan struct{})
 			s.shell = true
@@ -244,6 +246,7 @@ func (s *server) handle(ctx context.Context, r request) (any, error) {
 		}
 		if r.Type == "prompt" && s.cancel == nil {
 			run, cancel := context.WithCancel(ctx)
+			s.usage = s.chat.ContextUsage()
 			s.cancel = cancel
 			s.done = make(chan struct{})
 			go s.run(run, r.Message, r.Images)
@@ -278,6 +281,9 @@ func (s *server) run(ctx context.Context, text string, images []agent.Block) {
 		case "agent_end":
 			end = e
 			return
+		}
+		if e.Type == "message_end" || e.Type == "auto_compaction_end" {
+			s.usage = s.chat.ContextUsage()
 		}
 		s.send(e)
 	}

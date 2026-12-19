@@ -92,6 +92,15 @@ func (s *screen) command(text string) (tea.Cmd, bool) {
 				stats.Cost,
 			),
 		)
+		if usage := s.chat.ContextUsage(); usage != nil {
+			if usage.Tokens == nil {
+				s.note(fmt.Sprintf("Context pending next response · %d token window", usage.ContextWindow))
+			} else {
+				s.note(
+					fmt.Sprintf("Context %d / %d tokens (%.1f%%)", *usage.Tokens, usage.ContextWindow, *usage.Percent),
+				)
+			}
+		}
 	case "/name":
 		err = s.log.Rename(arg)
 	case "/label":

@@ -22,6 +22,8 @@ type Tools interface {
 type Journal interface{ Append(agent.Message) error }
 
 type Chat struct {
+	usageStart                int
+	awaitingUsage             bool
 	maxTurns                  int
 	validators                validator.Calls
 	tokenLimits               func() (int, int)
@@ -247,7 +249,7 @@ func (c *Chat) loop(ctx context.Context, pending []Input, emit func(agent.Event)
 		if truncated && len(results) == 0 {
 			return errors.New("model response was truncated at the output token limit")
 		}
-		if c.autoCompact && m.Usage != nil && m.Usage.Input > c.window() {
+		if c.autoCompact && usageTokens(m) > c.window() {
 			if err := c.autoCompactHistory(ctx, "overflow", false, emit); err != nil && !errors.Is(err, errTooShort) {
 				return err
 			}
@@ -269,6 +271,7 @@ func (c *Chat) loop(ctx context.Context, pending []Input, emit func(agent.Event)
 func (c *Chat) Switch(log Journal, history []agent.Message) {
 	c.log = log
 	c.history = history
+	c.resetUsage()
 	if s, ok := c.tools.(interface{ SetJournal(Journal) }); ok {
 		s.SetJournal(log)
 	}

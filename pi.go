@@ -12,6 +12,7 @@ import (
 )
 
 type (
+	ContextUsage       = chat.ContextUsage
 	ClassifierOptions  = llm.ClassifierOptions
 	ClassifierContext  = llm.ClassifierContext
 	ClassifierAnswer   = llm.ClassifierAnswer
