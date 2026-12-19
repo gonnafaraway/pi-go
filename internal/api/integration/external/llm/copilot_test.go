@@ -1,9 +1,10 @@
 package llm
 
 import (
-	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 	"net/http"
 	"testing"
+
+	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 )
 
 func TestCopilotHeaders(t *testing.T) {

@@ -17,6 +17,7 @@ jobs:
       - run: go vet ./...
       - run: go test ./...
       - run: go build ./cmd/pi
+      - run: go build ./cmd/pi-env
       - if: runner.os == 'Linux'
         run: |
           test -z "$(gofmt -l .)"

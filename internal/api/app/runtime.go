@@ -4,6 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 	"github.com/gonnafaraway/pi-go/internal/api/env"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/external/llm"
@@ -14,10 +19,6 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/api/service/resources"
 	"github.com/gonnafaraway/pi-go/internal/api/service/toolsearch"
 	"github.com/gonnafaraway/pi-go/internal/api/usecase/chat"
-	"io"
-	"os"
-	"path/filepath"
-	"strings"
 )
 
 type runtimeResources struct {

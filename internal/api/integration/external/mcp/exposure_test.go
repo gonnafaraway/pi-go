@@ -2,8 +2,9 @@ package mcp
 
 import (
 	"encoding/json"
-	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 	"testing"
+
+	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 )
 
 func TestOrderedExposure(t *testing.T) {

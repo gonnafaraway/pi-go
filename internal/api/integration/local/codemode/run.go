@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -17,7 +18,7 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 	"github.com/gonnafaraway/pi-go/internal/api/service/toolsearch"
 	"github.com/gonnafaraway/pi-go/internal/api/usecase/chat"
-	"strconv"
+	"github.com/gonnafaraway/pi-go/internal/api/validator"
 )
 
 //go:embed runtime.js
@@ -29,8 +30,9 @@ type storage interface {
 }
 
 type Set struct {
-	base chat.Tools
-	log  storage
+	validators validator.Calls
+	base       chat.Tools
+	log        storage
 }
 
 func New(base chat.Tools) *Set           { return &Set{base: base} }
@@ -87,7 +89,7 @@ func (s *Set) call(ctx context.Context, name string, args json.RawMessage) (any,
 		if d.Name != name || name == "codemode" {
 			continue
 		}
-		call, err := agent.ValidateCall([]agent.Tool{d}, agent.Block{Type: "toolCall", Name: name, Arguments: args})
+		call, err := s.validators.Validate([]agent.Tool{d}, agent.Block{Type: "toolCall", Name: name, Arguments: args})
 		if err != nil {
 			return nil, err
 		}

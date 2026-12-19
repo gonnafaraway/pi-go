@@ -3,14 +3,15 @@ package env_test
 import (
 	"context"
 	"encoding/json"
-	pi "github.com/gonnafaraway/pi-go"
-	"github.com/gonnafaraway/pi-go/env"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 	"time"
+
+	pi "github.com/gonnafaraway/pi-go"
+	"github.com/gonnafaraway/pi-go/env"
 )
 
 func TestPipeProcess(t *testing.T) {

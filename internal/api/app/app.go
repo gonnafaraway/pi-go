@@ -17,11 +17,8 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 	"github.com/gonnafaraway/pi-go/internal/api/env"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/external/llm"
-
 	"github.com/gonnafaraway/pi-go/internal/api/integration/local/packages"
-
 	"github.com/gonnafaraway/pi-go/internal/api/repository/session"
-
 	"github.com/gonnafaraway/pi-go/internal/api/transport/cli"
 	"github.com/gonnafaraway/pi-go/internal/api/transport/rpc"
 	"github.com/gonnafaraway/pi-go/internal/api/transport/tui"

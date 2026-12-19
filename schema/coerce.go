@@ -3,11 +3,12 @@ package schema
 import (
 	"encoding/json"
 	"fmt"
-	js "github.com/santhosh-tekuri/jsonschema/v6"
 	"math"
 	"slices"
 	"strconv"
 	"strings"
+
+	js "github.com/santhosh-tekuri/jsonschema/v6"
 )
 
 func convert(s *js.Schema, v any, depth int, budget *int) any {

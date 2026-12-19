@@ -1,9 +1,10 @@
 package app
 
 import (
+	"testing"
+
 	"github.com/gonnafaraway/pi-go/internal/api/env"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/external/llm"
-	"testing"
 )
 
 func TestSwitchRetainsReloadedPrompt(t *testing.T) {

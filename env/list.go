@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/gonnafaraway/pi-go/internal/api/integration/local/tools"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -13,6 +12,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/gonnafaraway/pi-go/internal/api/integration/local/tools"
 )
 
 type ListOptions struct {

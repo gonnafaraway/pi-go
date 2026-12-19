@@ -1,8 +1,9 @@
 package llm
 
 import (
-	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 	"net/http"
+
+	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 )
 
 func copilotHeaders(req *http.Request, history []agent.Message, key string) {

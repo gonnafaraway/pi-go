@@ -2,8 +2,9 @@ package sqlite
 
 import (
 	"database/sql"
-	_ "modernc.org/sqlite"
 	"testing"
+
+	_ "modernc.org/sqlite"
 )
 
 func TestMigrations(t *testing.T) {

@@ -1,0 +1,12 @@
+version: "2"
+formatters:
+  enable:
+    - gofmt
+    - gci
+  settings:
+    gci:
+      sections:
+        - standard
+        - default
+        - prefix(github.com/gonnafaraway/pi-go)
+      custom-order: true

@@ -3,11 +3,12 @@ package chat_test
 import (
 	"context"
 	"errors"
+	"strings"
+	"testing"
+
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 	"github.com/gonnafaraway/pi-go/internal/api/repository/session"
 	"github.com/gonnafaraway/pi-go/internal/api/usecase/chat"
-	"strings"
-	"testing"
 )
 
 type overflowing struct {

@@ -3,10 +3,11 @@ package chat
 import (
 	"context"
 	"encoding/json"
-	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
-	"github.com/gonnafaraway/pi-go/schema"
 	"strings"
 	"testing"
+
+	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
+	"github.com/gonnafaraway/pi-go/schema"
 )
 
 type checked struct{ calls []string }

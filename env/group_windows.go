@@ -1,9 +1,10 @@
 package env
 
 import (
-	"golang.org/x/sys/windows"
 	"os/exec"
 	"unsafe"
+
+	"golang.org/x/sys/windows"
 )
 
 func startGroup(cmd *exec.Cmd) (func(), error) {

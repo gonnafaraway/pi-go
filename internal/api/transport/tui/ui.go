@@ -14,7 +14,6 @@ import (
 	"charm.land/bubbles/v2/textarea"
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
-
 	"github.com/charmbracelet/x/term"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"

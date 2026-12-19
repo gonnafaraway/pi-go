@@ -3,9 +3,10 @@ package toolsearch
 import (
 	"context"
 	"encoding/json"
+	"testing"
+
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 	"github.com/gonnafaraway/pi-go/internal/api/repository/session"
-	"testing"
 )
 
 type catalog []agent.Tool

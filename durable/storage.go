@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	migrations "github.com/gonnafaraway/pi-go/chord/sqlite"
 	"io"
 	"os"
 	"path/filepath"
@@ -17,6 +16,8 @@ import (
 
 	"github.com/gofrs/flock"
 	_ "modernc.org/sqlite"
+
+	migrations "github.com/gonnafaraway/pi-go/chord/sqlite"
 )
 
 // A backend stores one immutable checkpoint per transaction. Only a single

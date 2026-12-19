@@ -1,16 +1,17 @@
 package app
 
 import (
-	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
-	"github.com/gonnafaraway/pi-go/internal/api/env"
-	"github.com/gonnafaraway/pi-go/internal/api/integration/external/llm"
-	"github.com/gonnafaraway/pi-go/internal/api/repository/session"
-	"github.com/gonnafaraway/pi-go/internal/api/usecase/chat"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
+	"github.com/gonnafaraway/pi-go/internal/api/env"
+	"github.com/gonnafaraway/pi-go/internal/api/integration/external/llm"
+	"github.com/gonnafaraway/pi-go/internal/api/repository/session"
+	"github.com/gonnafaraway/pi-go/internal/api/usecase/chat"
 )
 
 func TestReloadKeepsConversation(t *testing.T) {

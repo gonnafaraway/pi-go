@@ -1,38 +1,46 @@
-package agent
+// Package validator checks tool arguments before dispatch.
+package validator
 
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/gonnafaraway/pi-go/schema"
 	"sync"
+
+	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
+	"github.com/gonnafaraway/pi-go/schema"
 )
 
-var validators = struct {
-	sync.Mutex
+// Calls caches compiled schemas for one conversation or harness.
+type Calls struct {
+	mu    sync.Mutex
 	items map[string]*schema.Validator
-}{items: map[string]*schema.Validator{}}
+}
 
-func validator(parameters map[string]any) (*schema.Validator, error) {
+func (c *Calls) compile(parameters map[string]any) (*schema.Validator, error) {
 	data, err := json.Marshal(parameters)
 	if err != nil {
 		return nil, err
 	}
-	validators.Lock()
-	defer validators.Unlock()
-	if v := validators.items[string(data)]; v != nil {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.items == nil {
+		c.items = map[string]*schema.Validator{}
+	}
+	if v := c.items[string(data)]; v != nil {
 		return v, nil
 	}
 	v, err := schema.Compile(parameters)
 	if err != nil {
 		return nil, err
 	}
-	if len(validators.items) >= 128 {
-		clear(validators.items)
+	if len(c.items) >= 128 {
+		clear(c.items)
 	}
-	validators.items[string(data)] = v
+	c.items[string(data)] = v
 	return v, nil
 }
-func ValidateCall(defs []Tool, b Block) (Block, error) {
+
+func (c *Calls) Validate(defs []agent.Tool, b agent.Block) (agent.Block, error) {
 	for _, d := range defs {
 		if d.Name != b.Name {
 			continue
@@ -40,7 +48,7 @@ func ValidateCall(defs []Tool, b Block) (Block, error) {
 		if d.Parameters == nil {
 			return b, nil
 		}
-		v, err := validator(d.Parameters)
+		v, err := c.compile(d.Parameters)
 		if err != nil {
 			return b, fmt.Errorf("invalid schema for tool %q: %w", b.Name, err)
 		}

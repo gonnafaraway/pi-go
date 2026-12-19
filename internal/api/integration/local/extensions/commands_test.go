@@ -1,10 +1,11 @@
 package extensions
 
 import (
-	"github.com/gonnafaraway/pi-go/internal/api/integration/local/tools"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/gonnafaraway/pi-go/internal/api/integration/local/tools"
 )
 
 func TestCommandMetadata(t *testing.T) {

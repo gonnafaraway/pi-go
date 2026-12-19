@@ -6,11 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
-	"github.com/gonnafaraway/pi-go/internal/api/integration/local/tools"
 	"path"
 	"slices"
 	"strings"
+
+	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
+	"github.com/gonnafaraway/pi-go/internal/api/integration/local/tools"
 )
 
 // Tools dispatches only the configured tools through a single environment.

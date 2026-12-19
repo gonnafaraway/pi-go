@@ -4,9 +4,10 @@ package main
 import (
 	"context"
 	"fmt"
-	"github.com/gonnafaraway/pi-go/env"
 	"os"
 	"os/signal"
+
+	"github.com/gonnafaraway/pi-go/env"
 )
 
 func main() {

@@ -1,6 +1,9 @@
 /bin/
 /pi
 /pi.exe
+/pi-env
+/pi-env.exe
+/.idea/
 *.jsonl
 .env
 coverage.out

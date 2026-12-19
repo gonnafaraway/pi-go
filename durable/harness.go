@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 
 	pi "github.com/gonnafaraway/pi-go"
+	"github.com/gonnafaraway/pi-go/internal/api/validator"
 	"github.com/gonnafaraway/pi-go/telemetry"
 )
 
@@ -82,18 +83,19 @@ type checkpoint struct {
 }
 
 type Harness struct {
-	mu      sync.Mutex
-	storage backend
-	lock    *flock.Flock
-	options Options
-	rows    map[string][]byte
-	running map[string]context.CancelFunc
-	changed chan struct{}
-	ctx     context.Context
-	cancel  context.CancelFunc
-	wg      sync.WaitGroup
-	failed  error
-	closed  bool
+	validators validator.Calls
+	mu         sync.Mutex
+	storage    backend
+	lock       *flock.Flock
+	options    Options
+	rows       map[string][]byte
+	running    map[string]context.CancelFunc
+	changed    chan struct{}
+	ctx        context.Context
+	cancel     context.CancelFunc
+	wg         sync.WaitGroup
+	failed     error
+	closed     bool
 }
 
 type Conversation struct {

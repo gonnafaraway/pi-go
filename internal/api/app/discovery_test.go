@@ -1,11 +1,12 @@
 package app
 
 import (
-	"github.com/gonnafaraway/pi-go/internal/api/env"
 	"io"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/gonnafaraway/pi-go/internal/api/env"
 )
 
 func TestExtensionTrustBoundary(t *testing.T) {

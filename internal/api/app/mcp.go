@@ -5,9 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/gonnafaraway/pi-go/internal/api/env"
-	"github.com/gonnafaraway/pi-go/internal/api/integration/external/mcp"
-	"github.com/gonnafaraway/pi-go/internal/api/integration/local/packages"
 	"io"
 	"net/http"
 	"net/url"
@@ -17,6 +14,10 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/gonnafaraway/pi-go/internal/api/env"
+	"github.com/gonnafaraway/pi-go/internal/api/integration/external/mcp"
+	"github.com/gonnafaraway/pi-go/internal/api/integration/local/packages"
 )
 
 var variableName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
