@@ -71,7 +71,8 @@ type Model struct {
 
 type index struct {
 	models []Model
-	byKind map[[3]string]Model
+	labels []string
+	byKind map[[3]string]int
 }
 
 var load = sync.OnceValues(func() (index, error) {
@@ -79,12 +80,13 @@ var load = sync.OnceValues(func() (index, error) {
 	if err := json.Unmarshal(bundled, &providers); err != nil {
 		return index{}, err
 	}
-	result := index{byKind: map[[3]string]Model{}}
+	result := index{byKind: map[[3]string]int{}}
 	for _, provider := range slices.Sorted(maps.Keys(providers)) {
 		for _, m := range providers[provider] {
 			m.Provider = provider
+			result.byKind[[3]string{m.Type, provider, m.ID}] = len(result.models)
 			result.models = append(result.models, m)
-			result.byKind[[3]string{m.Type, provider, m.ID}] = m
+			result.labels = append(result.labels, strings.ToLower(provider+"/"+m.ID+" "+m.Name))
 		}
 	}
 	return result, nil
@@ -123,9 +125,11 @@ func LookupKind(kind, provider, id string) (Model, bool) {
 	if err != nil {
 		return Model{}, false
 	}
-	m, ok := db.byKind[[3]string{kind, provider, id}]
-	m = m.clone()
-	return m, ok
+	i, ok := db.byKind[[3]string{kind, provider, id}]
+	if !ok {
+		return Model{}, false
+	}
+	return db.models[i].clone(), true
 }
 
 func Search(kind, query string) ([]Model, error) {
@@ -135,16 +139,15 @@ func Search(kind, query string) ([]Model, error) {
 	}
 	var result []Model
 	words := strings.Fields(strings.ToLower(query))
-	for _, m := range db.models {
+	for i, label := range db.labels {
+		m := &db.models[i]
 		if kind != "" && kind != m.Type {
 			continue
 		}
-		label := strings.ToLower(m.Provider + "/" + m.ID + " " + m.Name)
 		if slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(label, w) }) {
 			continue
 		}
-		m = m.clone()
-		result = append(result, m)
+		result = append(result, m.clone())
 	}
 	return result, nil
 }

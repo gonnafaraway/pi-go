@@ -227,6 +227,8 @@ Large shell outputs are truncated to their tail. The full output is retained in 
 
 ## Development
 
+Run `make bench` for local benchmarks. [Reproduce the upstream comparison](benchmarks/README.md) with the pinned Node packages and Chord checkout.
+
 ```sh
 go test ./...
 go vet ./...

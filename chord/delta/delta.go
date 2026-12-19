@@ -8,6 +8,7 @@ import (
 	"maps"
 	"math"
 	"slices"
+	"strings"
 	"unicode/utf16"
 )
 
@@ -105,22 +106,63 @@ func shape(op Op) error {
 	}
 	return ErrShape
 }
+
+// appendRun combines consecutive text fragments for the same field. Every
+// path segment must equal a previously validated string or numeric index.
+func appendRun(batch Batch) (Op, int) {
+	first := batch[0]
+	path := first[1].([]any)
+	n, size := 1, len(first[2].(string))
+	for _, op := range batch[1:] {
+		if len(op) != 3 || op[0] != "a" {
+			break
+		}
+		other, ok := op[1].([]any)
+		if !ok || !slices.Equal(path, other) {
+			break
+		}
+		part, ok := op[2].(string)
+		if !ok {
+			break
+		}
+		size += len(part)
+		n++
+	}
+	if n == 1 {
+		return first, n
+	}
+	var text strings.Builder
+	text.Grow(size)
+	for _, op := range batch[:n] {
+		text.WriteString(op[2].(string))
+	}
+	return Op{"a", path, text.String()}, n
+}
+
+// Apply replays batches without mutating earlier revisions or the input operations.
 func Apply(base any, batches ...Batch) (any, error) {
 	value := base
 	for _, batch := range batches {
-		for i, op := range batch {
+		for i := 0; i < len(batch); {
+			op := batch[i]
 			if err := shape(op); err != nil {
 				return nil, fmt.Errorf("operation %d: %w", i, err)
 			}
 			if op[0] == "r" {
 				value = op[1]
+				i++
 				continue
+			}
+			count := 1
+			if op[0] == "a" {
+				op, count = appendRun(batch[i:])
 			}
 			var err error
 			value, err = change(value, op[1].([]any), op)
 			if err != nil {
 				return nil, fmt.Errorf("operation %d: %w", i, err)
 			}
+			i += count
 		}
 	}
 	return value, nil

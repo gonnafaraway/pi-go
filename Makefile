@@ -1,4 +1,4 @@
-.PHONY: build test lint fmt
+.PHONY: build test lint fmt bench
 build:
 	go build -o bin/pi ./cmd/pi
 	go build -o bin/pi-env ./cmd/pi-env
@@ -8,6 +8,9 @@ fmt:
 
 test:
 	go test ./...
+
+bench:
+	go test -run '^$$' -bench 'Benchmark(AgentTurn|Replay|CatalogSearch)$$' -benchmem -benchtime=350ms -count=3 . ./chord/delta ./internal/api/domain/catalog
 
 lint:
 	go vet ./...
