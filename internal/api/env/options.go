@@ -144,7 +144,7 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 		&o.API,
 		"api",
 		os.Getenv("PI_API"),
-		"openai-completions, openai-responses, azure-openai-responses, google-generative-ai, google-vertex, pi-messages, mistral-conversations, bedrock-converse-stream or anthropic-messages",
+		"openai-completions, openai-responses, azure-openai-responses, openai-codex-responses, google-interactions, google-generative-ai, google-vertex, pi-messages, mistral-conversations, bedrock-converse-stream or anthropic-messages",
 	)
 	f.StringVar(&o.Thinking, "thinking", "off", "reasoning effort (model-dependent)")
 	f.StringVar(&o.Provider, "provider", os.Getenv("PI_PROVIDER"), "provider name")
@@ -289,6 +289,8 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 			"openai-responses",
 			"azure-openai-responses",
 			"google-generative-ai",
+			"google-interactions",
+			"openai-codex-responses",
 			"google-vertex",
 			"pi-messages",
 			"mistral-conversations",

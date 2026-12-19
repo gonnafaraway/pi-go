@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/url"
 	"os"
 	"path/filepath"
 	"time"
@@ -126,7 +127,7 @@ func (s Store) Token(ctx context.Context, provider string, minimum time.Duration
 	if usable(c) {
 		return c.Access, nil
 	}
-	if !refresh || provider != "kimi-coding" && provider != "github-copilot" {
+	if !refresh || provider != "kimi-coding" && provider != "github-copilot" && provider != "openai-codex" {
 		return "", errors.New("no usable OAuth credential")
 	}
 	var access string
@@ -140,9 +141,13 @@ func (s Store) Token(ctx context.Context, provider string, minimum time.Duration
 		}
 		var next Credential
 		var err error
-		if provider == "github-copilot" {
+		switch provider {
+		case "openai-codex":
+			next, err = s.transport().
+				codexToken(ctx, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {current.Refresh}})
+		case "github-copilot":
 			next, err = s.transport().copilotToken(ctx, current.Refresh)
-		} else {
+		default:
 			next, err = s.transport().refresh(ctx, current.Refresh)
 		}
 		if err != nil {

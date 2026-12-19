@@ -40,6 +40,11 @@ func (c Client) setHeaders(req *http.Request, history []agent.Message) {
 		}
 	case c.API == azure.Responses:
 		req.Header.Set("api-key", c.Key)
+	case c.API == interactionsAPI:
+		req.Header.Set("Accept", "text/event-stream")
+		if c.Key != "" {
+			req.Header.Set("Authorization", "Bearer "+c.Key)
+		}
 	case c.API == mistralAPI:
 		req.Header.Set("Accept", "text/event-stream")
 		req.Header.Set("Authorization", "Bearer "+c.Key)
@@ -96,6 +101,14 @@ func (c Client) send(
 			return nil, err
 		}
 		c.setHeaders(req, history)
+		if c.API == codexAPI {
+			if err := c.codexHeaders(req); err != nil {
+				return nil, err
+			}
+		}
+		if c.API == interactionsAPI && req.Header.Get("Authorization") == "" {
+			return nil, fmt.Errorf("no authorization for provider %s", c.Provider)
+		}
 		if c.API == bedrock.API && c.Bedrock.UseCredentialChain && c.Key == "" {
 			if err := bedrock.Sign(req, data, c.Bedrock.Profile); err != nil {
 				return nil, fmt.Errorf("sign Bedrock request: %w", err)

@@ -19,9 +19,9 @@ import (
 const kimiClient = "17e5f671-d194-4dfb-9706-5516cb48c098"
 
 type client struct {
-	openURL      func(string) error
-	http         *http.Client
-	kimi, router string
+	openURL             func(string) error
+	http                *http.Client
+	kimi, router, codex string
 }
 
 func (s Store) transport() *client {
@@ -33,6 +33,7 @@ func (s Store) transport() *client {
 			Timeout:       30 * time.Second,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
+		codex:  "https://auth.openai.com",
 		kimi:   "https://auth.kimi.com/api/oauth",
 		router: "https://openrouter.ai/api/v1/auth/keys",
 	}
@@ -62,6 +63,8 @@ func (s Store) Login(ctx context.Context, provider string, out io.Writer) error 
 	var cred Credential
 	var err error
 	switch provider {
+	case "openai-codex":
+		cred, err = transport.codexDevice(ctx, out)
 	case "github-copilot":
 		cred, err = transport.copilot(ctx, out)
 	case "kimi-coding":
@@ -149,8 +152,12 @@ type token struct {
 
 func (c *client) exchange(ctx context.Context, form url.Values) (Credential, token, error) {
 	form.Set("client_id", kimiClient)
+	return c.exchangeAt(ctx, c.kimi+"/token", form)
+}
+
+func (c *client) exchangeAt(ctx context.Context, endpoint string, form url.Values) (Credential, token, error) {
 	var t token
-	status, err := c.post(ctx, c.kimi+"/token", "application/x-www-form-urlencoded", form.Encode(), &t)
+	status, err := c.post(ctx, endpoint, "application/x-www-form-urlencoded", form.Encode(), &t)
 	if err != nil {
 		return Credential{}, token{}, err
 	}

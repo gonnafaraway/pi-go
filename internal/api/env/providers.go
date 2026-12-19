@@ -10,6 +10,10 @@ type Provider struct{ URL, Key, Model string }
 
 func DefaultAPI(provider string) string {
 	switch provider {
+	case "openai-codex":
+		return "openai-codex-responses"
+	case "google-ai-ultra":
+		return "google-interactions"
 	case "amazon-bedrock":
 		return "bedrock-converse-stream"
 	case "mistral":
@@ -35,6 +39,12 @@ func DefaultAPI(provider string) string {
 func Providers() map[string]Provider { return maps.Clone(providerPresets) }
 
 var providerPresets = map[string]Provider{
+	"openai-codex": {"https://chatgpt.com/backend-api", "PI_CODEX_ACCESS_TOKEN", "gpt-6.2-sol"},
+	"google-ai-ultra": {
+		"https://generativelanguage.googleapis.com/v1beta",
+		"GOOGLE_AI_ULTRA_ACCESS_TOKEN",
+		"gemini-4-neon",
+	},
 	"amazon-bedrock": {
 		"https://bedrock-runtime.us-east-1.amazonaws.com",
 		"AWS_BEARER_TOKEN_BEDROCK",

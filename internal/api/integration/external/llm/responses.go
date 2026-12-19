@@ -228,6 +228,7 @@ func responsesStream(r io.Reader, delta func(string), m *agent.Message, listener
 			Index                           int `json:"output_index"`
 			Item                            outputItem
 			Response                        struct {
+				ID, Model  string
 				Status     string
 				Incomplete struct{ Reason string } `json:"incomplete_details"`
 				Output     []outputItem
@@ -237,6 +238,18 @@ func responsesStream(r io.Reader, delta func(string), m *agent.Message, listener
 		}
 		if err := json.Unmarshal(data, &e); err != nil {
 			return err
+		}
+		if e.Response.ID != "" {
+			m.ResponseID = e.Response.ID
+		}
+		if e.Response.Model != "" {
+			m.ResponseModel = e.Response.Model
+		}
+		if e.Type == "response.done" && m.API == codexAPI {
+			e.Type = "response.completed"
+			if e.Response.Status == "incomplete" {
+				e.Type = "response.incomplete"
+			}
 		}
 		switch e.Type {
 		case "response.output_text.delta", "response.refusal.delta":
@@ -279,6 +292,7 @@ func responsesStream(r io.Reader, delta func(string), m *agent.Message, listener
 		case "response.failed", "error":
 			return fmt.Errorf("%s: %s%s", e.Type, e.Message, e.Response.Error.Message)
 		case "response.completed", "response.incomplete":
+			m.RawStopReason = e.Response.Status
 			if e.Type == "response.incomplete" && e.Response.Incomplete.Reason == "max_output_tokens" &&
 				(e.Response.Status == "" || e.Response.Status == "incomplete") {
 				m.StopReason = "length"

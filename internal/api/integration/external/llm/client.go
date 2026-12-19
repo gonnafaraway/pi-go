@@ -19,6 +19,7 @@ import (
 )
 
 type Client struct {
+	Interactions                          InteractionsOptions
 	Bedrock                               bedrock.Options
 	Mistral                               MistralOptions
 	SessionID                             string
@@ -104,6 +105,10 @@ func (c Client) chatAPI(meta catalog.Model) string {
 		return piMessagesAPI
 	case "anthropic":
 		return "anthropic-messages"
+	case "google-ai-ultra":
+		return interactionsAPI
+	case "openai-codex":
+		return codexAPI
 	case "google-vertex":
 		return vertexAPI
 	case "google":
@@ -157,6 +162,10 @@ func (c Client) payload(history []agent.Message, tools []agent.Tool, meta catalo
 		path, body = c.piMessages(history, tools)
 	case "google-generative-ai", vertexAPI:
 		path, body = c.google(history, tools)
+	case codexAPI:
+		path, body = c.codex(history, tools, meta)
+	case interactionsAPI:
+		path, body = c.interactions(history, tools, meta)
 	case "openai-responses", azure.Responses:
 		path, body = c.responses(history, tools)
 	case "anthropic-messages":
@@ -167,6 +176,12 @@ func (c Client) payload(history []agent.Message, tools []agent.Tool, meta catalo
 		return "", nil, fmt.Errorf("unknown API %q", c.API)
 	}
 	base := strings.TrimRight(c.BaseURL, "/")
+	if c.API == codexAPI && base == "" {
+		base = "https://chatgpt.com/backend-api"
+	}
+	if c.API == interactionsAPI && base == "" {
+		base = "https://generativelanguage.googleapis.com/v1beta"
+	}
 	if c.API == vertexAPI {
 		base = vertexBase(base)
 	}
@@ -203,7 +218,9 @@ func (c Client) decode(r io.Reader, delta func(string), m *agent.Message, meta c
 		return googleStream(r, delta, m, c.updates)
 	case "anthropic-messages":
 		return anthropicStream(r, delta, m, c.updates)
-	case "openai-responses", azure.Responses:
+	case interactionsAPI:
+		return c.readInteractions(r, delta, m)
+	case "openai-responses", azure.Responses, codexAPI:
 		return responsesStream(r, delta, m, c.updates)
 	default:
 		return c.readCompletion(r, delta, m, meta)

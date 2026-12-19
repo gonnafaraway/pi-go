@@ -1,12 +1,10 @@
 package llm
 
 import (
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"strings"
 
 	"github.com/aws/smithy-go/eventstream"
 
@@ -37,25 +35,13 @@ type bedrockEvent struct {
 	}
 }
 
-type bedrockBlock struct {
-	pos              int
-	kind             string
-	value, signature strings.Builder
-	redacted         []byte
-	closed           bool
-}
-
 type bedrockStream struct {
-	message          *agent.Message
-	blocks           []agent.Block
-	byIndex          map[int]*bedrockBlock
-	delta            func(string)
-	updates          *updates
+	indexedBlocks
 	started, stopped bool
 }
 
 func (c Client) readBedrock(r io.Reader, delta func(string), m *agent.Message) ([]agent.Block, error) {
-	s := bedrockStream{message: m, delta: delta, updates: c.updates, byIndex: map[int]*bedrockBlock{}}
+	s := bedrockStream{indexedBlocks: c.indexedBlocks(m, delta)}
 	decoder := eventstream.NewDecoder()
 	var buf []byte
 	for {
@@ -133,14 +119,6 @@ func (s *bedrockStream) frame(f eventstream.Message) error {
 	return nil
 }
 
-func (s *bedrockStream) begin(index int, b agent.Block) *bedrockBlock {
-	open := &bedrockBlock{kind: b.Type, pos: len(s.blocks)}
-	s.byIndex[index] = open
-	s.blocks = append(s.blocks, b)
-	s.updates.push(open.pos, strings.ToLower(b.Type), "", b.ID, b.Name)
-	return open
-}
-
 func (s *bedrockStream) content(kind string, index int, e bedrockEvent) error {
 	open := s.byIndex[index]
 	if open != nil && open.closed {
@@ -200,34 +178,6 @@ func (s *bedrockStream) content(kind string, index int, e bedrockEvent) error {
 	default:
 		return errors.New("missing Bedrock content delta")
 	}
-	return nil
-}
-
-func (s *bedrockStream) closeBlock(open *bedrockBlock) error {
-	b := &s.blocks[open.pos]
-	switch b.Type {
-	case "text":
-		b.Text = open.value.String()
-	case "thinking":
-		b.Thinking = open.value.String()
-		b.ThinkingSignature = open.signature.String()
-		if len(open.redacted) > 0 {
-			b.Redacted = true
-			b.ThinkingSignature = base64.StdEncoding.EncodeToString(open.redacted)
-		}
-	case "toolCall":
-		args := open.value.String()
-		if s.message.StopReason == "length" {
-			args = "{}"
-		}
-		tool, err := call(b.ID, b.Name, args)
-		if err != nil {
-			return err
-		}
-		*b = tool
-	}
-	open.closed = true
-	s.updates.end(open.pos, *b)
 	return nil
 }
 

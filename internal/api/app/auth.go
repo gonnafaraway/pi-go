@@ -110,7 +110,8 @@ func authCommand(ctx context.Context, args []string, in *os.File, out, stderr io
 	}
 	switch action {
 	case "login":
-		if !apiKey && (provider == "openrouter" || provider == "kimi-coding" || provider == "github-copilot") {
+		if !apiKey &&
+			(provider == "openai-codex" || provider == "openrouter" || provider == "kimi-coding" || provider == "github-copilot") {
 			if !noBrowser && in != nil && term.IsTerminal(in.Fd()) {
 				store.OpenURL = oauth.OpenBrowser
 			}
@@ -139,7 +140,11 @@ func authCommand(ctx context.Context, args []string, in *os.File, out, stderr io
 	kind, secret := "api_key", endpoint.Key
 	if err == nil && endpoint.Token != nil {
 		kind = "oauth"
-		secret, err = store.Token(ctx, provider, expiry, !noRefresh)
+		if provider == "google-vertex" {
+			secret, err = endpoint.Token(ctx)
+		} else {
+			secret, err = store.Token(ctx, provider, expiry, !noRefresh)
+		}
 	}
 	if action == "check" {
 		if err != nil {

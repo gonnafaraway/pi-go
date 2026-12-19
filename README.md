@@ -111,7 +111,26 @@ The bundled [Pi catalog](https://pi.dev/api/models/revisions/sha256-06f4aa900bf5
 
 ### Gateway and token plan presets
 
-The model picker switches protocol and endpoint together for mixed catalogs such as OpenCode, Fireworks and OpenRouter. `--base-url` or `--api` pins the initial route. The bundled snapshot resolves **1,681 of 1,695** chat entries with the protocol listed by Pi. Run `go test -v ./internal/api/env -run TestBundledChatRoutes` to check this mapping offline. It measures routing coverage only. It cannot confirm account access or live provider support.
+The model picker switches protocol and endpoint together for mixed catalogs such as OpenCode, Fireworks and OpenRouter. `--base-url` or `--api` pins the initial route. The Go client resolves all **1,695 chat entries across 43 providers and 11 protocols** in the pinned snapshot. The offline test builds each request, checks its endpoint suffix, returns a synthetic response for that protocol and verifies the decoded reply. It does not check live account access, remote model behavior or every optional parameter.
+
+```sh
+go test -count=1 -v ./internal/api/env -run TestBundledChatRoutes
+go test -count=1 -v ./internal/api/integration/external/llm -run TestCatalogChatRoundTrips
+```
+
+| Chat protocol | Catalog entries |
+|---|---:|
+| OpenAI Chat Completions | 740 |
+| Anthropic Messages | 444 |
+| Amazon Bedrock ConverseStream | 211 |
+| OpenAI Responses | 139 |
+| Azure OpenAI Responses | 41 |
+| Pi Messages | 36 |
+| Google GenerateContent | 34 |
+| Mistral Conversations | 22 |
+| Google Vertex AI | 14 |
+| OpenAI Codex Responses | 10 |
+| Google Interactions | 4 |
 
 | Provider | Environment variables |
 |---|---|
@@ -222,6 +241,10 @@ Import `github.com/gonnafaraway/pi-go/durable` and call `durable.Open(path, dura
 Use `h.Root().Submit(durable.Input{Text: prompt, RequestID: id})` and `submission.Wait(ctx)`. Call `h.Resume()` on reopen, or wait on `h.Root().Submission(id)`. Closing interrupts work and leaves pending checkpoints on disk. A cancelled wait only detaches its caller. Tools interrupted after their intent was committed return an error on recovery unless `ReplaySafe` explicitly allows repetition. A repeated model attempt can incur another charge. Use concurrency-safe model and tool adapters when multiple conversations share one harness.
 
 ## Authentication
+
+`pi auth login openai-codex` starts device authorization. The CLI refreshes stored credentials on demand. Alternatively, `PI_CODEX_ACCESS_TOKEN` accepts a current OAuth access token containing the account claim. Codex Responses uses server-sent events over HTTP. WebSocket connections and cached WebSocket turns remain unsupported.
+
+`--provider google-ai-ultra` uses Google Interactions with a valid `GOOGLE_AI_ULTRA_ACCESS_TOKEN` or a non-expired OAuth entry in `auth.json`. Google requires an approved application. Interactive registration and proof-bound refresh are unavailable. The Go default is `gemini-4-neon` because the upstream default `gemini-helium` is absent from the pinned snapshot.
 
 `pi auth login openrouter` prints a sign-in URL and listens on a random loopback callback path for up to five minutes. `pi auth login kimi-coding` displays a device code. In a terminal the CLI also tries to open the provider sign-in page. Use `--no-browser` for manual navigation. Use `pi auth login <provider> --api-key` for a hidden terminal prompt. Credentials are stored in the agent directory's `auth.json`. For GitHub Copilot individual accounts, set `COPILOT_GITHUB_TOKEN` to a Copilot API token or configure your own device-flow OAuth application with `PI_GITHUB_CLIENT_ID` and run `pi auth login github-copilot`. Access depends on provider approval for the client. The exchange is tested against a simulated service only. Enterprise account discovery and model policy changes are unsupported. Kimi and Copilot tokens refresh on demand. OAuth tokens are restricted to the built-in provider endpoint.
 
