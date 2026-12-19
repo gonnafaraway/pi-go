@@ -21,7 +21,7 @@ type Compaction struct {
 }
 
 type summaryJournal interface {
-	SaveSummary(string, int, int) (string, error)
+	SaveSummary(string, int, int, *agent.Usage) (string, error)
 	History() []agent.Message
 }
 
@@ -162,7 +162,7 @@ func (c *Chat) Compact(ctx context.Context, instructions string) (Compaction, er
 	if err := ctx.Err(); err != nil {
 		return Compaction{}, err
 	}
-	first, err := log.SaveSummary(summary, len(c.history)-cut, before)
+	first, err := log.SaveSummary(summary, len(c.history)-cut, before, response.Usage)
 	if err != nil {
 		return Compaction{}, err
 	}

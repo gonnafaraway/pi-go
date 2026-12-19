@@ -17,6 +17,7 @@ import (
 
 // Entry retains its original JSON so cloning preserves extension-specific fields.
 type Entry struct {
+	Usage         *agent.Usage    `json:"usage,omitempty"`
 	Provider      string          `json:"provider,omitempty"`
 	ModelID       string          `json:"modelId,omitempty"`
 	ThinkingLevel string          `json:"thinkingLevel,omitempty"`
@@ -214,7 +215,7 @@ func (l *Log) appendEntry(e Entry) error {
 	return nil
 }
 
-func (l *Log) SaveSummary(summary string, keep, tokens int) (string, error) {
+func (l *Log) SaveSummary(summary string, keep, tokens int, usage *agent.Usage) (string, error) {
 	path := l.branch(l.parent)
 	for i := len(path) - 1; i >= 0; i-- {
 		if path[i].Message == nil {
@@ -222,7 +223,7 @@ func (l *Log) SaveSummary(summary string, keep, tokens int) (string, error) {
 		}
 		keep--
 		if keep == 0 {
-			return path[i].ID, l.appendEntry(Entry{Type: "compaction", Summary: summary, FirstKept: path[i].ID, TokensBefore: tokens})
+			return path[i].ID, l.appendEntry(Entry{Type: "compaction", Summary: summary, FirstKept: path[i].ID, TokensBefore: tokens, Usage: usage})
 		}
 	}
 	return "", errors.New("compaction boundary missing")

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -63,7 +64,9 @@ func (s *screen) command(text string) (tea.Cmd, bool) {
 		s.restore()
 		s.view.GotoTop()
 	case "/session":
-		s.note(s.log.ID + "  " + s.log.Path)
+		stats := s.log.Stats()
+		tokens := stats.Tokens
+		s.note(fmt.Sprintf("Session %s  %s\n%d messages · %d user · %d assistant · %d tool calls · %d results\n%d tokens · %d input · %d output · %d cache read · %d cache write\nReported cost $%.6f", s.log.ID, s.log.Path, stats.TotalMessages, stats.UserMessages, stats.AssistantMessages, stats.ToolCalls, stats.ToolResults, tokens.Total, tokens.Input, tokens.Output, tokens.CacheRead, tokens.CacheWrite, stats.Cost))
 	case "/name":
 		err = s.log.Rename(arg)
 	case "/label":
