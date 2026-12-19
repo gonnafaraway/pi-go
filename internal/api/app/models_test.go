@@ -3,8 +3,25 @@ package app
 import (
 	"testing"
 
+	"github.com/gonnafaraway/pi-go/internal/api/env"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/external/llm"
+	"github.com/gonnafaraway/pi-go/internal/api/transport/rpc"
 )
+
+func TestScopedCycling(t *testing.T) {
+	c := newController(&llm.Client{})
+	c.scope = []env.Selection{{Provider: "local", ID: "one"}, {Provider: "local", ID: "two", Thinking: "high"}, {Provider: "local", ID: "three"}}
+	for _, tc := range []struct {
+		id        string
+		direction int
+		want      int
+	}{{"one", 1, 1}, {"three", 1, 0}, {"one", -1, 2}, {"outside", -1, 2}} {
+		got, scoped := rpc.CycleTarget(c, "local", tc.id, tc.direction)
+		if !scoped || got != c.scope[tc.want] {
+			t.Fatal(tc, got)
+		}
+	}
+}
 
 func TestSwitchProviderCredentials(t *testing.T) {
 	t.Setenv("ANTHROPIC_API_KEY", "test-anthropic")

@@ -15,6 +15,9 @@ import (
 )
 
 type Options struct {
+	Patterns                                                                                  string
+	Scope                                                                                     []Selection
+	ExplicitModel, ExplicitThinking                                                           bool
 	Extensions                                                                                []string
 	NoExtensions                                                                              bool
 	Registry                                                                                  Registry
@@ -113,6 +116,7 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 	f.StringVar(&o.API, "api", os.Getenv("PI_API"), "openai-completions, openai-responses, google-generative-ai or anthropic-messages")
 	f.StringVar(&o.Thinking, "thinking", "off", "OpenAI reasoning effort (model-dependent)")
 	f.StringVar(&o.Provider, "provider", os.Getenv("PI_PROVIDER"), "provider name")
+	f.StringVar(&o.Patterns, "models", "", "comma-separated model scope with optional :thinking levels")
 	f.StringVar(&o.Model, "model", os.Getenv("PI_MODEL"), "model ID or provider/model")
 	f.StringVar(&o.BaseURL, "base-url", os.Getenv("PI_BASE_URL"), "custom API root (supply a key explicitly)")
 	f.StringVar(&o.Key, "api-key", "", "API key (prefer provider environment variable)")
@@ -149,6 +153,7 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 		o.Query = strings.Join(f.Args(), " ")
 		return o, nil
 	}
+	o.ExplicitModel = o.Model != ""
 	if err := o.configure(f, ask); err != nil {
 		return o, err
 	}
@@ -167,11 +172,19 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 		return o, err
 	}
 	o.Registry = registry
+	var level string
+	o.Model, level = splitLevel(o.Model)
+	if !o.ExplicitThinking && level != "" {
+		o.Thinking = level
+	}
 	if o.Provider == "" {
 		if p, m, ok := strings.Cut(o.Model, "/"); ok && registry.Has(p) {
 			o.Provider = p
 			o.Model = m
 		}
+	}
+	if err := o.resolveScope(stderr); err != nil {
+		return o, err
 	}
 	if o.Provider == "" {
 		o.Provider = "openai"

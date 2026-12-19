@@ -283,6 +283,21 @@ func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "pgdown":
 			s.view.ScrollDown(s.view.Height())
 			return s, nil
+		case "ctrl+p", "ctrl+shift+p":
+			if s.cancel == nil && s.model != nil {
+				direction := 1
+				if v.String() == "ctrl+shift+p" {
+					direction = -1
+				}
+				next, _ := rpc.CycleTarget(s.model, s.options.Provider, s.options.Model, direction)
+				if next.ID != "" {
+					_, _ = s.command("/model " + next.Provider + "/" + next.ID)
+					if s.options.Provider == next.Provider && s.options.Model == next.ID && next.Thinking != "" {
+						_, _ = s.command("/thinking " + next.Thinking)
+					}
+				}
+			}
+			return s, nil
 		case "ctrl+o":
 			if s.cancel == nil {
 				s.expanded = !s.expanded

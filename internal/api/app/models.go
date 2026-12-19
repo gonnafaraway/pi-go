@@ -3,7 +3,6 @@ package app
 import (
 	"errors"
 	"maps"
-
 	"slices"
 	"strings"
 
@@ -14,12 +13,15 @@ import (
 )
 
 type controller struct {
+	scope    []env.Selection
 	registry env.Registry
 	client   *llm.Client
 	initial  llm.Client
 }
 
 func newController(c *llm.Client) *controller { return &controller{client: c, initial: *c} }
+
+func (c *controller) CycleChoices() []env.Selection { return c.scope }
 
 func (c *controller) Available() []rpc.Model {
 	first := c.initial

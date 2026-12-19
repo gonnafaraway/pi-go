@@ -12,6 +12,7 @@ import (
 )
 
 type settings struct {
+	EnabledModels                                       []string
 	DefaultProvider, DefaultModel, DefaultThinkingLevel string
 	DefaultTools                                        []string
 	DefaultProjectTrust, SessionDir, TUIMode            string
@@ -131,6 +132,10 @@ func (o *Options) configure(f *flag.FlagSet, ask func(string) bool) error {
 	}
 	if o.Model == "" && (o.Provider == cfg.DefaultProvider || o.Provider == "") {
 		o.Model = cfg.DefaultModel
+	}
+	o.ExplicitThinking = flags["thinking"]
+	if !flags["models"] {
+		o.Patterns = strings.Join(cfg.EnabledModels, ",")
 	}
 	if !flags["thinking"] && cfg.DefaultThinkingLevel != "" {
 		o.Thinking = cfg.DefaultThinkingLevel

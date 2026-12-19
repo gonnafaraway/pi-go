@@ -4,6 +4,8 @@ Native Go coding agent and embeddable agent loop. Early, partial port of [Pi](ht
 
 Use `--tools read,grep,codemode` to let the model combine read-only calls in JavaScript. `--tools +codemode` also enables the default shell and file modification tools. Scripts use a fresh QuickJS runtime with a 64 MiB heap and a default two-minute deadline. The tool accepts a JSON object with a `code` string. Nested calls run serially and have the same side effects as direct calls. Only successful scripts persist store changes. Enable this experimental feature only in trusted workspaces.
 
+Use `--models 'openai/gpt-*:low,google/gemini-*:high'` or the `enabledModels` settings array to scope model cycling. Ctrl+P moves forward and Ctrl+Shift+P moves back in full-screen mode. The RPC command `cycle_model` uses the same order. An explicit `--model` wins at startup. `--thinking` overrides its suffix.
+
 ## Quick start
 
 Go 1.26 or newer. Install with `go install github.com/gonnafaraway/pi-go/cmd/pi@latest` or build locally.

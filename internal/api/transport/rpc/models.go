@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
+	"github.com/gonnafaraway/pi-go/internal/api/env"
 )
 
 type Model = catalog.Model
@@ -15,6 +16,28 @@ type ModelControl interface {
 	Levels() []string
 	SetLevel(string)
 	SetRetry(bool)
+}
+
+// CycleTarget resolves the next selection without changing the model or its credentials.
+func CycleTarget(control ModelControl, provider, id string, direction int) (env.Selection, bool) {
+	var choices []env.Selection
+	if s, ok := control.(interface{ CycleChoices() []env.Selection }); ok {
+		choices = s.CycleChoices()
+	}
+	scoped := len(choices) > 0
+	if !scoped {
+		for _, m := range control.Available() {
+			choices = append(choices, env.Selection{Provider: m.Provider, ID: m.ID})
+		}
+	}
+	if len(choices) == 0 || len(choices) == 1 && choices[0].Provider == provider && choices[0].ID == id {
+		return env.Selection{}, scoped
+	}
+	i := slices.IndexFunc(choices, func(m env.Selection) bool { return m.ID == id && m.Provider == provider })
+	if i < 0 && direction < 0 {
+		i = 0
+	}
+	return choices[(i+direction+len(choices))%len(choices)], scoped
 }
 
 func (s *server) modelCommand(r request) (any, error) {
@@ -31,6 +54,8 @@ func (s *server) modelCommand(r request) (any, error) {
 	if s.cancel != nil {
 		return nil, errors.New("agent busy")
 	}
+	var scoped bool
+	var next env.Selection
 	switch r.Type {
 	case "set_auto_retry":
 		control.SetRetry(r.Enabled)
@@ -54,12 +79,10 @@ func (s *server) modelCommand(r request) (any, error) {
 		}
 		return nil, nil
 	case "cycle_model":
-		models := control.Available()
-		if len(models) < 2 {
+		next, scoped = CycleTarget(control, s.state.Provider, s.state.Model, 1)
+		if next.ID == "" {
 			return nil, nil
 		}
-		i := slices.IndexFunc(models, func(m Model) bool { return m.ID == s.state.Model && m.Provider == s.state.Provider })
-		next := models[(i+1)%len(models)]
 		r.Provider, r.ModelID = next.Provider, next.ID
 	}
 	m, err := control.Select(r.Provider, r.ModelID)
@@ -67,12 +90,16 @@ func (s *server) modelCommand(r request) (any, error) {
 		return nil, err
 	}
 	s.state.Provider, s.state.Model = m.Provider, m.ID
+	if next.Thinking != "" && slices.Contains(control.Levels(), next.Thinking) {
+		s.state.Thinking = next.Thinking
+		control.SetLevel(next.Thinking)
+	}
 	if !slices.Contains(control.Levels(), s.state.Thinking) {
 		s.state.Thinking = "off"
 		control.SetLevel("off")
 	}
 	if r.Type == "cycle_model" {
-		return object{"model": m, "thinkingLevel": s.state.Thinking, "isScoped": false}, nil
+		return object{"model": m, "thinkingLevel": s.state.Thinking, "isScoped": scoped}, nil
 	}
 	return m, nil
 }
