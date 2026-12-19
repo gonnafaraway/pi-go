@@ -18,6 +18,7 @@ import (
 
 type object = map[string]any
 type operation struct {
+	StartLine, EndLine *uint64
 	ListOptions
 	commandOptions
 	Op, Path, To, Mode                       string
@@ -341,7 +342,8 @@ func Serve(ctx context.Context, in io.ReadCloser, out io.Writer, token string) e
 		if !utf8.Valid(f.JSON) || json.Unmarshal(f.JSON, &q) != nil || !ready && q.Op != "hello" {
 			err = syscall.EINVAL
 		} else {
-			if q.Op == "listFiles" || q.Op == "exec" {
+			if q.Op == "listFiles" || q.Op == "exec" || q.Op == "scanLines" {
+				file := fs.handles[q.Handle]
 				task, abort := context.WithCancelCause(ctx)
 				if _, loaded := running.LoadOrStore(f.ID, abort); loaded {
 					abort(nil)
@@ -351,9 +353,12 @@ func Serve(ctx context.Context, in io.ReadCloser, out io.Writer, token string) e
 					defer abort(nil)
 					defer running.Delete(f.ID)
 					var response Frame
-					if q.Op == "exec" {
+					switch q.Op {
+					case "exec":
 						response = execFrame(task, f.ID, q, send)
-					} else {
+					case "scanLines":
+						response = scanFrame(task, f.ID, file, q)
+					default:
 						response = listingFrame(task, f.ID, q)
 					}
 					if send(response) != nil {
