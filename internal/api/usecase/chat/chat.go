@@ -21,6 +21,7 @@ type Tools interface {
 type Journal interface{ Append(agent.Message) error }
 
 type Chat struct {
+	observe                   func(context.Context, agent.Event) []string
 	reserveTokens, keepTokens int
 	dynamicWindow             bool
 	source                    string
@@ -38,6 +39,8 @@ func New(model Model, tools Tools, log Journal, history []agent.Message) *Chat {
 	c.Switch(log, history)
 	return c
 }
+
+func (c *Chat) SetObserver(observe func(context.Context, agent.Event) []string) { c.observe = observe }
 
 func (c *Chat) SetSource(source string) { c.source = source }
 
@@ -96,6 +99,11 @@ func (c *Chat) RunInput(ctx context.Context, prompt Input, emit func(agent.Event
 			emitted = append(emitted, *e.Message)
 		}
 		send(e)
+		if c.observe != nil {
+			for _, note := range c.observe(ctx, e) {
+				send(agent.Event{Type: "extension_notify", Delta: note})
+			}
+		}
 	}
 	emit(agent.Event{Type: "agent_start"})
 	defer func() { emit(agent.Event{Type: "agent_end", Messages: emitted}) }()

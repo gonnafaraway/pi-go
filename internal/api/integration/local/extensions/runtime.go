@@ -13,12 +13,14 @@ import (
 	"github.com/evanw/esbuild/pkg/api"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
+	"github.com/gonnafaraway/pi-go/internal/api/service/resources"
 )
 
 // The bridge only exchanges JSON with Go. No Node globals or host filesystem
 // objects are installed in the VM.
 const prelude = `(function(){
- const hooks={input:[],tool_call:[],tool_result:[]},tools=new Map(),notes=[];
+ const hooks=Object.create(null),tools=new Map(),commands=new Map(),notes=[];
+ for(const name of ["input","tool_call","tool_result","agent_start","agent_end","turn_start","turn_end","message_start","message_update","message_end","tool_execution_start","tool_execution_end","tool_execution_update","session_start","session_shutdown"])hooks[name]=[];
  const primitive=type=>(opts={})=>({...opts,type});
  const Type={
   String:primitive("string"),Boolean:primitive("boolean"),Number:primitive("number"),Integer:primitive("integer"),
@@ -42,6 +44,10 @@ const prelude = `(function(){
  };
  const module={exports:{}},exports=module.exports;
  const pi={
+  registerCommand(name,spec){
+   if(typeof name!=="string"||!name||/[\s/]/.test(name)||typeof spec?.handler!=="function"||commands.has(name))throw Error("Invalid or duplicate extension command");
+   commands.set(name,spec);
+  },
   registerTool(tool){
    if(!tool.name||!tool.parameters||typeof tool.execute!=="function"||tools.has(tool.name))throw Error("Invalid or duplicate extension tool");
    tools.set(tool.name,tool);
@@ -59,7 +65,11 @@ const postlude = `
   let result;
   if(e.type==="init"){
    await factory(pi);
-   result=Array.from(tools.values(),({name,description,parameters})=>({name,description,parameters}));
+   result={tools:Array.from(tools.values(),({name,description,parameters})=>({name,description,parameters})),
+    commands:Array.from(commands,([name,spec])=>({name,description:spec.description||""})),
+    events:Object.keys(hooks).filter(name=>hooks[name].length)};
+  }else if(e.type==="command"){
+   await commands.get(e.name).handler(e.args,ctx);
   }else if(e.type==="execute"){
    result=await tools.get(e.toolName).execute(e.toolCallId,e.input,{aborted:false},()=>{},ctx);
   }else{
@@ -76,6 +86,8 @@ const postlude = `
 })()`
 
 type runtime struct {
+	commands []resources.Command
+	events   []string
 	vm       *goja.Runtime
 	dispatch goja.Callable
 	cwd      string
@@ -110,9 +122,18 @@ func load(ctx context.Context, file string) (*runtime, []agent.Tool, error) {
 		return nil, nil, errors.New("invalid extension module")
 	}
 	rt.dispatch = fn
-	var defs []agent.Tool
-	_, err = rt.call(ctx, object{"type": "init"}, &defs)
-	return rt, defs, err
+	var init struct {
+		Tools    []agent.Tool
+		Commands []resources.Command
+		Events   []string
+	}
+	_, err = rt.call(ctx, object{"type": "init"}, &init)
+	rt.commands, rt.events = init.Commands, init.Events
+	for i := range rt.commands {
+		rt.commands[i].Source = "extension"
+		rt.commands[i].SourceInfo = resources.Source{Source: "cli", Scope: "temporary", Origin: "top-level", Path: file}
+	}
+	return rt, init.Tools, err
 }
 
 func (r *runtime) interrupt(ctx context.Context) func() {

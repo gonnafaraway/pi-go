@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 	"github.com/gonnafaraway/pi-go/internal/api/env"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/external/llm"
@@ -197,12 +198,23 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 		}
 	}
 	var active chat.Tools = set
+	var hooks *extensions.Set
+	commands := lib.Commands()
 	if !o.NoExtensions && len(o.Extensions) > 0 {
 		ext, err := extensions.New(ctx, set, o.Extensions, o.NoTools, o.Exclude)
 		if err != nil {
 			return err
 		}
 		active = ext
+		hooks = ext
+		commands = append(ext.Commands(), commands...)
+		notify := func(kind string) {
+			for _, note := range ext.Observe(ctx, agent.Event{Type: kind}) {
+				_, _ = fmt.Fprintln(stderr, note)
+			}
+		}
+		notify("session_start")
+		defer notify("session_shutdown")
 	}
 	if (enabled || auto) && !disabled && !o.NoTools {
 		active = codemode.New(active)
@@ -214,13 +226,16 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 	if o.Mode == "rpc" {
 		c.SetSource("rpc")
 	}
+	if hooks != nil {
+		c.SetObserver(hooks.Observe)
+	}
 	c.SetExpander(lib.Expand)
 	control := newController(&client)
 	control.registry = o.Registry
 	control.scope = o.Scope
 	c.ConfigureCompaction(o.ContextWindow, o.ReserveTokens, o.KeepTokens, o.AutoCompact)
 	if o.Mode == "rpc" {
-		return rpc.Serve(ctx, in, out, c, rpc.State{Bash: local.Bash, AbortRetry: client.Retry.Abort, Steering: o.Steering, FollowUp: o.FollowUp, Models: control, Commands: lib.Commands(), Log: log, Thinking: o.Thinking, ID: log.ID, Path: log.Path, Provider: o.Provider, Model: o.Model})
+		return rpc.Serve(ctx, in, out, c, rpc.State{Bash: local.Bash, AbortRetry: client.Retry.Abort, Steering: o.Steering, FollowUp: o.FollowUp, Models: control, Commands: commands, Log: log, Thinking: o.Thinking, ID: log.ID, Path: log.Path, Provider: o.Provider, Model: o.Model})
 	}
 	if o.TUI == "fullscreen" && o.Mode == "text" && !o.Print && tui.Interactive(in, out) {
 		return tui.Run(ctx, o, in, out, c, log, control)

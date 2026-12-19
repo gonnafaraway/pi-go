@@ -9,26 +9,34 @@ import (
 	"strings"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
+	"github.com/gonnafaraway/pi-go/internal/api/service/resources"
 	"github.com/gonnafaraway/pi-go/internal/api/usecase/chat"
 )
 
 type object = map[string]any
 
 type Set struct {
-	base    chat.Tools
-	defs    []agent.Tool
-	modules []*runtime
-	custom  map[string]*runtime
+	commands map[string]*runtime
+	base     chat.Tools
+	defs     []agent.Tool
+	modules  []*runtime
+	custom   map[string]*runtime
 }
 
 func New(ctx context.Context, base chat.Tools, paths []string, disabled bool, exclude string) (*Set, error) {
-	set := &Set{base: base, defs: slices.Clone(base.Definitions()), custom: map[string]*runtime{}}
+	set := &Set{commands: map[string]*runtime{}, base: base, defs: slices.Clone(base.Definitions()), custom: map[string]*runtime{}}
 	for _, file := range paths {
 		rt, defs, err := load(ctx, file)
 		if err != nil {
 			return nil, fmt.Errorf("load %s: %w", file, err)
 		}
 		set.modules = append(set.modules, rt)
+		for _, cmd := range rt.commands {
+			if set.commands[cmd.Name] != nil {
+				return nil, fmt.Errorf("duplicate extension command %q", cmd.Name)
+			}
+			set.commands[cmd.Name] = rt
+		}
 		for _, def := range defs {
 			if disabled || slices.Contains(strings.Split(exclude, ","), def.Name) {
 				continue
@@ -45,7 +53,51 @@ func New(ctx context.Context, base chat.Tools, paths []string, disabled bool, ex
 
 func (s *Set) Definitions() []agent.Tool { return s.defs }
 
+func (s *Set) Commands() []resources.Command {
+	var commands []resources.Command
+	for _, rt := range s.modules {
+		commands = append(commands, rt.commands...)
+	}
+	return commands
+}
+
+func (s *Set) Observe(ctx context.Context, event agent.Event) []string {
+	var notes []string
+	var data object
+	for _, rt := range s.modules {
+		if !slices.Contains(rt.events, event.Type) {
+			continue
+		}
+		if data == nil {
+			raw, err := json.Marshal(event)
+			if err != nil {
+				return []string{err.Error()}
+			}
+			if err = json.Unmarshal(raw, &data); err != nil {
+				return []string{err.Error()}
+			}
+			if event.Type == "session_start" {
+				data["reason"] = "startup"
+			}
+		}
+		lines, err := rt.call(ctx, data, new(any))
+		if err != nil {
+			notes = append(notes, err.Error())
+			continue
+		}
+		notes = append(notes, lines...)
+	}
+	return notes
+}
+
 func (s *Set) Input(ctx context.Context, text, source string) (string, bool, []string, error) {
+	if strings.HasPrefix(text, "/") {
+		name, args, _ := strings.Cut(strings.ReplaceAll(text[1:], "\t", " "), " ")
+		if rt := s.commands[name]; rt != nil {
+			notes, err := rt.call(ctx, object{"type": "command", "name": name, "args": strings.TrimSpace(args)}, new(any))
+			return "", true, notes, err
+		}
+	}
 	var notes []string
 	for _, rt := range s.modules {
 		var result struct{ Action, Text string }

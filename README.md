@@ -133,7 +133,7 @@ Startup resolves packages from the user settings and trusted projects. An uncach
 
 Pass `-e path/to/extension.ts` or `--extension path/to/extension.js` once per module. The Go-hosted runtime supports a subset of Pi's TypeScript extension API. Tests run the upstream `hello.ts`, `protected-paths.ts` and `input-transform.ts` examples unchanged. Use `--no-extensions` to disable loading.
 
-Supported operations include `registerTool`, `defineTool`, basic Type schemas, `input` transformations, `tool_call` blocking, `tool_result` content transforms and immediate promises. Hooks run serially. esbuild bundles relative imports and installed JavaScript dependencies. The bridge has no Node built-ins, interactive extension UI or asynchronous I/O event loop. Load trusted modules only. Hooks can see prompts and tool data, and are not an operating-system security boundary. RPC user Bash execution is separate from model tool hooks.
+Supported operations include `registerCommand` with argument text and `ctx.ui.notify`, RPC command discovery, session startup and shutdown, agent, turn, message and tool event observers, `registerTool`, `defineTool`, basic Type schemas, `input` transformations, `tool_call` blocking, `tool_result` content transforms and immediate promises. Hooks run serially. esbuild bundles relative imports and installed JavaScript dependencies. The bridge has no Node built-ins, interactive extension UI or asynchronous I/O event loop. Load trusted modules only. Hooks can see prompts and tool data, and are not an operating-system security boundary. RPC user Bash execution is separate from model tool hooks.
 
 ## MCP tools
 
