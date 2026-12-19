@@ -59,7 +59,9 @@ func (c *controller) Available() []rpc.Model {
 			if m.Provider != name || name == first.Provider && m.ID == first.Model {
 				continue
 			}
-			m.API = api
+			if name != "github-copilot" || custom.API != "" {
+				m.API = api
+			}
 			models = append(models, m)
 		}
 	}
@@ -89,6 +91,12 @@ func (c *controller) Select(provider, id string) (rpc.Model, error) {
 		next.Token = endpoint.Token
 		next.API, next.BaseURL, next.Key, next.Headers = endpoint.API, endpoint.URL, endpoint.Key, endpoint.Headers
 	}
+	if provider == "github-copilot" && next.BaseURL == env.Providers()[provider].URL && c.registry.Custom[provider].API == "" {
+		if meta, ok := catalog.Lookup(provider, id); ok {
+			next.API = meta.API
+		}
+	}
+	next.System = c.client.System
 	next.Provider, next.Model = provider, id
 	next.Thinking = c.client.Thinking
 	next.DisableRetry = c.client.DisableRetry

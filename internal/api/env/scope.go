@@ -134,6 +134,7 @@ func (o *Options) resolveScope(w io.Writer) error {
 		o.Provider, o.Model = chosen.Provider, chosen.ID
 		if !o.ExplicitThinking && chosen.Thinking != "" {
 			o.Thinking = chosen.Thinking
+			o.scopedThinking = true
 		}
 	}
 	return nil

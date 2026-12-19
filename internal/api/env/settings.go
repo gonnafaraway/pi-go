@@ -13,9 +13,11 @@ import (
 
 type settings struct {
 	Compaction struct {
-		Enabled                         *bool
-		ReserveTokens, KeepRecentTokens int
+		Enabled *bool
+		TokenLimits
+		ModelOverrides modelLimits
 	}
+	ModelThinkingLevels                                 map[string]string
 	Theme                                               string
 	EnabledModels                                       []string
 	DefaultProvider, DefaultModel, DefaultThinkingLevel string
@@ -157,8 +159,15 @@ func (o *Options) configure(f *flag.FlagSet, ask func(string) bool) error {
 	if flags["context-window"] {
 		o.AutoCompact = o.ContextWindow > 0
 	}
-	o.ReserveTokens, o.KeepTokens = cfg.Compaction.ReserveTokens, cfg.Compaction.KeepRecentTokens
-	if o.ContextWindow < 0 || o.ReserveTokens < 0 || o.KeepTokens < 0 {
+	o.ModelThinkingLevels = cfg.ModelThinkingLevels
+	o.limits = cfg.Compaction.TokenLimits
+	o.overrides = cfg.Compaction.ModelOverrides
+	for name, limits := range o.overrides {
+		if !limits.valid() {
+			return fmt.Errorf("invalid compaction settings for %q", name)
+		}
+	}
+	if o.ContextWindow < 0 || !o.limits.valid() {
 		return errors.New("compaction token limits cannot be negative")
 	}
 	if !flags["use-theme"] {

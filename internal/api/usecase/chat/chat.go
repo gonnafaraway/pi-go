@@ -21,6 +21,7 @@ type Tools interface {
 type Journal interface{ Append(agent.Message) error }
 
 type Chat struct {
+	tokenLimits               func() (int, int)
 	reload                    func() ([]string, error)
 	observe                   func(context.Context, agent.Event) []string
 	reserveTokens, keepTokens int

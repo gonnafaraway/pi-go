@@ -17,6 +17,10 @@ import (
 )
 
 type Options struct {
+	ModelThinkingLevels                                                                       map[string]string
+	limits                                                                                    TokenLimits
+	overrides                                                                                 modelLimits
+	scopedThinking                                                                            bool
 	ExplicitMCP                                                                               bool
 	DisabledBuiltins                                                                          map[string]bool
 	Token                                                                                     func(context.Context) (string, error)
@@ -239,6 +243,12 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 	}
 	if o.Provider == "anthropic" && o.API != "anthropic-messages" {
 		return o, fmt.Errorf("anthropic requires anthropic-messages")
+	}
+	o.ReserveTokens, o.KeepTokens = o.CompactionTokens(o.Provider, o.Model)
+	if !o.ExplicitThinking && !o.scopedThinking && level == "" {
+		if value := o.ModelThinkingLevels[o.Provider+"/"+o.Model]; value != "" {
+			o.Thinking = value
+		}
 	}
 	if !slices.Contains([]string{"off", "minimal", "low", "medium", "high", "xhigh", "max"}, o.Thinking) {
 		return o, fmt.Errorf("invalid thinking level %q", o.Thinking)

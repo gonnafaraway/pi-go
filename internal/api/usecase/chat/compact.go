@@ -44,13 +44,18 @@ func (c *Chat) ConfigureCompaction(window, reserve, keep int, enabled bool) {
 	c.keepTokens = keep
 }
 
+// SetTokenLimits resolves per-model settings again after a model switch.
+func (c *Chat) SetTokenLimits(fn func() (int, int)) { c.tokenLimits = fn }
+
 func (c *Chat) compactIfNeeded(ctx context.Context, emit func(agent.Event)) error {
 	if !c.autoCompact {
 		return nil
 	}
 	window := c.window()
 	reserve := c.reserveTokens
-	if reserve <= 0 {
+	if c.tokenLimits != nil {
+		reserve, _ = c.tokenLimits()
+	} else if reserve <= 0 {
 		reserve = min(16384, window/4)
 	}
 	if estimate(c.history) <= window-min(reserve, window-1) {
@@ -88,7 +93,9 @@ func (c *Chat) Compact(ctx context.Context, instructions string) (Compaction, er
 	}
 	before := estimate(c.history)
 	keep := c.keepTokens
-	if keep <= 0 {
+	if c.tokenLimits != nil {
+		_, keep = c.tokenLimits()
+	} else if keep <= 0 {
 		keep = 20000
 	}
 	target := min(keep, before/2)

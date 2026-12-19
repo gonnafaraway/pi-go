@@ -165,6 +165,7 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 	control.registry = o.Registry
 	control.scope = o.Scope
 	c.ConfigureCompaction(o.ContextWindow, o.ReserveTokens, o.KeepTokens, o.AutoCompact)
+	c.SetTokenLimits(func() (int, int) { return o.CompactionTokens(client.Provider, client.Model) })
 	if o.Mode == "rpc" {
 		return rpc.Serve(ctx, in, out, c, rpc.State{Bash: runtime.current.local.Bash, AbortRetry: client.Retry.Abort, Steering: o.Steering, FollowUp: o.FollowUp, Models: control, Commands: runtime.current.commands, Log: log, Thinking: o.Thinking, ID: log.ID, Path: log.Path, Provider: o.Provider, Model: o.Model})
 	}
