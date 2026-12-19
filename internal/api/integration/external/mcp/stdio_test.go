@@ -1,0 +1,73 @@
+package mcp
+
+import (
+	"bufio"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/gonnafaraway/pi-go/internal/api/integration/local/tools"
+)
+
+func TestStdio(t *testing.T) {
+	if os.Getenv("PI_GO_MCP_HELPER") == "1" {
+		scan := bufio.NewScanner(os.Stdin)
+		enc := json.NewEncoder(os.Stdout)
+		for scan.Scan() {
+			var req struct {
+				ID     int
+				Method string
+				Params struct{ Name string }
+			}
+			if err := json.Unmarshal(scan.Bytes(), &req); err != nil {
+				os.Exit(1)
+			}
+			var result object
+			switch req.Method {
+			case "initialize":
+				result = object{"protocolVersion": "2025-06-18"}
+			case "notifications/initialized":
+				continue
+			case "tools/list":
+				result = object{"tools": []object{{"name": "test-tool", "inputSchema": object{"type": "object"}}}}
+			case "tools/call":
+				result = object{"content": []object{{"type": "text", "text": req.Params.Name}}}
+			default:
+				os.Exit(2)
+			}
+			if err := enc.Encode(object{"jsonrpc": "2.0", "id": req.ID, "result": result}); err != nil {
+				os.Exit(3)
+			}
+		}
+		return
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "mcp.json")
+	data, err := json.Marshal(object{"mcpServers": object{"example": config{Command: exe, Args: []string{"-test.run=^TestStdio$"}, Env: map[string]string{"PI_GO_MCP_HELPER": "1"}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(file, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	local, err := tools.New("read", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	set, err := Connect(t.Context(), local, file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer set.Close()
+	if len(set.Definitions()) != 2 {
+		t.Fatal(set.Definitions())
+	}
+	got, err := set.Execute(t.Context(), "mcp__example__test_tool", json.RawMessage("{}"))
+	if err != nil || got != "test-tool" {
+		t.Fatalf("call: %s %v", got, err)
+	}
+}

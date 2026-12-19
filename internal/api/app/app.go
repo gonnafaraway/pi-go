@@ -15,6 +15,7 @@ import (
 
 	"github.com/gonnafaraway/pi-go/internal/api/env"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/external/llm"
+	"github.com/gonnafaraway/pi-go/internal/api/integration/external/mcp"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/local/tools"
 	"github.com/gonnafaraway/pi-go/internal/api/repository/session"
 	"github.com/gonnafaraway/pi-go/internal/api/service/resources"
@@ -48,10 +49,18 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 	if preset := env.Providers()[o.Provider]; o.BaseURL == preset.URL && preset.Key != "" && o.Key == "" {
 		return fmt.Errorf("set %s or use --api-key", preset.Key)
 	}
-	set, err := tools.New(o.Tools, o.Exclude)
+	local, err := tools.New(o.Tools, o.Exclude)
 	if err != nil {
 		return err
 	}
+	if o.NoMCP || o.NoTools {
+		o.MCP = ""
+	}
+	set, err := mcp.Connect(ctx, local, o.MCP)
+	if err != nil {
+		return err
+	}
+	defer set.Close()
 	cwd, err := os.Getwd()
 	if err != nil {
 		return err

@@ -34,6 +34,10 @@ pi --mode json -p "Inspect the failing tests"
 - `--prompt-template path/to/prompts` loads Markdown commands such as `/review`. `--skill path/to/skills` enables `/skill:NAME`. Place options before the prompt. Quote a complete command if its arguments contain spaces.
 - Interactive commands include `/history`, `/session` and `/quit`. Use `--mode rpc` for JSON Lines on stdin and stdout.
 
+## MCP tools
+
+Pass `--mcp-config path/to/mcp.json` to launch trusted stdio servers. The file format is `{"mcpServers":{"demo":{"command":"my-server","args":[]}}}`. Servers inherit the environment and run with your permissions. All discovered tools are exposed directly as `mcp__demo__NAME`. Built-in tool selection does not restrict MCP. Use `--no-mcp` or `--no-tools` to prevent server startup. No configuration is loaded automatically. Cancellation terminates the affected server for the rest of the session.
+
 ## Go API
 
 ```go

@@ -10,6 +10,8 @@ import (
 )
 
 type Options struct {
+	MCP                                                                                       string
+	NoMCP                                                                                     bool
 	Prompts, Skills                                                                           string
 	Provider, Model, Key, BaseURL, System, Append, Mode, Tools, Exclude, Session, Dir, Prompt string
 	Print, NoTools, Continue, NoSession, Version, List, NoContext                             bool
@@ -40,6 +42,8 @@ func Parse(argv []string, stderr io.Writer) (Options, error) {
 	}
 	f.StringVar(&o.Prompts, "prompt-template", "", "Markdown file or prompts directory")
 	f.StringVar(&o.Skills, "skill", "", "SKILL.md file or skills directory")
+	f.StringVar(&o.MCP, "mcp-config", "", "trusted stdio MCP configuration file")
+	f.BoolVar(&o.NoMCP, "no-mcp", false, "disable MCP servers")
 	f.StringVar(&o.Provider, "provider", os.Getenv("PI_PROVIDER"), "provider name")
 	f.StringVar(&o.Model, "model", os.Getenv("PI_MODEL"), "model ID or provider/model")
 	f.StringVar(&o.BaseURL, "base-url", os.Getenv("PI_BASE_URL"), "custom API root (supply a key explicitly)")
