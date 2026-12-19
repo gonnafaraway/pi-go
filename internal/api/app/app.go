@@ -8,7 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"maps"
+
 	"net/http"
 	"os"
 	"slices"
@@ -132,9 +132,12 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 		HTTP:     &http.Client{Timeout: 10 * time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 		Provider: o.Provider, Model: o.Model, BaseURL: o.BaseURL, Key: o.Key, System: o.System,
 	}
-	lib, err := resources.Load(o.Prompts, o.Skills)
+	lib, err := resources.Load(o.Prompts, o.Skills, o.AgentDir)
 	if err != nil {
 		return err
+	}
+	if !o.NoTools {
+		client.System += lib.SkillPrompt()
 	}
 	var log *session.Log
 	if o.Fork != "" {
@@ -178,7 +181,7 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 	control.scope = o.Scope
 	c.ConfigureCompaction(o.ContextWindow, o.ReserveTokens, o.KeepTokens, o.AutoCompact)
 	if o.Mode == "rpc" {
-		return rpc.Serve(ctx, in, out, c, rpc.State{Bash: local.Bash, AbortRetry: client.Retry.Abort, Steering: o.Steering, FollowUp: o.FollowUp, Models: control, Commands: slices.Sorted(maps.Keys(lib)), Log: log, Thinking: o.Thinking, ID: log.ID, Path: log.Path, Provider: o.Provider, Model: o.Model})
+		return rpc.Serve(ctx, in, out, c, rpc.State{Bash: local.Bash, AbortRetry: client.Retry.Abort, Steering: o.Steering, FollowUp: o.FollowUp, Models: control, Commands: lib.Commands(), Log: log, Thinking: o.Thinking, ID: log.ID, Path: log.Path, Provider: o.Provider, Model: o.Model})
 	}
 	if o.TUI == "fullscreen" && o.Mode == "text" && !o.Print && tui.Interactive(in, out) {
 		return tui.Run(ctx, o, in, out, c, log, control)

@@ -84,6 +84,8 @@ User settings live in `~/.pi/agent/settings.json`. Set `PI_CODING_AGENT_DIR` or 
 
 **Startup can execute MCP commands.** User resources load automatically, including `mcp.json`, `prompts/`, `skills/`, `SYSTEM.md` and `APPEND_SYSTEM.md`. Project resources under `.pi/` require trust. Use `--approve` or `--no-approve` for one run. The closest matching directory in the agent directory's `trust.json` takes precedence over defaultProjectTrust. Without a saved decision the default is to ask in an interactive terminal and skip protected project resources in print, JSON or RPC mode. Trust does not sandbox tools.
 
+When tools are enabled, visible skill names, descriptions and file paths are included in the system prompt. Set `disable-model-invocation: true` in the Markdown frontmatter to hide a skill from the model while keeping its explicit slash command. RPC `get_commands` reports descriptions and source paths.
+
 Unless `--no-context-files` is set, the agent directory and ancestors from the filesystem root to the working directory contribute instructions even for untrusted projects. Each directory selects the first available AGENTS.override.md, AGENTS.md or CLAUDE.md (including uppercase MD variants). Use `--no-mcp` to disable MCP completely.
 
 ### Custom providers

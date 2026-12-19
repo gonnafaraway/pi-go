@@ -8,12 +8,14 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
 type Library map[string]string
 
-func Load(prompts, skills string) (Library, error) {
-	lib := Library{}
+func Load(prompts, skills, agentDir string) (*Index, error) {
+	lib := &Index{Library: Library{}, commands: map[string]Command{}, dir: agentDir}
 	for _, dir := range filepath.SplitList(prompts) {
 		files, err := filepath.Glob(filepath.Join(dir, "*.md"))
 		if err != nil {
@@ -23,11 +25,12 @@ func Load(prompts, skills string) (Library, error) {
 			files = []string{dir}
 		}
 		for _, file := range files {
-			text, err := body(file)
+			text, meta, err := body(file)
 			if err != nil {
 				return nil, err
 			}
-			lib["/"+strings.TrimSuffix(filepath.Base(file), ".md")] = text
+			name := strings.TrimSuffix(filepath.Base(file), ".md")
+			lib.add(name, file, text, meta, false)
 		}
 	}
 	for _, dir := range filepath.SplitList(skills) {
@@ -41,7 +44,7 @@ func Load(prompts, skills string) (Library, error) {
 			files = []string{filepath.Join(dir, "SKILL.md")}
 		}
 		for _, file := range files {
-			text, err := body(file)
+			text, meta, err := body(file)
 			if err != nil {
 				return nil, err
 			}
@@ -49,24 +52,41 @@ func Load(prompts, skills string) (Library, error) {
 			if err != nil {
 				return nil, err
 			}
-			lib["/skill:"+filepath.Base(base)] = fmt.Sprintf("Skill directory: %s\n%s", base, text)
+			name := meta.Name
+			if name == "" {
+				name = filepath.Base(base)
+			}
+			lib.add("skill:"+name, file, fmt.Sprintf("Skill directory: %s\n%s", base, text), meta, true)
 		}
 	}
 	return lib, nil
 }
 
-func body(file string) (string, error) {
+func body(file string) (string, frontmatter, error) {
+	var meta frontmatter
 	b, err := os.ReadFile(file)
 	if err != nil {
-		return "", err
+		return "", meta, err
 	}
 	s := strings.ReplaceAll(string(b), "\r\n", "\n")
 	if rest, ok := strings.CutPrefix(s, "---\n"); ok {
-		if _, after, found := strings.Cut(rest, "\n---\n"); found {
+		if raw, after, found := strings.Cut(rest, "\n---\n"); found {
+			if err := yaml.Unmarshal([]byte(raw), &meta); err != nil {
+				return "", meta, fmt.Errorf("%s: %w", file, err)
+			}
 			s = after
 		}
 	}
-	return strings.TrimSpace(s), nil
+	s = strings.TrimSpace(s)
+	if meta.Description == "" {
+		first, _, _ := strings.Cut(s, "\n")
+		chars := []rune(first)
+		if len(chars) > 60 {
+			first = string(chars[:60]) + "..."
+		}
+		meta.Description = first
+	}
+	return s, meta, nil
 }
 
 func arguments(line string) []string {

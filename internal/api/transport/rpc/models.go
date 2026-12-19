@@ -92,7 +92,6 @@ func (s *server) modelCommand(r request) (any, error) {
 	s.state.Provider, s.state.Model = m.Provider, m.ID
 	if next.Thinking != "" {
 		s.state.Thinking = next.Thinking
-
 	}
 	s.state.Thinking = catalog.ClampLevel(control.Levels(), s.state.Thinking)
 	control.SetLevel(s.state.Thinking)

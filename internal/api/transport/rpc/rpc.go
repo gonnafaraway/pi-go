@@ -8,14 +8,15 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-
 	"strings"
 	"sync"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
+	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/local/tools"
 	"github.com/gonnafaraway/pi-go/internal/api/repository/session"
 	"github.com/gonnafaraway/pi-go/internal/api/service/attachment"
+	"github.com/gonnafaraway/pi-go/internal/api/service/resources"
 	"github.com/gonnafaraway/pi-go/internal/api/usecase/chat"
 )
 
@@ -24,7 +25,7 @@ type State struct {
 	AbortRetry                          func()
 	Steering, FollowUp                  string
 	Models                              ModelControl
-	Commands                            []string
+	Commands                            []resources.Command
 	ID, Path, Provider, Model, Thinking string
 	Log                                 *session.Log
 }
@@ -43,17 +44,18 @@ type object = map[string]any
 // State transitions and output share a lock. A completed agent_end is a barrier:
 // callers may immediately submit another prompt without racing the old worker.
 type server struct {
-	shell     bool
-	mu        sync.Mutex
-	enc       *json.Encoder
-	err       error
-	chat      *chat.Chat
-	state     State
-	history   []agent.Message
-	queue     chat.Queue
-	cancel    context.CancelFunc
-	done      chan struct{}
-	finishing bool
+	compacting bool
+	shell      bool
+	mu         sync.Mutex
+	enc        *json.Encoder
+	err        error
+	chat       *chat.Chat
+	state      State
+	history    []agent.Message
+	queue      chat.Queue
+	cancel     context.CancelFunc
+	done       chan struct{}
+	finishing  bool
 }
 
 func Serve(ctx context.Context, in io.Reader, out io.Writer, c *chat.Chat, state State) error {
@@ -145,13 +147,9 @@ func (s *server) handle(ctx context.Context, r request) (any, error) {
 		}
 		return nil, nil
 	case "get_commands":
-		commands := []object{}
-		for _, cmd := range s.state.Commands {
-			source := "prompt"
-			if strings.HasPrefix(cmd, "/skill:") {
-				source = "skill"
-			}
-			commands = append(commands, object{"name": strings.TrimPrefix(cmd, "/"), "source": source, "sourceInfo": object{"source": "cli", "scope": "temporary", "origin": "top-level"}})
+		commands := s.state.Commands
+		if commands == nil {
+			commands = []resources.Command{}
 		}
 		return object{"commands": commands}, nil
 	case "get_available_models", "set_model", "cycle_model", "set_thinking_level", "cycle_thinking_level", "get_available_thinking_levels", "set_auto_retry":
@@ -161,13 +159,19 @@ func (s *server) handle(ctx context.Context, r request) (any, error) {
 		name := ""
 		if s.state.Log != nil {
 			name = s.state.Log.Name
-			s.state.Path = s.state.Log.Path
-			s.state.ID = s.state.Log.ID
+			if s.cancel == nil {
+				s.state.Path = s.state.Log.Path
+				s.state.ID = s.state.Log.ID
+			}
+		}
+		var model any = object{"id": s.state.Model, "provider": s.state.Provider}
+		if meta, ok := catalog.Lookup(s.state.Provider, s.state.Model); ok {
+			model = meta
 		}
 		return object{
-			"model":       object{"id": s.state.Model, "provider": s.state.Provider},
+			"model":       model,
 			"sessionName": name, "isStreaming": s.cancel != nil, "sessionId": s.state.ID, "sessionFile": s.state.Path,
-			"isCompacting": false, "autoCompactionEnabled": s.chat.AutoCompact(), "thinkingLevel": s.state.Thinking,
+			"isCompacting": s.compacting, "autoCompactionEnabled": s.chat.AutoCompact(), "thinkingLevel": s.state.Thinking,
 			"steeringMode": steer, "followUpMode": follow, "pendingMessageCount": n, "messageCount": len(s.history),
 		}, nil
 	case "compact", "set_auto_compaction":
@@ -262,7 +266,10 @@ func (s *server) run(ctx context.Context, text string, images []agent.Block) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		switch e.Type {
+		case "auto_compaction_start":
+			s.compacting = true
 		case "auto_compaction_end":
+			s.compacting = false
 			s.history = s.chat.History()
 		case "message_end":
 			s.history = append(s.history, *e.Message)
