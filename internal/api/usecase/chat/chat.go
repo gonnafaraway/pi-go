@@ -176,7 +176,10 @@ func (c *Chat) loop(ctx context.Context, pending []Input, emit func(agent.Event)
 		}
 	}
 	emit(agent.Event{Type: "agent_start"})
-	defer func() { emit(agent.Event{Type: "agent_end", Messages: emitted}) }()
+	defer func() {
+		emit(agent.Event{Type: "agent_end", Messages: emitted})
+		emit(agent.Event{Type: "agent_settled", Aborted: ctx.Err() != nil})
+	}()
 	pending = append(pending, next(false)...)
 	for turn := 0; ; turn++ {
 		if err := ctx.Err(); err != nil {

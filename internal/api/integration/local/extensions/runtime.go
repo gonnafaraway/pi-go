@@ -20,7 +20,7 @@ import (
 // objects are installed in the VM.
 const prelude = `(function(){
  const hooks=Object.create(null),tools=new Map(),commands=new Map(),notes=[];
- for(const name of ["project_trust","input","tool_call","tool_result","agent_start","agent_end","turn_start","turn_end","message_start","message_update","message_end","tool_execution_start","tool_execution_end","tool_execution_update","session_start","session_shutdown"])hooks[name]=[];
+ for(const name of ["project_trust","input","tool_call","tool_result","agent_start","agent_end","agent_settled","turn_start","turn_end","message_start","message_update","message_end","tool_execution_start","tool_execution_end","tool_execution_update","session_start","session_shutdown"])hooks[name]=[];
  const primitive=type=>(opts={})=>({...opts,type});
  const Type={
   String:primitive("string"),Boolean:primitive("boolean"),Number:primitive("number"),Integer:primitive("integer"),

@@ -34,6 +34,7 @@ func (s *server) runCompaction(ctx context.Context, r request, resp object) {
 	s.compacting = false
 	s.manualCompact = false
 	s.finishing = false
+	s.publishEntries()
 	s.send(end.Wire())
 	s.send(resp)
 	close(s.done)

@@ -2,6 +2,15 @@ package session
 
 func (l *Log) EntryCount() int { return len(l.entries) }
 
+// WalkFrom visits newly appended entries in journal order and returns the
+// next offset for this log. The callback must treat entries as read-only.
+func (l *Log) WalkFrom(offset int, visit func(*Entry)) int {
+	for i := max(0, offset); i < len(l.entries); i++ {
+		visit(&l.entries[i])
+	}
+	return len(l.entries)
+}
+
 // WalkTree visits entries in display order. Depth increases only at a fork.
 // The callback must treat entries as read-only and must not modify the log.
 func (l *Log) WalkTree(visit func(*Entry, int)) {

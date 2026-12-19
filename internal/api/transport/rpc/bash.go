@@ -33,6 +33,7 @@ func (s *server) runBash(ctx context.Context, r request, resp object) {
 	s.cancel = nil
 	s.shell = false
 	s.finishing = false
+	s.publishEntries()
 	s.send(resp)
 	close(s.done)
 }

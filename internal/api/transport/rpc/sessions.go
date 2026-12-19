@@ -70,7 +70,10 @@ func (s *server) sessionCommand(r request) (any, error) {
 		false,
 	)
 	s.state.Provider, s.state.Model, s.state.Thinking = choice.Provider, choice.ID, choice.Thinking
-	s.queue.Clear()
+	removed := s.queue.Clear()
+	if len(removed.Steering)+len(removed.FollowUp) > 0 {
+		s.publishQueue()
+	}
 	s.state.Log = next
 	s.state.ID = next.ID
 	s.state.Path = next.Path

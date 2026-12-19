@@ -15,7 +15,7 @@ import (
 )
 
 // TestRPCWorkflow exercises every command in the pinned rpc-mode.ts through
-// the application boundary, including the agent_end synchronization barrier.
+// the application boundary, including the agent_settled synchronization barrier.
 func TestRPCWorkflow(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -130,6 +130,9 @@ func TestRPCWorkflow(t *testing.T) {
 	for range 2 {
 		send("prompt", object{"message": "hello"})
 		receive("agent_end")
+		if event := receive("agent_settled"); event["aborted"] != false {
+			t.Fatal(event)
+		}
 	}
 	state := send("get_state")
 	if state["messageCount"] != float64(4) || send("get_last_assistant_text")["text"] != "Local reply" {

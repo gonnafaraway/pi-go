@@ -44,24 +44,26 @@ type object = map[string]any
 // State transitions and output share a lock. A completed agent_end is a barrier:
 // callers may immediately submit another prompt without racing the old worker.
 type server struct {
-	usage         *chat.ContextUsage
-	compacting    bool
-	manualCompact bool
-	shell         bool
-	mu            sync.Mutex
-	enc           *json.Encoder
-	err           error
-	chat          *chat.Chat
-	state         State
-	history       []agent.Message
-	queue         chat.Queue
-	cancel        context.CancelFunc
-	done          chan struct{}
-	finishing     bool
+	publishedEntries int
+	usage            *chat.ContextUsage
+	compacting       bool
+	manualCompact    bool
+	shell            bool
+	mu               sync.Mutex
+	enc              *json.Encoder
+	err              error
+	chat             *chat.Chat
+	state            State
+	history          []agent.Message
+	queue            chat.Queue
+	cancel           context.CancelFunc
+	done             chan struct{}
+	finishing        bool
 }
 
 func Serve(ctx context.Context, in io.Reader, out io.Writer, c *chat.Chat, state State) error {
 	s := &server{enc: json.NewEncoder(out), chat: c, state: state, history: append([]agent.Message{}, c.History()...)}
+	s.resetEntryOffset()
 	if state.Steering != "" {
 		if err := s.queue.SetMode(false, state.Steering); err != nil {
 			return err
@@ -111,7 +113,11 @@ func Serve(ctx context.Context, in io.Reader, out io.Writer, c *chat.Chat, state
 		}
 		if err == nil {
 			var data any
+			previous := s.state
 			data, err = s.handle(ctx, req)
+			if s.cancel == nil {
+				s.publishChanges(previous, req, err)
+			}
 			if data != nil {
 				resp["data"] = data
 			}
@@ -220,7 +226,11 @@ func (s *server) handle(ctx context.Context, r request) (any, error) {
 		}
 		return object{"text": nil}, nil
 	case "clear_queue":
-		return s.queue.Clear(), nil
+		removed := s.queue.Clear()
+		if len(removed.Steering)+len(removed.FollowUp) > 0 {
+			s.publishQueue()
+		}
+		return removed, nil
 	case "set_steering_mode", "set_follow_up_mode":
 		return nil, s.queue.SetMode(r.Type == "set_follow_up_mode", r.Mode)
 	case "abort":
@@ -265,6 +275,7 @@ func (s *server) handle(ctx context.Context, r request) (any, error) {
 		if err := s.queue.AddInput(chat.Input{Text: r.Message, Images: r.Images}, follow); err != nil {
 			return nil, err
 		}
+		s.publishQueue()
 		return object{"disposition": "queued"}, nil
 	default:
 		return s.sessionCommand(r)
@@ -272,7 +283,7 @@ func (s *server) handle(ctx context.Context, r request) (any, error) {
 }
 
 func (s *server) run(ctx context.Context, text string, images []agent.Block) {
-	var end agent.Event
+	end := agent.Event{Type: "agent_end"}
 	emit := func(e agent.Event) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -287,9 +298,13 @@ func (s *server) run(ctx context.Context, text string, images []agent.Block) {
 		case "agent_end":
 			end = e
 			return
+		case "agent_settled":
+			// Commit both terminal events together after releasing the active turn.
+			return
 		}
 		if e.Type == "message_end" || e.Type == "compaction_end" {
 			s.usage = s.chat.ContextUsage()
+			s.publishEntries()
 		}
 		s.send(e.Wire())
 	}
@@ -297,6 +312,9 @@ func (s *server) run(ctx context.Context, text string, images []agent.Block) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		batch := s.queue.NextInputs(idle)
+		if len(batch) > 0 {
+			s.publishQueue()
+		}
 		if idle && len(batch) == 0 {
 			s.finishing = true
 		}
@@ -308,9 +326,13 @@ func (s *server) run(ctx context.Context, text string, images []agent.Block) {
 	if err != nil && !errors.Is(err, context.Canceled) {
 		s.send(object{"type": "error", "error": err.Error()})
 	}
+	aborted := ctx.Err() != nil
 	s.cancel()
 	s.cancel = nil
 	s.finishing = false
+	s.publishEntries()
 	s.send(end.Wire())
+	settled := agent.Event{Type: "agent_settled", Aborted: aborted}
+	s.send(settled.Wire())
 	close(s.done)
 }

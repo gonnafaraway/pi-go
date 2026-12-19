@@ -71,6 +71,13 @@ func (q *Queue) State() (steer, follow string, count int) {
 	return mode(q.allSteering), mode(q.allFollowUp), len(q.steering) + len(q.follow)
 }
 
+// Snapshot returns the queued texts in dispatch order within each mode.
+func (q *Queue) Snapshot() Pending {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return Pending{Steering: texts(q.steering), FollowUp: texts(q.follow)}
+}
+
 func (q *Queue) Clear() Pending {
 	q.mu.Lock()
 	defer q.mu.Unlock()

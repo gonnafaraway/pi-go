@@ -1,9 +1,11 @@
 package rpc
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -34,6 +36,48 @@ func (f fixture) Complete(
 	return agent.Message{Content: agent.Text(text)}, nil
 }
 
+func TestAbortBeforeOrDuringRequest(t *testing.T) {
+	f := fixture{make(chan struct{})}
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	var out bytes.Buffer
+	in := strings.NewReader(`{"type":"prompt","message":"wait"}
+{"type":"abort"}
+{"type":"get_state"}
+`)
+	if err := Serve(ctx, in, &out, chat.New(f, f, f, nil), State{}); err != nil {
+		t.Fatal(err)
+	}
+	dec := json.NewDecoder(&out)
+	var ends, settled int
+	var state bool
+	for dec.More() {
+		var event object
+		if err := dec.Decode(&event); err != nil {
+			t.Fatal(err)
+		}
+		switch event["type"] {
+		case "agent_end":
+			ends++
+			if _, ok := event["messages"].([]any); !ok {
+				t.Fatal(event)
+			}
+		case "agent_settled":
+			settled++
+			if ends != 1 || event["aborted"] != true {
+				t.Fatal(event)
+			}
+		case "response":
+			if event["command"] == "get_state" {
+				state = settled == 1 && event["data"].(object)["isStreaming"] == false
+			}
+		}
+	}
+	if !state || ends != 1 || settled != 1 {
+		t.Fatal(out.String())
+	}
+}
+
 func TestQueueDuringStream(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
@@ -46,11 +90,23 @@ func TestQueueDuringStream(t *testing.T) {
 	stop := context.AfterFunc(ctx, func() { _ = events.CloseWithError(ctx.Err()); _ = commands.Close() })
 	defer stop()
 	dec := json.NewDecoder(events)
+	var queue []chat.Pending
 	read := func(kind string) object {
 		for {
 			var e object
 			if err := dec.Decode(&e); err != nil {
 				t.Fatal(err)
+			}
+			if e["type"] == "queue_update" {
+				var pending chat.Pending
+				raw, err := json.Marshal(e)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := json.Unmarshal(raw, &pending); err != nil {
+					t.Fatal(err)
+				}
+				queue = append(queue, pending)
 			}
 			if e["type"] == kind {
 				return e
@@ -79,6 +135,18 @@ func TestQueueDuringStream(t *testing.T) {
 	}
 	close(f.release)
 	end := read("agent_end")
+	if end["willRetry"] != false || read("agent_settled")["aborted"] != false {
+		t.Fatal("unexpected completion", end)
+	}
+	want := []chat.Pending{
+		{Steering: []string{}, FollowUp: []string{"last"}},
+		{Steering: []string{"first"}, FollowUp: []string{"last"}},
+		{Steering: []string{}, FollowUp: []string{"last"}},
+		{Steering: []string{}, FollowUp: []string{}},
+	}
+	if !reflect.DeepEqual(queue, want) {
+		t.Fatalf("queue events: %+v", queue)
+	}
 	b, _ := json.Marshal(end["messages"])
 	if !strings.Contains(string(b), "first") || strings.Index(string(b), "last") < strings.Index(string(b), "first") {
 		t.Fatal(string(b))
@@ -88,6 +156,9 @@ func TestQueueDuringStream(t *testing.T) {
 	}
 	command(`{"type":"prompt","message":"again"}`)
 	read("agent_end")
+	if e := read("agent_settled"); e["aborted"] != false {
+		t.Fatal(e)
+	}
 	_ = commands.Close()
 	if err := <-done; err != nil {
 		t.Fatal(err)

@@ -19,10 +19,24 @@ func (e Event) Wire() any {
 			WillRetry bool        `json:"willRetry"`
 		}{e, e.Compaction, e.Aborted, e.WillRetry}
 	case "agent_end":
+		messages := e.Messages
+		if messages == nil {
+			messages = []Message{}
+		}
+		return struct {
+			Type      string    `json:"type"`
+			Messages  []Message `json:"messages"`
+			WillRetry bool      `json:"willRetry"`
+		}{e.Type, messages, e.WillRetry}
+	case "turn_end":
+		results := e.ToolResults
+		if results == nil {
+			results = []Message{}
+		}
 		return struct {
 			Event
-			WillRetry bool `json:"willRetry"`
-		}{e, e.WillRetry}
+			ToolResults []Message `json:"toolResults"`
+		}{e, results}
 	default:
 		return e
 	}

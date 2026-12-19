@@ -76,6 +76,9 @@ func TestRPCManualCompaction(t *testing.T) {
 			}
 		} else {
 			close(model.release)
+			if entry := receive("entry_appended")["entry"].(object); entry["type"] != "compaction" {
+				t.Fatal(entry)
+			}
 		}
 		end := receive("compaction_end")
 		if end["aborted"] != abort || end["willRetry"] != false || end["reason"] != "manual" {

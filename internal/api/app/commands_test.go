@@ -17,6 +17,7 @@ func TestExtensionCommandWithoutModel(t *testing.T) {
  pi.on("session_start",e=>{started=e.reason==="startup"});
  pi.on("session_shutdown",(_,ctx)=>ctx.ui.notify("closed"));
  pi.on("agent_end",(_,ctx)=>ctx.ui.notify("finished"));
+ pi.on("agent_settled",(e,ctx)=>{if(e.aborted===false)ctx.ui.notify("settled")});
  pi.registerCommand("demo",{description:"demo command",async handler(args,ctx){
  if(!started)throw Error("extension not ready");
  ctx.ui.notify("args="+args);
@@ -39,7 +40,7 @@ func TestExtensionCommandWithoutModel(t *testing.T) {
 		&stderr,
 	)
 	if err != nil || !strings.Contains(out.String(), "args=test value") ||
-		!strings.Contains(out.String(), "finished") ||
+		!strings.Contains(out.String(), "finished") || !strings.Contains(out.String(), "settled") ||
 		!strings.Contains(stderr.String(), "closed") {
 		t.Fatal(err, out.String(), stderr.String())
 	}

@@ -104,6 +104,9 @@ func (s *Set) Observe(ctx context.Context, event agent.Event) []string {
 			if err = json.Unmarshal(raw, &data); err != nil {
 				return []string{err.Error()}
 			}
+			if event.Type == "agent_settled" {
+				data["aborted"] = event.Aborted
+			}
 			if event.Type == "session_start" {
 				data["reason"] = "startup"
 			}
