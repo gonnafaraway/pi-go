@@ -135,6 +135,10 @@ Pass `-e path/to/extension.ts` or `--extension path/to/extension.js` once per mo
 
 Supported operations include `registerCommand` with argument text and `ctx.ui.notify`, RPC command discovery, session startup and shutdown, agent, turn, message and tool event observers, `registerTool`, `defineTool`, basic Type schemas, `input` transformations, `tool_call` blocking, `tool_result` content transforms and immediate promises. Hooks run serially. esbuild bundles relative imports and installed JavaScript dependencies. The bridge has no Node built-ins, interactive extension UI or asynchronous I/O event loop. Load trusted modules only. Hooks can see prompts and tool data, and are not an operating-system security boundary. RPC user Bash execution is separate from model tool hooks.
 
+## Tool schemas
+
+The `schema` package builds JSON Schemas and compiles validators. Use `Check` for strict checks, `Errors` for JSON Pointer locations and `Parse` for coercion on a private copy. Model tool calls are checked before dispatch, including durable tasks and nested codemode calls. Validators support local references. External schema loading is disabled.
+
 ## Evaluations
 
 Use the Go `evals` package to parse discovered cases with `Discover`, build a counterbalanced plan with `Plan`, call `Execute` with your own isolated runner, then call `Summarize` with the original plan and observations. Failed runs are recorded and execution continues unless the context is cancelled. Missing or duplicate observations suppress aggregate pass rates for the affected set. The test fixture compares the plan and schema v3 report against upstream Pi.

@@ -87,7 +87,11 @@ func (s *Set) call(ctx context.Context, name string, args json.RawMessage) (any,
 		if d.Name != name || name == "codemode" {
 			continue
 		}
-		blocks, err := s.ExecuteCall(ctx, agent.Block{Type: "toolCall", Name: name, Arguments: args})
+		call, err := agent.ValidateCall([]agent.Tool{d}, agent.Block{Type: "toolCall", Name: name, Arguments: args})
+		if err != nil {
+			return nil, err
+		}
+		blocks, err := s.ExecuteCall(ctx, call)
 		if err != nil {
 			return nil, err
 		}

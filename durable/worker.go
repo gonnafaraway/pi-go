@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 	"slices"
 	"time"
 
@@ -254,6 +255,10 @@ func (h *Harness) invoke(ctx context.Context, b pi.Block) (blocks []pi.Block, er
 	tools := h.options.Tools
 	if tools == nil || !slices.ContainsFunc(tools.Definitions(), func(def pi.Tool) bool { return def.Name == b.Name }) {
 		return nil, fmt.Errorf("tool %q unavailable", b.Name)
+	}
+	b, err = agent.ValidateCall(tools.Definitions(), b)
+	if err != nil {
+		return nil, err
 	}
 	if rich, ok := tools.(interface {
 		ExecuteCall(context.Context, pi.Block) ([]pi.Block, error)

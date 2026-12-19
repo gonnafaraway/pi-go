@@ -14,6 +14,7 @@ require (
 	github.com/fastschema/qjs v0.0.6
 	github.com/gofrs/flock v0.13.0
 	github.com/google/uuid v1.6.0
+	github.com/santhosh-tekuri/jsonschema/v6 v6.0.2
 	golang.org/x/image v0.49.0
 	golang.org/x/oauth2 v0.34.0
 	golang.org/x/text v0.45.0

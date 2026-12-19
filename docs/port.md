@@ -16,6 +16,7 @@ Source baseline [earendil-works/pi b26feb7](https://github.com/earendil-works/pi
 | Durable SDK | Memory, JSONL and SQLite checkpoints, resume, replay policy, request deduplication, steering, waiting, abort, fork, reset, read-only views, JSON documents and usage | Upstream wire format, Chord transactions, subagent graphs, arbitrary task registration, live tool output and hooks |
 | Telemetry | Context propagation, links, events, metric measurements, in-memory recording, model request and durable phase instrumentation | Full schema and query APIs, renderer, adapter conformance suite |
 | Evals | Case discovery parsing, paired planning, callback runner, schema v3 report with operational totals, incomplete pairs, flaky flags and lift | Docker runner, Vitest adapter and original suites |
+| Schema | Go builders, Draft 7 and 2020-12 validation via jsonschema/v6, pointer diagnostics, numeric and boolean conversion, arrays, optional nulls, local references | TypeBox conversion edge cases, unresolved reference handling, bytes and bigint extensions, full conformance suite |
 | Other packages | CLI options, Go types and integration tests cover parts of env, schema and eval needs | Desktop applications |
 
 Additional providers use compatibility endpoints. Presets are examples. Tests exercise local HTTP fixtures and files without paid API calls. External model availability and behavior vary.

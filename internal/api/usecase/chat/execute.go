@@ -20,6 +20,9 @@ func (c *Chat) invoke(ctx context.Context, b agent.Block) agent.Message {
 	var content []agent.Block
 	err := ctx.Err()
 	if err == nil {
+		b, err = agent.ValidateCall(c.tools.Definitions(), b)
+	}
+	if err == nil {
 		if handler, ok := c.tools.(interface {
 			ExecuteCall(context.Context, agent.Block) ([]agent.Block, error)
 		}); ok {
