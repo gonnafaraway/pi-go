@@ -45,7 +45,8 @@ func info(stat os.FileInfo) object {
 	case stat.Mode()&os.ModeSymlink != 0:
 		kind = "symlink"
 	}
-	return object{"name": stat.Name(), "kind": kind, "size": stat.Size(), "mtimeSec": stat.ModTime().Unix(), "mtimeNsec": stat.ModTime().Nanosecond(), "dev": 0, "ino": 0}
+	dev, ino := identity(stat)
+	return object{"name": stat.Name(), "kind": kind, "size": stat.Size(), "mtimeSec": stat.ModTime().Unix(), "mtimeNsec": stat.ModTime().Nanosecond(), "dev": dev, "ino": ino}
 }
 func hello() object {
 	home, _ := os.UserHomeDir()
@@ -91,11 +92,11 @@ func (fs *files) run(q operation, data []byte) (object, []byte, error) {
 		return object{"path": p}, nil, err
 	case "mkdir":
 		if q.Recursive {
-			return empty, nil, os.MkdirAll(path, 0777)
+			return empty, nil, mkdirParents(path)
 		}
 		return empty, nil, os.Mkdir(path, 0777)
 	case "mkdtemp":
-		p, err := os.MkdirTemp(filepath.Dir(path), filepath.Base(path))
+		p, err := tempDirectory(path)
 		return object{"path": p}, nil, err
 	case "rename":
 		if !filepath.IsAbs(q.To) {
@@ -104,7 +105,14 @@ func (fs *files) run(q operation, data []byte) (object, []byte, error) {
 		return empty, nil, os.Rename(path, q.To)
 	case "truncate":
 		return empty, nil, os.Truncate(path, q.Size)
+	case "rm":
+		return empty, nil, removePath(path, q.Recursive, q.Force)
+	case "fsyncdir":
+		return empty, nil, syncDirectory(path)
 	case "fsync":
+		if st, err := os.Stat(path); err == nil && st.IsDir() {
+			return nil, nil, &Error{Code: "EISDIR", Path: path, Message: "cannot sync a directory as a file"}
+		}
 		file, err := os.OpenFile(path, os.O_RDWR, 0)
 		if err != nil {
 			return nil, nil, err
@@ -112,7 +120,7 @@ func (fs *files) run(q operation, data []byte) (object, []byte, error) {
 		return empty, nil, errors.Join(file.Sync(), file.Close())
 	case "write":
 		if q.Parents == nil || *q.Parents {
-			if err := os.MkdirAll(filepath.Dir(path), 0777); err != nil {
+			if err := mkdirParents(filepath.Dir(path)); err != nil {
 				return nil, nil, err
 			}
 		}
@@ -137,7 +145,7 @@ func (fs *files) run(q operation, data []byte) (object, []byte, error) {
 			return nil, nil, err
 		}
 		if q.NoFollow && st.Mode()&os.ModeSymlink != 0 {
-			return nil, nil, syscall.ELOOP
+			return nil, nil, &Error{Code: "SYMLINK", Path: path, Message: "final path is a symbolic link"}
 		}
 		if st.Mode()&os.ModeSymlink != 0 {
 			st, err = os.Stat(path)
@@ -146,13 +154,13 @@ func (fs *files) run(q operation, data []byte) (object, []byte, error) {
 			}
 		}
 		if q.Op == "opendir" && !st.IsDir() {
-			return nil, nil, syscall.ENOTDIR
+			return nil, nil, &Error{Code: "ENOTDIR", Path: path, Message: "not a directory"}
 		}
 		if q.Op == "open" && q.Mode != "read" && !st.Mode().IsRegular() {
 			if st.IsDir() {
 				return nil, nil, syscall.EISDIR
 			}
-			return nil, nil, syscall.EINVAL
+			return nil, nil, &Error{Code: "NOT_REGULAR", Path: path, Message: "not a regular file"}
 		}
 		f, err := os.Open(path)
 		if err != nil {
@@ -181,6 +189,9 @@ func (fs *files) run(q operation, data []byte) (object, []byte, error) {
 func (fs *files) handle(q operation, data []byte) (object, []byte, error) {
 	f := fs.handles[q.Handle]
 	if f == nil {
+		if q.Op == "close" {
+			return object{}, nil, nil
+		}
 		return nil, nil, syscall.EBADF
 	}
 	switch q.Op {
@@ -195,10 +206,10 @@ func (fs *files) handle(q operation, data []byte) (object, []byte, error) {
 		}
 		return object{}, nil, err
 	case "pread":
-		if q.Length < 0 || q.Length > MaxFrame-11 || q.Offset != nil && *q.Offset < 0 {
+		if q.Length < 0 || q.Offset != nil && *q.Offset < 0 {
 			return nil, nil, syscall.EINVAL
 		}
-		buf := make([]byte, q.Length)
+		buf := make([]byte, min(q.Length, MaxFrame-11))
 		var n int
 		var err error
 		if q.Offset == nil {
@@ -233,6 +244,10 @@ func (fs *files) handle(q operation, data []byte) (object, []byte, error) {
 	}
 }
 func failure(err error) *Error {
+	var remote *Error
+	if errors.As(err, &remote) {
+		return remote
+	}
 	e := &Error{Code: "unknown", Message: err.Error()}
 	var pe *os.PathError
 	if errors.As(err, &pe) {
