@@ -6,8 +6,6 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-
-	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 )
 
 func (s *screen) submit(text string, follow bool) tea.Cmd {
@@ -60,7 +58,9 @@ func (s *screen) startPrompt(text string) tea.Cmd {
 	images := s.options.Images
 	s.options.Images = nil
 	return func() tea.Msg {
-		err := s.chat.PromptWithImages(ctx, text, images, func(e agent.Event) { s.send(e) }, s.queue.Next)
+		stream := terminalStream{send: s.send}
+		defer stream.flush()
+		err := s.chat.PromptWithImages(ctx, text, images, stream.emit, s.queue.Next)
 		return finished{err: err}
 	}
 }

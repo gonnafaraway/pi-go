@@ -13,6 +13,7 @@ bench:
 	go test -run '^$$' -bench 'Benchmark(AgentTurn|Replay|CatalogSearch)$$' -benchmem -benchtime=350ms -count=3 . ./chord/delta ./internal/api/domain/catalog
 	go test -run '^$$' -bench 'Benchmark(StreamSnapshots|SessionHistory)$$' -benchmem -count=3 -benchtime=400ms ./internal/api/integration/external/llm ./internal/api/repository/session
 	go test -run '^$$' -bench '^BenchmarkModelScope$$' -benchmem -count=5 -benchtime=500ms ./internal/api/env
+	go test -timeout 240s -run '^$$' -bench '^BenchmarkTerminalStream$$' -benchmem -count=5 -benchtime=500ms ./internal/api/transport/tui
 
 lint:
 	go vet ./...

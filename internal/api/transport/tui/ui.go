@@ -14,6 +14,7 @@ import (
 	"charm.land/bubbles/v2/textarea"
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/term"
 
 	pienv "github.com/gonnafaraway/pi-go/env"
@@ -107,7 +108,6 @@ func newScreen(ctx context.Context, o env.Options, c *chat.Chat, log *session.Lo
 	editor.SetVirtualCursor(true)
 	editor.SetHeight(3)
 	view := viewport.New()
-	view.SoftWrap = true
 	view.FillHeight = true
 	s := &screen{ctx: ctx, options: o, chat: c, log: log, model: models, editor: editor, view: view}
 	s.showThinking = !o.HideThinkingBlock
@@ -224,7 +224,11 @@ func (s *screen) refresh(bottom bool) {
 		s.highlight()
 		return
 	}
-	s.view.SetContent(s.transcript.String() + s.stream.String())
+	// Wrapping once avoids repeatedly cutting an entire long line for
+	// each visible row. Keep the original text for search and resizing.
+	s.view.SoftWrap = false
+	text := s.transcript.String() + s.stream.String()
+	s.view.SetContent(ansi.Hardwrap(text, s.width, true))
 	if bottom {
 		s.view.GotoBottom()
 	}
@@ -233,36 +237,42 @@ func (s *screen) refresh(bottom bool) {
 func (s *screen) event(e agent.Event) {
 	bottom := s.view.AtBottom()
 	switch e.Type {
-	case "extension_notify":
-		s.note(e.Delta)
 	case "message_update":
 		s.stream.WriteString(safe(e.Delta))
 	case "message_start":
-		if e.Message.Role == "assistant" {
-			s.stream.Reset()
-			s.stream.WriteString("\n" + s.colors.style("accent").Bold(true).Render("Pi") + "   ")
+		if e.Message == nil || e.Message.Role != "assistant" {
+			return
 		}
+		s.stream.Reset()
+		s.stream.WriteString("\n" + s.colors.style("accent").Bold(true).Render("Pi") + "   ")
 	case "message_end":
+		if e.Message == nil {
+			return
+		}
 		if e.Message.Role == "assistant" {
 			s.stream.Reset()
 		}
 		s.message(*e.Message)
-	case "tool_execution_start":
-		s.status = "Running " + safe(e.ToolName)
-	case "tool_execution_end":
-		s.status = "Working…"
-	case "auto_retry_start":
-		s.status = fmt.Sprintf("Retry %d/%d in %d ms", e.Attempt, e.MaxAttempts, e.DelayMS)
-	case "auto_retry_end":
-		s.status = "Working…"
-	case "auto_compaction_start":
-		s.status = "Summarizing…"
-	case "auto_compaction_end":
-		s.status = "Working…"
 	default:
+		s.activity(e)
 		return
 	}
 	s.refresh(bottom)
+}
+
+func (s *screen) activity(e agent.Event) {
+	switch e.Type {
+	case "extension_notify":
+		s.note(e.Delta)
+	case "tool_execution_start":
+		s.status = "Running " + safe(e.ToolName)
+	case "auto_retry_start":
+		s.status = fmt.Sprintf("Retry %d/%d in %d ms", e.Attempt, e.MaxAttempts, e.DelayMS)
+	case "auto_compaction_start":
+		s.status = "Summarizing…"
+	case "tool_execution_end", "auto_retry_end", "auto_compaction_end":
+		s.status = "Working…"
+	}
 }
 
 func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {

@@ -10,6 +10,7 @@ import (
 
 func (s *screen) highlight() {
 	text := ansi.Strip(s.transcript.String() + s.stream.String())
+	s.view.SoftWrap = true
 	s.view.SetContent(text)
 	s.view.ClearHighlights()
 	s.matches = 0

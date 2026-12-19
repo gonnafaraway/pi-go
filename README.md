@@ -26,11 +26,15 @@ These historical results compare Go revisions around each optimization ([version
 
 | Change | Before | After | Allocated before → after |
 |---|---:|---:|---:|
+| Display a 16 KiB burst as 1,024 short lines | 566.21 ms | 2.34 ms | 19.32 MB → 0.95 MB |
+| Display the same burst as one unbroken line | 21.30 s | 2.35 ms | 1,926.22 MB → 0.89 MB |
 | Buffer 4,096 streamed fragments instead of copying the prefix each time | 36.79 ms | 1.13 ms | 146.04 MB → 1.93 MB |
 | Follow parent links to restore 4,096 messages in memory | 4.26 ms | 0.23 ms | 8.84 MB → 0.95 MB |
 | Combine adjacent appends during immutable replay | 2,000.24 µs | 16.06 µs | 19.06 MB → 75.57 kB |
 | Resolve eight model patterns against a warm catalog (679 matches) | 12.16 ms | 0.569 ms | 10.65 MB → 0.239 MB |
 | Reuse normalized labels when searching the chat catalog | 346.89 µs | 71.59 µs | — |
+
+The [terminal burst tests](benchmarks/README.md#full-screen-streaming) improved by **242×** for short lines and **9,057×** for one unusually long line. The previous Go viewport reprocessed the entire line for every fragment. The new implementation batches text updates and wraps each line in one pass. These figures describe an extreme case within pi-go. They do not measure performance against the original Pi or time spent waiting for a model.
 
 ## Quick start
 

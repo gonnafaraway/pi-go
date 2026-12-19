@@ -68,7 +68,7 @@ Windows amd64, Ryzen 9 7900X, Go 1.26.2, Node 22.23.2. Medians of three timed sa
 
 ## Model selection
 
-Run `go test -run '^$' -bench '^BenchmarkModelScope$' -benchmem -count=5 -benchtime=500ms ./internal/api/env`. The earlier revision is `2d07999` with `scope_bench_test.go` copied in. The optimized revision introduced that file. Both runs use eight patterns over the pinned catalog with fixture credentials, return 679 models and warm up once before timing. The measured operation includes provider filtering, pattern matching, deduplication and selection of the initial model. It excludes loading a profile from disk.
+Run `go test -run '^$' -bench '^BenchmarkModelScope$' -benchmem -count=5 -benchtime=500ms ./internal/api/env`. The earlier revision is `2d07999` with `scope_bench_test.go` copied in. The optimized revision was `d7c283b`. Both runs use eight patterns over the pinned catalog with fixture credentials, return 679 models and warm up once before timing. The measured operation includes provider filtering, pattern matching, deduplication and selection of the initial model. It excludes loading a profile from disk.
 
 | Windows amd64 | Samples (ms) | Median | Bytes allocated per operation (median) |
 |---|---|---:|---:|
@@ -76,6 +76,19 @@ Run `go test -run '^$' -bench '^BenchmarkModelScope$' -benchmem -count=5 -bencht
 | Optimized Go | 0.567, 0.554, 0.582, 0.585, 0.569 | 0.569 ms | 238,718 |
 
 The change avoids cloning provider-specific maps and pricing data for each model, reuses normalized model names and checks provider availability outside the pattern loop. The 21.4× ratio applies to this operation within pi-go.
+
+## Full-screen streaming
+
+Run `go test -timeout 240s -run '^$' -bench '^BenchmarkTerminalStream$' -benchmem -count=5 -benchtime=500ms ./internal/api/transport/tui`. Compare the revision that adds `stream_bench_test.go` with `8caf4a4` plus the same test file. Each iteration creates a 100 × 30 screen, sends a prompt to a scripted Go model, processes 1,024 immediately available 16-byte fragments and renders the final view. The test checks the whole transcript and a visible portion of the reply. It includes the agent loop and Go viewport layout, excluding network, model latency and output to a physical terminal.
+
+| 16 KiB reply | Earlier Go samples (ms) | Optimized Go samples (ms) | Median ratio |
+|---|---|---|---:|
+| 1,024 short lines | 555.443, 572.698, 572.272, 562.908, 566.209 | 1.643, 2.421, 2.291, 2.517, 2.341 | 242× |
+| One unbroken line | 21,107.361, 21,312.593, 21,476.889, 20,909.593, 21,298.068 | 2.196, 2.276, 2.352, 2.488, 2.616 | 9,057× |
+
+Median cumulative bytes allocated per turn fell from 19,316,328 to 950,312 for short lines and from 1,926,219,928 to 885,541 for the unbroken line. The old viewport repeatedly sliced the growing line for each visible row on every fragment. Now the terminal groups deltas for up to one frame (about 17 ms), flushes before the next control event and lays out each line in one pass. Search still uses the original text. The agent event stream, extension callbacks and RPC clients keep their original update granularity.
+
+These are burst tests of two Go implementations. A slowly streaming provider can deliver each fragment in a separate frame, and the long-line case deliberately stresses the previous worst case. Neither ratio estimates a speedup over the TypeScript application.
 
 ## Streaming and session projection
 

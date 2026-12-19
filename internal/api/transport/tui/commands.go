@@ -8,7 +8,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 	"github.com/gonnafaraway/pi-go/internal/api/env"
 	"github.com/gonnafaraway/pi-go/internal/api/repository/session"
@@ -175,7 +174,9 @@ func (s *screen) command(text string) (tea.Cmd, bool) {
 		s.cancel = cancel
 		s.status = "Retrying…"
 		return func() tea.Msg {
-			return finished{err: s.chat.Continue(ctx, func(e agent.Event) { s.send(e) }, s.queue.NextInputs)}
+			stream := terminalStream{send: s.send}
+			defer stream.flush()
+			return finished{err: s.chat.Continue(ctx, stream.emit, s.queue.NextInputs)}
 		}, true
 	case "/compact":
 		ctx, cancel := context.WithCancel(s.ctx)
