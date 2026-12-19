@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 	"github.com/gonnafaraway/pi-go/internal/api/env"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/external/llm"
 	"github.com/gonnafaraway/pi-go/internal/api/transport/rpc"
@@ -21,17 +22,33 @@ func newController(c *llm.Client) *controller { return &controller{client: c, in
 
 func (c *controller) Available() []rpc.Model {
 	first := c.initial
-	models := []rpc.Model{{Provider: first.Provider, ID: first.Model, API: first.API}}
+	models := []rpc.Model{describe(first.Provider, first.Model, first.API)}
+	rows, _ := catalog.Search("chat", "")
 	providers := env.Providers()
 	for _, name := range slices.Sorted(maps.Keys(providers)) {
 		p := providers[name]
-		if name == first.Provider || p.Key == "" || os.Getenv(p.Key) == "" {
+		if name != first.Provider && (p.Key == "" || os.Getenv(p.Key) == "") {
 			continue
 		}
 		api := env.DefaultAPI(name)
-		models = append(models, rpc.Model{Provider: name, ID: p.Model, API: api})
+		if name == first.Provider {
+			api = first.API
+		}
+		for _, m := range rows {
+			if m.Provider != name || name == first.Provider && m.ID == first.Model {
+				continue
+			}
+			m.API = api
+			models = append(models, m)
+		}
 	}
 	return models
+}
+
+func describe(provider, id, api string) rpc.Model {
+	m, _ := catalog.Lookup(provider, id)
+	m.Provider, m.ID, m.API = provider, id, api
+	return m
 }
 
 // Select never forwards credentials from a different provider or custom endpoint.
@@ -52,7 +69,7 @@ func (c *controller) Select(provider, id string) (rpc.Model, error) {
 	next.Thinking = c.client.Thinking
 	next.DisableRetry = c.client.DisableRetry
 	*c.client = next
-	return rpc.Model{Provider: provider, ID: id, API: next.API}, nil
+	return describe(provider, id, next.API), nil
 }
 func (c *controller) Levels() []string {
 	if c.client.API == "anthropic-messages" {

@@ -3,12 +3,20 @@ package agent
 
 import "encoding/json"
 
+type Cost struct {
+	Input      float64 `json:"input"`
+	Output     float64 `json:"output"`
+	CacheRead  float64 `json:"cacheRead"`
+	CacheWrite float64 `json:"cacheWrite"`
+	Total      float64 `json:"total,omitempty"`
+}
 type Usage struct {
-	Input       int `json:"input"`
-	Output      int `json:"output"`
-	CacheRead   int `json:"cacheRead"`
-	CacheWrite  int `json:"cacheWrite"`
-	TotalTokens int `json:"totalTokens"`
+	Cost        *Cost `json:"cost,omitempty"`
+	Input       int   `json:"input"`
+	Output      int   `json:"output"`
+	CacheRead   int   `json:"cacheRead"`
+	CacheWrite  int   `json:"cacheWrite"`
+	TotalTokens int   `json:"totalTokens"`
 }
 
 type Block struct {

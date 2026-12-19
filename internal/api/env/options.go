@@ -15,6 +15,7 @@ import (
 )
 
 type Options struct {
+	Query                                                                                     string
 	AgentDir, Steering, FollowUp                                                              string
 	Approve, Deny, NoPrompts, NoSkills, NoRetry                                               bool
 	TUI                                                                                       string
@@ -34,7 +35,9 @@ func DefaultAPI(provider string) string {
 	switch provider {
 	case "google":
 		return "google-generative-ai"
-	case "anthropic":
+	case "meta", "xai", "openai":
+		return "openai-responses"
+	case "anthropic", "minimax", "minimax-cn":
 		return "anthropic-messages"
 	default:
 		return "openai-completions"
@@ -43,15 +46,30 @@ func DefaultAPI(provider string) string {
 
 func Providers() map[string]Provider {
 	return map[string]Provider{
-		"openai":     {"https://api.openai.com/v1", "OPENAI_API_KEY", "gpt-4o-mini"},
-		"anthropic":  {"https://api.anthropic.com/v1", "ANTHROPIC_API_KEY", "claude-sonnet-4-5"},
-		"google":     {"https://generativelanguage.googleapis.com/v1beta", "GEMINI_API_KEY", "gemini-2.5-flash"},
-		"groq":       {"https://api.groq.com/openai/v1", "GROQ_API_KEY", "llama-3.3-70b-versatile"},
-		"deepseek":   {"https://api.deepseek.com", "DEEPSEEK_API_KEY", "deepseek-chat"},
-		"openrouter": {"https://openrouter.ai/api/v1", "OPENROUTER_API_KEY", "openai/gpt-4o-mini"},
-		"mistral":    {"https://api.mistral.ai/v1", "MISTRAL_API_KEY", "mistral-small-latest"},
-		"xai":        {"https://api.x.ai/v1", "XAI_API_KEY", "grok-3"},
-		"ollama":     {"http://localhost:11434/v1", "", "qwen2.5-coder"},
+		"cerebras":      {"https://api.cerebras.ai/v1", "CEREBRAS_API_KEY", "gpt-oss-120b"},
+		"ant-ling":      {"https://api.ant-ling.com/v1", "ANT_LING_API_KEY", "Ling-3.1-flash"},
+		"baseten":       {"https://inference.baseten.co/v1", "BASETEN_API_KEY", "zai-org/GLM-5.3"},
+		"huggingface":   {"https://router.huggingface.co/v1", "HF_TOKEN", "moonshotai/Kimi-K2.7-Code"},
+		"kimi-coding":   {"https://api.kimi.com/coding/v1", "KIMI_API_KEY", "kimi-for-coding"},
+		"meta":          {"https://api.meta.ai/v1", "META_API_KEY", "muse-spark-1.3"},
+		"minimax":       {"https://api.minimax.io/anthropic/v1", "MINIMAX_API_KEY", "MiniMax-M3"},
+		"minimax-cn":    {"https://api.minimaxi.com/anthropic/v1", "MINIMAX_CN_API_KEY", "MiniMax-M3"},
+		"moonshotai":    {"https://api.moonshot.ai/v1", "MOONSHOT_API_KEY", "kimi-k2.7-code"},
+		"moonshotai-cn": {"https://api.moonshot.cn/v1", "MOONSHOT_API_KEY", "kimi-k2.7-code"},
+		"nvidia":        {"https://integrate.api.nvidia.com/v1", "NVIDIA_API_KEY", "nvidia/nemotron-3.5-super-vl-120b-a12b"},
+		"together":      {"https://api.together.ai/v1", "TOGETHER_API_KEY", "moonshotai/Kimi-K3"},
+		"xiaomi":        {"https://api.xiaomimimo.com/v1", "XIAOMI_API_KEY", "mimo-v2.6-pro"},
+		"zai":           {"https://api.z.ai/api/coding/paas/v4", "ZAI_API_KEY", "glm-5.3"},
+		"zai-coding-cn": {"https://open.bigmodel.cn/api/coding/paas/v4", "ZAI_CODING_CN_API_KEY", "glm-5.3"},
+		"openai":        {"https://api.openai.com/v1", "OPENAI_API_KEY", "gpt-6.2-sol"},
+		"anthropic":     {"https://api.anthropic.com/v1", "ANTHROPIC_API_KEY", "claude-opus-5-5"},
+		"google":        {"https://generativelanguage.googleapis.com/v1beta", "GEMINI_API_KEY", "gemini-4-argon"},
+		"groq":          {"https://api.groq.com/openai/v1", "GROQ_API_KEY", "openai/gpt-oss-120b"},
+		"deepseek":      {"https://api.deepseek.com", "DEEPSEEK_API_KEY", "deepseek-v4-pro"},
+		"openrouter":    {"https://openrouter.ai/api/v1", "OPENROUTER_API_KEY", "moonshotai/kimi-k2.7-code"},
+		"mistral":       {"https://api.mistral.ai/v1", "MISTRAL_API_KEY", "mistral-small-latest"},
+		"xai":           {"https://api.x.ai/v1", "XAI_API_KEY", "grok-4.7"},
+		"ollama":        {"http://localhost:11434/v1", "", "qwen2.5-coder"},
 	}
 }
 
@@ -107,7 +125,7 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 	f.BoolVar(&o.Continue, "c", false, "alias for --continue")
 	f.BoolVar(&o.Version, "version", false, "show version")
 	f.BoolVar(&o.Version, "v", false, "show version")
-	f.BoolVar(&o.List, "list-models", false, "list provider presets")
+	f.BoolVar(&o.List, "list-models", false, "search the offline chat model catalog")
 	if err := f.Parse(argv); err != nil {
 		return o, err
 	}
@@ -119,6 +137,7 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 		return o, nil
 	}
 	if o.List || o.Version {
+		o.Query = strings.Join(f.Args(), " ")
 		return o, nil
 	}
 	if err := o.configure(f, ask); err != nil {
@@ -162,6 +181,9 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 	}
 	if o.API == "" {
 		o.API = DefaultAPI(o.Provider)
+		if o.BaseURL != p.URL && o.Provider == "openai" {
+			o.API = "openai-completions"
+		}
 	}
 	if !slices.Contains([]string{"openai-completions", "openai-responses", "google-generative-ai", "anthropic-messages"}, o.API) {
 		return o, fmt.Errorf("unknown API %q", o.API)

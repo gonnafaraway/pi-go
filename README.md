@@ -31,7 +31,7 @@ pi --mode json -p "Inspect the failing tests"
 
 ## Configuration
 
-- `PI_PROVIDER` and `PI_MODEL` set defaults. Flags override them. `--list-models` prints static presets, not live availability.
+- `PI_PROVIDER` and `PI_MODEL` set defaults. Flags override them. `--list-models [search]` filters the pinned offline catalog. A catalog entry does not imply live availability. The last column indicates whether the provider has a configured adapter or only metadata.
 - For an OpenAI-compatible endpoint use `--provider custom --base-url http://localhost:8000/v1 --model NAME`. Only `PI_API_KEY` or explicit `--api-key` is used for a custom URL. Prefer environment variables over command-line secrets.
 - `--session-dir` or `PI_SESSION_DIR` overrides the default `~/.pi-go/sessions/<project>`. `-c` continues the most recently modified JSONL in that directory. Session files contain prompts, replies and tool results in plaintext.
 - `--prompt-template path/to/prompts` loads Markdown commands such as `/review`. `--skill path/to/skills` enables `/skill:NAME`. Place options before the prompt. Quote a complete command if its arguments contain spaces.
@@ -54,13 +54,17 @@ Run `pi` in a terminal to start the full-screen editor. Use `--tui-mode regular`
 
 Use `/help` for commands. `/model` lists configured presets, `/model provider/id` selects a model. `/new`, `/resume FILE`, `/clone`, `/tree` and `/fork ENTRY_ID` manage sessions. `/export FILE.html` writes a self-contained HTML transcript.
 
+## Model catalog
+
+The bundled [Pi catalog](https://pi.dev/api/models/revisions/sha256-06f4aa900bf508b51715f729198d49f942a0f4e07cfb4b628bf28c00d32b371b?types=chat,image,classifier) matches the upstream Nix pin. Search with `pi --list-models gemini` or `pi.SearchModels("chat", "gemini")`. The SDK can also search image and classifier metadata. RPC session cost estimates multiply reported usage by the snapshot's per-million token rates. These estimates omit provider-specific tier adjustments and unreported usage. Always check actual billing with the provider.
+
 ## Context management
 
 Use `/compact` in the interactive prompt to summarize older turns. Enable automatic compaction between prompts with `--context-window 128000`, using your model's actual window size. The threshold uses a byte-based token estimate. Compaction calls the configured model and can incur charges. It appends a summary and a reference to the retained turns. All previous entries remain in the session file.
 
 ## Responses and attachments
 
-Use `--api openai-responses` for the Responses endpoint. The standard OpenAI preset defaults to Chat Completions. `--thinking medium` requests reasoning effort on models that support it. Use `@image.png` to attach an image with a prompt. JPEG, GIF and WebP are supported subject to the selected model. Images are sent to the configured endpoint and retained in the session unless `--no-session` is set.
+Use `--api openai-responses` for the Responses endpoint. The standard OpenAI preset uses Responses. Custom OpenAI URLs default to Chat Completions. Override this with `--api`. `--thinking medium` requests reasoning effort on models that support it. Use `@image.png` to attach an image with a prompt. JPEG, GIF and WebP are supported subject to the selected model. Images are sent to the configured endpoint and retained in the session unless `--no-session` is set.
 
 ```sh
 pi --provider openai --api openai-responses --model gpt-5 --no-tools --no-session -p @diagram.png "Describe this diagram"

@@ -3,13 +3,11 @@ package rpc
 import (
 	"errors"
 	"slices"
+
+	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 )
 
-type Model struct {
-	Provider string `json:"provider"`
-	ID       string `json:"id"`
-	API      string `json:"api"`
-}
+type Model = catalog.Model
 
 type ModelControl interface {
 	Available() []Model

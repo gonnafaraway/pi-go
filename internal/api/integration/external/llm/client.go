@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
+	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 )
 
 type Client struct {
@@ -99,6 +100,10 @@ func (c Client) Complete(ctx context.Context, history []agent.Message, tools []a
 		default:
 			m.API = "openai-completions"
 			m.Content, err = completionStream(resp.Body, delta, &m)
+		}
+		if meta, ok := catalog.Lookup(m.Provider, m.Model); ok && m.Usage != nil {
+			cost := meta.Estimate(*m.Usage)
+			m.Usage.Cost = &cost
 		}
 		return m, err
 	}

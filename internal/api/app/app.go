@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 	"github.com/gonnafaraway/pi-go/internal/api/env"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/external/llm"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/external/mcp"
@@ -60,9 +61,22 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 		return nil
 	}
 	if o.List {
+		rows, err := catalog.Search("chat", o.Query)
+		if err != nil {
+			return err
+		}
 		providers := env.Providers()
-		for _, p := range slices.Sorted(maps.Keys(providers)) {
-			_, _ = fmt.Fprintf(out, "%s\t%s\n", p, providers[p].Model)
+		for _, m := range rows {
+			status := "catalog-only"
+			if _, ok := providers[m.Provider]; ok {
+				status = "configured-adapter"
+			}
+			if _, err = fmt.Fprintf(out, "%s\t%s\t%s\t%d\t%s\n", m.Provider, m.ID, m.API, m.ContextWindow, status); err != nil {
+				return err
+			}
+		}
+		if strings.Contains("ollama qwen2.5-coder", strings.ToLower(o.Query)) {
+			_, _ = fmt.Fprintln(out, "ollama\tqwen2.5-coder\topenai-completions\t0\tlocal")
 		}
 		return nil
 	}

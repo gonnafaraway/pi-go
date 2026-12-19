@@ -4,6 +4,7 @@ package pi
 
 import (
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
+	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/external/llm"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/local/tools"
 	"github.com/gonnafaraway/pi-go/internal/api/repository/session"
@@ -11,6 +12,8 @@ import (
 )
 
 type (
+	ModelInfo     = catalog.Model
+	Cost          = agent.Cost
 	ParallelTools = chat.ParallelTools
 	ContentTools  = chat.ContentTools
 	Compaction    = chat.Compaction
@@ -28,6 +31,9 @@ type (
 	Journal       = chat.Journal
 	Chat          = chat.Chat
 )
+
+// SearchModels searches the pinned catalog. An empty kind includes every type.
+func SearchModels(kind, query string) ([]ModelInfo, error) { return catalog.Search(kind, query) }
 
 // New creates a conversation with caller-provided dependencies.
 func New(model Model, set Tools, journal Journal, history []Message) *Chat {
