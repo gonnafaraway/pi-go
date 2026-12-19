@@ -10,6 +10,33 @@ In full-screen mode use `--use-theme dark`, `--use-theme light/dark` or `/theme 
 
 Use `/hotkeys` to inspect active full-screen shortcuts and `/reload` to reread the theme and `<agent-dir>/keybindings.json`. Supported action names accept a key, a list of alternatives or an empty list to disable the shortcut. Ctrl+Shift+F (also Ctrl+F on Windows and WSL) searches the transcript. Enter and Shift+Enter move through matches. Escape returns to the draft.
 
+## What changed in Go
+
+The CLI builds as a native executable. Basic agent and file operations run without a separate Node.js installation. Go programs can embed the same agent loop and supply their own model, tools and session storage. The port is still incomplete. [Feature coverage](docs/port.md) lists the differences that can affect a comparison.
+
+### Compared with upstream Pi
+
+| Scenario | Pi on Node.js | pi-go | Speedup |
+|---|---:|---:|---:|
+| Start a CLI, read a real file through a tool and exit | 458.57 ms | 48.00 ms | **9.55×** |
+| Run one in-memory agent turn with a scripted reply | 3.24 µs | 1.87 µs | 1.73× |
+| Apply 256 appends to a 64 KiB string with immutable Chord replay | 71.78 µs | 16.06 µs | 4.47× |
+
+The CLI test saved **411 ms per invocation** on this machine. Both executables sent two requests to the same loopback server. The server checked the file contents returned by the tool before sending the final answer. These results exclude remote inference. For a task that also spends 5 seconds waiting for a model, saving 411 ms would reduce total time by about 7.5%, assuming everything else stays equal.
+
+Windows amd64, Ryzen 9 7900X, Node.js 22.23.2 and Go 1.26.2. The CLI row uses Pi 1.10.0 and pi-go `d66187b`, with 11 fresh processes per implementation after warm-up. The in-memory rows use the Pi 1.10.0 SDK or Chord `b26feb7` and pi-go `d57ef07`, with three timed samples each. All times are medians. [Reproduce the measurements and inspect the CLI samples](benchmarks/README.md).
+
+### Improvements within the Go port
+
+These figures compare earlier and later Go revisions. Allocations are cumulative bytes per operation, excluding memory already held by the input.
+
+| Change | Before | After | Allocated before → after |
+|---|---:|---:|---:|
+| Buffer 4,096 streamed fragments instead of copying the prefix each time | 36.79 ms | 1.13 ms | 146.04 MB → 1.93 MB |
+| Follow parent links to restore 4,096 messages in memory | 4.26 ms | 0.23 ms | 8.84 MB → 0.95 MB |
+| Combine adjacent appends during immutable replay | 2,000.24 µs | 16.06 µs | 19.06 MB → 75.57 kB |
+| Reuse normalized labels when searching the chat catalog | 346.89 µs | 71.59 µs | — |
+
 ## Quick start
 
 Go 1.26 or newer. Install with `go install github.com/gonnafaraway/pi-go/cmd/pi@latest` or build locally.

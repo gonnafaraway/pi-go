@@ -10,9 +10,31 @@ git -C ../pi-reference checkout b26feb748c83e678aecd1945bf9706cde0b2b278
 node --experimental-transform-types benchmarks/upstream.mjs ../pi-bench ../pi-reference
 ```
 
-## Local sample
+## CLI file read
 
-Windows amd64, Ryzen 9 7900X, Go 1.26.2, Node 22.23.2. Medians of three timed samples after warm-up. Go baseline uses a225927 plus the benchmark files. Rerun on the same machine before drawing conclusions about changes.
+Use the runner in this checkout and a Go binary from the revision you want to measure. For the recorded comparison, build `d66187b` in a separate directory. On Windows, use `pi.exe` in both commands that reference the executable.
+
+```sh
+npm install --prefix ../pi-bench --ignore-scripts --save-exact @earendil-works/pi-coding-agent@1.10.0
+git worktree add --detach ../pi-go-measured d66187b
+go build -C ../pi-go-measured -o ../pi-bench/pi ./cmd/pi
+node benchmarks/cli.mjs ../pi-bench ../pi-bench/pi
+```
+
+The runner uses the npm CLI bundle directly with Node and starts the Go binary directly. Each run has a fresh process, an isolated profile per implementation, a temporary working directory and a single available tool (`read`). Both clients start offline, with discovery and session persistence disabled. The loopback server requests `input.txt`, checks the returned call ID and file marker and sends `pong`. The runner checks that the process exits successfully with that text and exactly two requests. No model credentials are inherited.
+
+The timer starts just before process creation and stops after exit. The server and fixture are created outside the timed interval. After one warm-up per client the runner alternates launch order. This measures startup with warm filesystem caches and includes local HTTP, tool execution, output and shutdown. It does not measure interactive rendering, npm wrapper overhead, the upstream Bun executable or hosted inference.
+
+Windows amd64, Ryzen 9 7900X, Node 22.23.2 and Go 1.26.2. Each row lists all 11 measured times in milliseconds, sorted.
+
+| CLI | Median | Samples (ms) |
+|---|---:|---|
+| Pi 1.10.0 (Node) | 458.57 | 443.22, 449.03, 451.20, 451.20, 458.00, 458.57, 458.74, 458.88, 459.40, 467.80, 477.81 |
+| pi-go `d66187b` | 48.00 | 46.08, 46.76, 46.76, 46.92, 47.64, 48.00, 48.46, 48.65, 49.63, 51.13, 51.64 |
+
+## In-memory operations
+
+Windows amd64, Ryzen 9 7900X, Go 1.26.2, Node 22.23.2. Medians of three timed samples after warm-up. The Go baseline uses `a225927` plus the benchmark files. The optimized run uses `d57ef07`. Rerun on the same machine before drawing conclusions about changes.
 
 | Operation | Original | Go baseline | Go optimized |
 |---|---:|---:|---:|
@@ -27,7 +49,7 @@ Windows amd64, Ryzen 9 7900X, Go 1.26.2, Node 22.23.2. Medians of three timed sa
 
 ## Streaming and session projection
 
-Run `make bench` or `go test -run '^$' -bench 'Benchmark(StreamSnapshots|SessionHistory)$' -benchmem -count=3 -benchtime=400ms ./internal/api/integration/external/llm ./internal/api/repository/session`. A second local run compared d3c2205 plus these benchmarks against the buffer and projection changes.
+Run `make bench` or `go test -run '^$' -bench 'Benchmark(StreamSnapshots|SessionHistory)$' -benchmem -count=3 -benchtime=400ms ./internal/api/integration/external/llm ./internal/api/repository/session`. A second local run compared `d3c2205` plus these benchmarks against the buffer and projection changes in `f5d785f`.
 
 | Go operation | Before | After | Allocated before → after |
 |---|---:|---:|---:|
