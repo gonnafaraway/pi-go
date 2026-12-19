@@ -4,6 +4,7 @@ package catalog
 import (
 	_ "embed"
 	"encoding/json"
+	"iter"
 	"maps"
 	"slices"
 	"strings"
@@ -55,6 +56,7 @@ type InputLimits struct {
 }
 
 type Model struct {
+	Rank             int                `json:"rank,omitempty"`
 	BaseURL          string             `json:"baseUrl,omitempty"`
 	Output           []string           `json:"output,omitempty"`
 	Headers          map[string]string  `json:"headers,omitempty"`
@@ -140,6 +142,28 @@ func LookupKind(kind, provider, id string) (Model, bool) {
 		return Model{}, false
 	}
 	return db.models[i].clone(), true
+}
+
+// Reference contains the immutable fields needed to resolve a model name.
+type Reference struct {
+	Provider, ID, Name string
+	Rank               int
+}
+
+// ChatReferences avoids copying pricing, capabilities and nested provider maps.
+func ChatReferences() (iter.Seq[Reference], error) {
+	db, err := load()
+	if err != nil {
+		return nil, err
+	}
+	return func(yield func(Reference) bool) {
+		for i := range db.models {
+			m := &db.models[i]
+			if m.Type == "chat" && !yield(Reference{m.Provider, m.ID, m.Name, m.Rank}) {
+				return
+			}
+		}
+	}, nil
 }
 
 func Search(kind, query string) ([]Model, error) {

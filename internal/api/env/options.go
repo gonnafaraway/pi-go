@@ -230,17 +230,13 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 		return o, err
 	}
 	o.Registry = registry
-	var level string
-	o.Model, level = splitLevel(o.Model)
+	level, err := o.resolveRequested()
+	if err != nil {
+		return o, err
+	}
 	if !o.ExplicitThinking && level != "" {
 		o.Thinking = level
 		o.ExplicitThinking = true
-	}
-	if o.Provider == "" {
-		if p, m, ok := strings.Cut(o.Model, "/"); ok && registry.Has(p) {
-			o.Provider = p
-			o.Model = m
-		}
 	}
 	if err := o.resolveScope(stderr); err != nil {
 		return o, err

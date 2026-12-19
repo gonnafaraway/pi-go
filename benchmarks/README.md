@@ -66,6 +66,17 @@ Windows amd64, Ryzen 9 7900X, Go 1.26.2, Node 22.23.2. Medians of three timed sa
 - Replay appends 256 four-character fragments to one nested 64 KiB ASCII string and checks both lengths. The original uses `applyImmutable` from the pinned checkout. Go bytes allocated per replay fell from about 19,061,000 to 75,568. Other operation mixes can behave differently.
 - Catalog search uses `google gemini flash` over the same bundled catalog in both Go runs. This comparison covers the Go implementation only.
 
+## Model selection
+
+Run `go test -run '^$' -bench '^BenchmarkModelScope$' -benchmem -count=5 -benchtime=500ms ./internal/api/env`. The earlier revision is `2d07999` with `scope_bench_test.go` copied in. The optimized revision introduced that file. Both runs use eight patterns over the pinned catalog with fixture credentials, return 679 models and warm up once before timing. The measured operation includes provider filtering, pattern matching, deduplication and selection of the initial model. It excludes loading a profile from disk.
+
+| Windows amd64 | Samples (ms) | Median | Bytes allocated per operation (median) |
+|---|---|---:|---:|
+| Earlier Go | 11.878, 12.164, 12.827, 13.002, 11.938 | 12.164 ms | 10,651,014 |
+| Optimized Go | 0.567, 0.554, 0.582, 0.585, 0.569 | 0.569 ms | 238,718 |
+
+The change avoids cloning provider-specific maps and pricing data for each model, reuses normalized model names and checks provider availability outside the pattern loop. The 21.4× ratio applies to this operation within pi-go.
+
 ## Streaming and session projection
 
 Run `make bench` or `go test -run '^$' -bench 'Benchmark(StreamSnapshots|SessionHistory)$' -benchmem -count=3 -benchtime=400ms ./internal/api/integration/external/llm ./internal/api/repository/session`. A second local run compared `d3c2205` plus these benchmarks against the buffer and projection changes in `f5d785f`.

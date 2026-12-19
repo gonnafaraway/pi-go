@@ -29,6 +29,7 @@ These historical results compare Go revisions around each optimization ([version
 | Buffer 4,096 streamed fragments instead of copying the prefix each time | 36.79 ms | 1.13 ms | 146.04 MB → 1.93 MB |
 | Follow parent links to restore 4,096 messages in memory | 4.26 ms | 0.23 ms | 8.84 MB → 0.95 MB |
 | Combine adjacent appends during immutable replay | 2,000.24 µs | 16.06 µs | 19.06 MB → 75.57 kB |
+| Resolve eight model patterns against a warm catalog (679 matches) | 12.16 ms | 0.569 ms | 10.65 MB → 0.239 MB |
 | Reuse normalized labels when searching the chat catalog | 346.89 µs | 71.59 µs | — |
 
 ## Quick start
@@ -68,7 +69,7 @@ pi --mode json -p "Inspect the failing tests"
 
 ## Interactive terminal
 
-Use `--models 'openai/gpt-*:low,google/gemini-*:high'` or the `enabledModels` settings array to scope model cycling. Ctrl+P moves forward and Ctrl+Shift+P moves back in full-screen mode. The RPC command `cycle_model` uses the same order. An explicit `--model` wins at startup. `--thinking` overrides its suffix.
+Use `--models 'openai/gpt-*:low,google/gemini-*:high'` or the `enabledModels` settings array to scope model cycling. Ctrl+P moves forward and Ctrl+Shift+P moves back in full-screen mode. The RPC command `cycle_model` uses the same order. An explicit `--model` wins at startup. Exact IDs, including bracketed names, take precedence over patterns. Use `provider/id` to disambiguate a shared ID. For nested IDs such as `openrouter/team/model` use `openrouter/**`. If a custom model is unknown and `--thinking` is explicit, a suffix such as `:high` remains part of its ID.
 
 In full-screen mode use `--use-theme dark`, `--use-theme light/dark` or `/theme my-theme`. Custom JSON files belong under `<agent-dir>/themes`. The `theme` setting sets the default. The system theme uses ANSI colors. Automatic pairs use the terminal background when available and fall back to `COLORFGBG` or dark.
 
