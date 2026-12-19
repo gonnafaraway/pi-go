@@ -19,6 +19,17 @@ type Compatibility struct {
 	Adaptive bool `json:"forceAdaptiveThinking,omitempty"`
 }
 
+type Tier struct {
+	agent.Cost
+	InputTokensAbove int `json:"inputTokensAbove"`
+}
+
+type Pricing struct {
+	agent.Cost
+	Tiers       []Tier   `json:"tiers,omitempty"`
+	ImageOutput *float64 `json:"imageOutput,omitempty"`
+}
+
 type Model struct {
 	Compat           *Compatibility     `json:"compat,omitempty"`
 	ThinkingLevelMap map[string]*string `json:"thinkingLevelMap,omitempty"`
@@ -31,7 +42,7 @@ type Model struct {
 	Input            []string           `json:"input"`
 	ContextWindow    int                `json:"contextWindow"`
 	MaxTokens        int                `json:"maxTokens"`
-	Cost             agent.Cost         `json:"cost"`
+	Cost             Pricing            `json:"cost"`
 }
 
 type index struct {
@@ -59,6 +70,11 @@ var load = sync.OnceValues(func() (index, error) {
 
 func (m Model) clone() Model {
 	m.Input = slices.Clone(m.Input)
+	m.Cost.Tiers = slices.Clone(m.Cost.Tiers)
+	if m.Cost.ImageOutput != nil {
+		rate := *m.Cost.ImageOutput
+		m.Cost.ImageOutput = &rate
+	}
 	if m.Compat != nil {
 		c := *m.Compat
 		m.Compat = &c
@@ -105,11 +121,29 @@ func Search(kind, query string) ([]Model, error) {
 }
 
 func (m Model) Estimate(u agent.Usage) agent.Cost {
+	rates := m.Cost.Cost
+	input := u.Input + u.CacheRead + u.CacheWrite
+	threshold := -1
+	for _, tier := range m.Cost.Tiers {
+		if input > tier.InputTokensAbove && tier.InputTokensAbove > threshold {
+			rates = tier.Cost
+			threshold = tier.InputTokensAbove
+		}
+	}
+	long := min(u.CacheWrite, max(0, u.CacheWrite1h))
+	output := float64(u.Output) * rates.Output
+	if price := m.Cost.ImageOutput; price != nil {
+		images := u.Output
+		if u.ImageOutput != nil {
+			images = min(u.Output, max(0, *u.ImageOutput))
+		}
+		output = float64(u.Output-images)*rates.Output + float64(images)**price
+	}
 	cost := agent.Cost{
-		Input:      float64(u.Input) * m.Cost.Input / 1e6,
-		Output:     float64(u.Output) * m.Cost.Output / 1e6,
-		CacheRead:  float64(u.CacheRead) * m.Cost.CacheRead / 1e6,
-		CacheWrite: float64(u.CacheWrite) * m.Cost.CacheWrite / 1e6,
+		Input:      float64(u.Input) * rates.Input / 1e6,
+		Output:     output / 1e6,
+		CacheRead:  float64(u.CacheRead) * rates.CacheRead / 1e6,
+		CacheWrite: (float64(u.CacheWrite-long)*rates.CacheWrite + float64(long)*2*rates.Input) / 1e6,
 	}
 	cost.Total = cost.Input + cost.Output + cost.CacheRead + cost.CacheWrite
 	return cost

@@ -112,6 +112,18 @@ func anthropicStream(r io.Reader, delta func(string), m *agent.Message) ([]agent
 			if m.Usage == nil {
 				m.Usage = e.Usage.normalized()
 			}
+			if e.Usage.Input > 0 {
+				m.Usage.Input = e.Usage.Input
+			}
+			if e.Usage.Read > 0 {
+				m.Usage.CacheRead = e.Usage.Read
+			}
+			if e.Usage.Write > 0 {
+				m.Usage.CacheWrite = e.Usage.Write
+			}
+			if e.Usage.CacheCreation.Long > 0 {
+				m.Usage.CacheWrite1h = e.Usage.CacheCreation.Long
+			}
 			m.Usage.Output = e.Usage.Output
 			m.Usage.TotalTokens = m.Usage.Input + m.Usage.Output + m.Usage.CacheRead + m.Usage.CacheWrite
 		}

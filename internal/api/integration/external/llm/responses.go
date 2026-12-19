@@ -16,6 +16,9 @@ type details struct {
 	Written int `json:"cache_write_tokens"`
 }
 type tokenUsage struct {
+	CacheCreation struct {
+		Long int `json:"ephemeral_1h_input_tokens"`
+	} `json:"cache_creation"`
 	Input         int     `json:"input_tokens"`
 	Output        int     `json:"output_tokens"`
 	Prompt        int     `json:"prompt_tokens"`
@@ -31,7 +34,7 @@ func (u tokenUsage) normalized() *agent.Usage {
 	if u.Prompt != 0 {
 		d = u.PromptDetails
 	}
-	v := &agent.Usage{Input: max(0, u.Input+u.Prompt-d.Cached-d.Written), Output: u.Output + u.Completion, CacheRead: d.Cached + u.Read, CacheWrite: d.Written + u.Write}
+	v := &agent.Usage{CacheWrite1h: u.CacheCreation.Long, Input: max(0, u.Input+u.Prompt-d.Cached-d.Written), Output: u.Output + u.Completion, CacheRead: d.Cached + u.Read, CacheWrite: d.Written + u.Write}
 	v.TotalTokens = v.Input + v.Output + v.CacheRead + v.CacheWrite
 	return v
 }

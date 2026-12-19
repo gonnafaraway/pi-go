@@ -14,6 +14,8 @@ import (
 type (
 	Input         = chat.Input
 	ModelInfo     = catalog.Model
+	Pricing       = catalog.Pricing
+	PriceTier     = catalog.Tier
 	Cost          = agent.Cost
 	ParallelTools = chat.ParallelTools
 	ContentTools  = chat.ContentTools
