@@ -107,11 +107,17 @@ Use `models.json` in the agent directory for additional chat endpoints. For exam
 
 An explicit API key takes precedence over an `api_key` entry in the agent directory's `auth.json`, then the provider's `apiKey` and finally its standard environment variable on its built-in URL. The client supports literal keys, environment interpolation and provider headers. Command-based secrets and OAuth entries are not executed. An explicit `--base-url` bypasses stored keys and provider headers.
 
+## Packages
+
+Use `pi install ./my-package`, `pi install npm:@scope/name@1.2.3` or `pi install git:github.com/owner/repo@v1`. Run `pi list`, `pi update --extensions`, `pi update <source>` and `pi remove <source>`. Use `--local` for project declarations. Removing a package unregisters it and retains its local source and cache. Use `-e <source>` for one run and `--offline` to prevent package downloads. Use `--agent-dir <path>` after the package subcommand for a separate installation.
+
+Startup resolves packages from the user settings and trusted projects. An uncached remote package can start npm or git. Review source and dependency metadata before trusting it. Package installs use npm with lifecycle scripts disabled and Git over HTTPS. The managed cache is specific to pi-go. Local packages are never installed or modified. The loader recognizes conventional resource directories and the `pi` manifest's extensions, skills, prompts and themes. Settings may narrow these with filter arrays.
+
 ## Explicit extensions
 
 Pass `-e path/to/extension.ts` or `--extension path/to/extension.js` once per module. The Go-hosted runtime supports a subset of Pi's TypeScript extension API. Tests run the upstream `hello.ts`, `protected-paths.ts` and `input-transform.ts` examples unchanged. Use `--no-extensions` to disable loading.
 
-Supported operations include `registerTool`, `defineTool`, basic Type schemas, `input` transformations, `tool_call` blocking, `tool_result` content transforms and immediate promises. Hooks run serially. The bridge has no Node built-ins, external module resolution, interactive extension UI or asynchronous I/O event loop. Load trusted modules only. Hooks can see prompts and tool data, and are not an operating-system security boundary. RPC user Bash execution is separate from model tool hooks.
+Supported operations include `registerTool`, `defineTool`, basic Type schemas, `input` transformations, `tool_call` blocking, `tool_result` content transforms and immediate promises. Hooks run serially. esbuild bundles relative imports and installed JavaScript dependencies. The bridge has no Node built-ins, interactive extension UI or asynchronous I/O event loop. Load trusted modules only. Hooks can see prompts and tool data, and are not an operating-system security boundary. RPC user Bash execution is separate from model tool hooks.
 
 ## MCP tools
 

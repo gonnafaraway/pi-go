@@ -82,11 +82,14 @@ type runtime struct {
 }
 
 func load(ctx context.Context, file string) (*runtime, []agent.Tool, error) {
-	data, err := os.ReadFile(file)
-	if err != nil {
-		return nil, nil, err
+	code := api.Build(api.BuildOptions{
+		EntryPoints: []string{file}, Bundle: true, Write: false, Format: api.FormatCommonJS, Target: api.ES2020, Platform: api.PlatformNode,
+		External: []string{"@earendil-works/*", "@mariozechner/*", "@sinclair/typebox", "typebox"},
+		LogLevel: api.LogLevelSilent,
+	})
+	if len(code.OutputFiles) == 0 && len(code.Errors) == 0 {
+		return nil, nil, errors.New("empty extension bundle")
 	}
-	code := api.Transform(string(data), api.TransformOptions{Loader: api.LoaderTS, Format: api.FormatCommonJS, Target: api.ES2020, Sourcefile: file})
 	if len(code.Errors) > 0 {
 		return nil, nil, errors.New(code.Errors[0].Text)
 	}
@@ -97,7 +100,7 @@ func load(ctx context.Context, file string) (*runtime, []agent.Tool, error) {
 	rt := &runtime{vm: goja.New(), cwd: cwd}
 	rt.vm.SetMaxCallStackSize(2048)
 	stop := rt.interrupt(ctx)
-	v, err := rt.vm.RunString(prelude + "\n" + string(code.Code) + "\n" + postlude)
+	v, err := rt.vm.RunString(prelude + "\n" + string(code.OutputFiles[0].Contents) + "\n" + postlude)
 	stop()
 	if err != nil {
 		return nil, nil, err

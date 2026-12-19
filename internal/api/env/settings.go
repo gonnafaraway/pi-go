@@ -130,6 +130,7 @@ func (o *Options) configure(f *flag.FlagSet, ask func(string) bool) error {
 			return err
 		}
 	}
+	o.ResourceDirs = dirs
 	flags := map[string]bool{}
 	f.Visit(func(v *flag.Flag) { flags[v.Name] = true })
 	if o.Provider == "" && !strings.Contains(o.Model, "/") {

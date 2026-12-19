@@ -88,7 +88,7 @@ func newScreen(ctx context.Context, o env.Options, c *chat.Chat, log *session.Lo
 	view.FillHeight = true
 	s := &screen{ctx: ctx, options: o, chat: c, log: log, model: models, editor: editor, view: view}
 	s.dark = terminalDark()
-	colors, err := loadPalette(o.AgentDir, o.Theme, s.dark)
+	colors, err := loadPalette(o.AgentDir, o.Theme, s.dark, o.ThemeFiles...)
 	if err != nil {
 		s.status = err.Error()
 	}

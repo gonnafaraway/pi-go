@@ -16,6 +16,8 @@ import (
 )
 
 type Options struct {
+	ResourceDirs, ThemeFiles                                                                  []string
+	Offline                                                                                   bool
 	AutoCompact                                                                               bool
 	ReserveTokens, KeepTokens                                                                 int
 	Theme                                                                                     string
@@ -93,12 +95,13 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 	f := flag.NewFlagSet("pi", flag.ContinueOnError)
 	f.SetOutput(stderr)
 	f.Usage = func() {
-		_, _ = fmt.Fprintln(stderr, "Usage: pi [options] [@file ...] [prompt]\nTrusted directories only. Default tools can run shell commands and modify files.")
+		_, _ = fmt.Fprintln(stderr, "Usage: pi install|list|remove|update [--local] [source]\n       pi [options] [@file ...] [prompt]\nTrusted directories only. Default tools can run shell commands and modify files.")
 		f.PrintDefaults()
 	}
 	addExtension := func(file string) error { o.Extensions = append(o.Extensions, file); return nil }
 	f.Func("extension", "load an explicit JavaScript or TypeScript extension", addExtension)
 	f.Func("e", "alias for --extension", addExtension)
+	f.BoolVar(&o.Offline, "offline", false, "use only cached packages")
 	f.BoolVar(&o.NoExtensions, "no-extensions", false, "disable extensions")
 	f.BoolVar(&o.NoExtensions, "ne", false, "alias for --no-extensions")
 	f.StringVar(&o.AgentDir, "agent-dir", os.Getenv("PI_CODING_AGENT_DIR"), "user configuration directory")

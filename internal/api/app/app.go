@@ -8,7 +8,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-
 	"net/http"
 	"os"
 	"slices"
@@ -21,6 +20,7 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/api/integration/external/mcp"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/local/codemode"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/local/extensions"
+	"github.com/gonnafaraway/pi-go/internal/api/integration/local/packages"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/local/tools"
 	"github.com/gonnafaraway/pi-go/internal/api/repository/session"
 	"github.com/gonnafaraway/pi-go/internal/api/service/resources"
@@ -40,6 +40,9 @@ func splitCodemode(list string) (string, bool) {
 }
 
 func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer) error {
+	if handled, err := packages.Command(ctx, argv, out); handled {
+		return err
+	}
 	var ask func(string) bool
 	if tui.Interactive(in, out) {
 		ask = func(dir string) bool {
@@ -99,6 +102,9 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 	}
 	names, enabled := splitCodemode(o.Tools)
 	exclude, disabled := splitCodemode(o.Exclude)
+	if err := loadPackages(ctx, &o, stderr); err != nil {
+		return err
+	}
 	local, err := tools.New(names, exclude)
 	if err != nil {
 		return err

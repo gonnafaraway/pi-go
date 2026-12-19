@@ -25,7 +25,7 @@ func terminalDark() bool {
 }
 
 func (s *screen) changeTheme(selection string) {
-	colors, err := loadPalette(s.options.AgentDir, selection, s.dark)
+	colors, err := loadPalette(s.options.AgentDir, selection, s.dark, s.options.ThemeFiles...)
 	if err != nil {
 		s.status = safe(err.Error())
 		return
@@ -107,7 +107,7 @@ func colorValue(value any, vars map[string]any) (string, error) {
 	return "", fmt.Errorf("invalid color or cyclic reference %v", value)
 }
 
-func loadPalette(dir, selection string, dark bool) (palette, error) {
+func loadPalette(dir, selection string, dark bool, files ...string) (palette, error) {
 	name, alt, pair := strings.Cut(selection, "/")
 	if pair && dark {
 		name = alt
@@ -124,6 +124,14 @@ func loadPalette(dir, selection string, dark bool) (palette, error) {
 		data, err = builtins.ReadFile(name + ".json")
 	} else {
 		data, err = os.ReadFile(filepath.Join(dir, "themes", name+".json"))
+		if os.IsNotExist(err) {
+			for i := len(files) - 1; i >= 0; i-- {
+				if filepath.Base(files[i]) == name+".json" {
+					data, err = os.ReadFile(files[i])
+					break
+				}
+			}
+		}
 	}
 	if err != nil {
 		return nil, err
