@@ -10,6 +10,8 @@ type Provider struct{ URL, Key, Model string }
 
 func DefaultAPI(provider string) string {
 	switch provider {
+	case "mistral":
+		return "mistral-conversations"
 	case "azure":
 		return "azure-openai-responses"
 	case "radius":
@@ -118,7 +120,7 @@ var providerPresets = map[string]Provider{
 	"groq":          {"https://api.groq.com/openai/v1", "GROQ_API_KEY", "openai/gpt-oss-120b"},
 	"deepseek":      {"https://api.deepseek.com", "DEEPSEEK_API_KEY", "deepseek-v4-pro"},
 	"openrouter":    {"https://openrouter.ai/api/v1", "OPENROUTER_API_KEY", "moonshotai/kimi-k2.7-code"},
-	"mistral":       {"https://api.mistral.ai/v1", "MISTRAL_API_KEY", "mistral-small-latest"},
+	"mistral":       {"https://api.mistral.ai/v1", "MISTRAL_API_KEY", "mistral-medium-latest"},
 	"xai":           {"https://api.x.ai/v1", "XAI_API_KEY", "grok-4.7"},
 	"ollama":        {"http://localhost:11434/v1", "", "qwen2.5-coder"},
 }

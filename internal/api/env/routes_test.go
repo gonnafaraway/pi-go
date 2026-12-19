@@ -19,7 +19,7 @@ func TestBundledChatRoutes(t *testing.T) {
 	var r Registry
 	var covered int
 	for _, m := range models {
-		if _, ok := providerPresets[m.Provider]; !ok || m.Provider == "mistral" {
+		if _, ok := providerPresets[m.Provider]; !ok {
 			continue
 		}
 		e, err := r.Resolve(m.Provider, m.ID, "test")
@@ -28,7 +28,7 @@ func TestBundledChatRoutes(t *testing.T) {
 		}
 		covered++
 	}
-	if covered != 1434 {
+	if covered != 1456 {
 		t.Errorf("covered %d entries, check changes against the pinned catalog", covered)
 	}
 	t.Logf("%d of %d chat entries resolved with the catalog protocol", covered, len(models))

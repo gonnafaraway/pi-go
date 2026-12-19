@@ -142,7 +142,7 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 		&o.API,
 		"api",
 		os.Getenv("PI_API"),
-		"openai-completions, openai-responses, azure-openai-responses, google-generative-ai, pi-messages or anthropic-messages",
+		"openai-completions, openai-responses, azure-openai-responses, google-generative-ai, pi-messages, mistral-conversations or anthropic-messages",
 	)
 	f.StringVar(&o.Thinking, "thinking", "off", "reasoning effort (model-dependent)")
 	f.StringVar(&o.Provider, "provider", os.Getenv("PI_PROVIDER"), "provider name")
@@ -287,6 +287,7 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 			"azure-openai-responses",
 			"google-generative-ai",
 			"pi-messages",
+			"mistral-conversations",
 			"anthropic-messages",
 		},
 		o.API,
@@ -308,8 +309,8 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 	if !slices.Contains([]string{"off", "minimal", "low", "medium", "high", "xhigh", "max"}, o.Thinking) {
 		return o, fmt.Errorf("invalid thinking level %q", o.Thinking)
 	}
-	if o.API == "anthropic-messages" {
-		levels := catalog.AnthropicLevels(o.Provider, o.Model)
+	if o.API == "anthropic-messages" || o.API == "mistral-conversations" {
+		levels := catalog.ThinkingLevels(o.Provider, o.Model)
 		o.Thinking = catalog.ClampLevel(levels, o.Thinking)
 	}
 	parts := f.Args()

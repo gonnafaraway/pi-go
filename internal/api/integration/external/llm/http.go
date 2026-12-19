@@ -19,7 +19,7 @@ func (c *Client) resolveCredentials(ctx context.Context) error {
 		}
 		c.Key = key
 	}
-	if (c.API == piMessagesAPI || c.usesAzure()) && c.Key == "" {
+	if (c.API == piMessagesAPI || c.API == mistralAPI || c.usesAzure()) && c.Key == "" {
 		return fmt.Errorf("no API key for provider %s", c.Provider)
 	}
 	return nil
@@ -32,6 +32,12 @@ func (c Client) setHeaders(req *http.Request, history []agent.Message) {
 		req.Header.Set("cf-aig-authorization", "Bearer "+c.Key)
 	case c.API == azure.Responses:
 		req.Header.Set("api-key", c.Key)
+	case c.API == mistralAPI:
+		req.Header.Set("Accept", "text/event-stream")
+		req.Header.Set("Authorization", "Bearer "+c.Key)
+		if c.SessionID != "" && c.Mistral.CacheRetention != "none" {
+			req.Header.Set("x-affinity", c.SessionID)
+		}
 	case c.API == piMessagesAPI:
 		req.Header.Set("Accept", "text/event-stream")
 		req.Header.Set("Authorization", "Bearer "+c.Key)

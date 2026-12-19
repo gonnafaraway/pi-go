@@ -13,6 +13,7 @@ import (
 )
 
 type (
+	MistralOptions     = llm.MistralOptions
 	AzureOptions       = azure.Options
 	PiMessagesOptions  = llm.PiMessagesOptions
 	ContextUsage       = chat.ContextUsage

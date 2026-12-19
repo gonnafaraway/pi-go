@@ -9,7 +9,7 @@ func TestClaudeLevels(t *testing.T) {
 		{"claude-opus-5-5", "minimal", "low"},
 		{"unknown", "high", "off"},
 	} {
-		if got := ClampLevel(AnthropicLevels("anthropic", tc.id), tc.level); got != tc.want {
+		if got := ClampLevel(ThinkingLevels("anthropic", tc.id), tc.level); got != tc.want {
 			t.Fatal(tc, got)
 		}
 	}

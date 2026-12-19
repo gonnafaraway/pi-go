@@ -39,6 +39,7 @@ type Block struct {
 }
 
 type Message struct {
+	RawStopReason         string `json:"rawStopReason,omitempty"`
 	ResponseID            string `json:"responseId,omitempty"`
 	ResponseModel         string `json:"responseModel,omitempty"`
 	ProviderThinkingLevel string `json:"providerThinkingLevel,omitempty"`

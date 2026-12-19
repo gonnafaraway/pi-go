@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
@@ -17,6 +18,7 @@ import (
 )
 
 type Client struct {
+	Mistral                               MistralOptions
 	SessionID                             string
 	Azure                                 azure.Options
 	PiOptions                             PiMessagesOptions
@@ -62,7 +64,7 @@ func (c Client) complete(
 	if c.updates != nil {
 		c.updates.partial.API = c.API
 	}
-	if known {
+	if known && (c.API != mistralAPI || slices.Contains(meta.Input, "image")) {
 		var err error
 		history, err = fitHistory(history, meta)
 		if err != nil {
@@ -102,6 +104,8 @@ func (c Client) chatAPI(meta catalog.Model) string {
 		return "anthropic-messages"
 	case "google":
 		return "google-generative-ai"
+	case "mistral":
+		return mistralAPI
 	case "azure":
 		if meta.API != "" {
 			return meta.API
@@ -120,6 +124,8 @@ func (c Client) payload(history []agent.Message, tools []agent.Tool, meta catalo
 	var path string
 	var body object
 	switch c.API {
+	case mistralAPI:
+		path, body = c.mistral(history, tools, meta)
 	case piMessagesAPI:
 		path, body = c.piMessages(history, tools)
 	case "google-generative-ai":
@@ -157,6 +163,8 @@ func (c Client) payload(history []agent.Message, tools []agent.Tool, meta catalo
 
 func (c Client) decode(r io.Reader, delta func(string), m *agent.Message, meta catalog.Model) ([]agent.Block, error) {
 	switch c.API {
+	case mistralAPI:
+		return c.readMistral(r, delta, m)
 	case piMessagesAPI:
 		return c.readPiMessages(r, delta, m, meta)
 	case "google-generative-ai":

@@ -16,10 +16,14 @@ func ClampLevel(levels []string, level string) string {
 	return levels[len(levels)-1]
 }
 
-// AnthropicLevels derives supported levels from the pinned provider metadata.
-func AnthropicLevels(provider, id string) []string {
-	m, ok := Lookup(provider, id)
-	if !ok || !m.Reasoning {
+// ThinkingLevels derives supported levels from the pinned provider metadata.
+func ThinkingLevels(provider, id string) []string {
+	m, _ := Lookup(provider, id)
+	return m.ThinkingLevels()
+}
+
+func (m Model) ThinkingLevels() []string {
+	if !m.Reasoning {
 		return []string{"off"}
 	}
 	var result []string

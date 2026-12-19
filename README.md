@@ -111,7 +111,7 @@ The bundled [Pi catalog](https://pi.dev/api/models/revisions/sha256-06f4aa900bf5
 
 ### Gateway and token plan presets
 
-The model picker switches protocol and endpoint together for mixed catalogs such as OpenCode, Fireworks and OpenRouter. `--base-url` or `--api` pins the initial route. The bundled snapshot resolves **1,434 of 1,695** chat entries with the protocol listed by Pi. Run `go test -v ./internal/api/env -run TestBundledChatRoutes` to check this mapping offline. It measures routing coverage only. It cannot confirm account access or live provider support.
+The model picker switches protocol and endpoint together for mixed catalogs such as OpenCode, Fireworks and OpenRouter. `--base-url` or `--api` pins the initial route. The bundled snapshot resolves **1,456 of 1,695** chat entries with the protocol listed by Pi. Run `go test -v ./internal/api/env -run TestBundledChatRoutes` to check this mapping offline. It measures routing coverage only. It cannot confirm account access or live provider support.
 
 | Provider | Environment variables |
 |---|---|
@@ -159,6 +159,8 @@ In full-screen mode use `/tree` to filter and select entries. Selecting a user m
 Use `/compact` in the interactive prompt to summarize older turns. Automatic compaction is enabled by default before model requests, including between groups of tools. It follows the catalog context size, falling back to 128000 tokens. Use `--context-window 0` to disable it or set `compaction.enabled`, `compaction.reserveTokens` and `compaction.keepRecentTokens` in settings. Set `compaction.modelOverrides` by exact `provider/modelId` for independent reserve and recent-token limits. Each field inherits from the matching user override and then ordinary settings. Defaults are 16384 reserved and 20000 recent tokens. Use `modelThinkingLevels` for startup reasoning levels. Explicit command-line levels take priority. The threshold uses the last valid provider token count plus an estimate for newer messages. Without reliable counts it estimates from the projected history. After compaction, `/session`, `Chat.ContextUsage()` and RPC `get_session_stats` show pending context usage until a new reply reports usage. Compaction calls the configured model and can incur charges. It appends a summary and a reference to the retained turns. All previous entries remain in the session file.
 
 ## Responses and attachments
+
+Use `--provider mistral` with `MISTRAL_API_KEY` for Mistral Conversations. The default model is `mistral-medium-latest`. The adapter handles typed thinking blocks, tool IDs, prompt cache usage and original finish reasons. Set `Client.Mistral.CacheRetention` to `"none"` in Go to disable the session cache key and affinity header.
 
 For `--provider azure` set `AZURE_OPENAI_API_KEY` and either `AZURE_OPENAI_RESOURCE_NAME` or `AZURE_OPENAI_BASE_URL`. The base URL takes precedence. Set `AZURE_OPENAI_DEPLOYMENT_NAME_MAP` to comma-separated pairs such as `gpt-6.2-sol=production,deepseek-v4-pro=review` when deployments have different names. The model ID in a session stays unchanged. Responses uses `AZURE_OPENAI_API_VERSION` (default `v1`). The DeepSeek preset uses Chat Completions. In Go, `Client.Azure` accepts `AzureOptions` with `APIVersion` and `DeploymentName` overrides.
 

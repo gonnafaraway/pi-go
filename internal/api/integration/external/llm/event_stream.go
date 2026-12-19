@@ -10,6 +10,23 @@ import (
 // readEvents joins SSE data fields. The consumer returns io.EOF only for a
 // protocol terminal event. A closed socket by itself cannot complete a turn.
 func readEvents(r io.Reader, consume func([]byte) error) error {
+	finished := false
+	err := scanEvents(r, func(data []byte) error {
+		if bytes.Equal(data, []byte("[DONE]")) {
+			return nil
+		}
+		err := consume(data)
+		finished = errors.Is(err, io.EOF)
+		return err
+	})
+	if err == nil && !finished {
+		return io.ErrUnexpectedEOF
+	}
+	return err
+}
+
+// scanEvents reads complete data frames until a clean EOF or a consumer stop.
+func scanEvents(r io.Reader, consume func([]byte) error) error {
 	const maxEvent = 8 << 20
 	scanner := bufio.NewScanner(r)
 	scanner.Buffer(nil, maxEvent)
@@ -18,7 +35,7 @@ func readEvents(r io.Reader, consume func([]byte) error) error {
 	flush := func() error {
 		body := bytes.TrimSpace(data.Bytes())
 		defer data.Reset()
-		if len(body) == 0 || bytes.Equal(body, []byte("[DONE]")) {
+		if len(body) == 0 {
 			return nil
 		}
 		return consume(body)
@@ -53,7 +70,7 @@ func readEvents(r io.Reader, consume func([]byte) error) error {
 		}
 		return err
 	}
-	return io.ErrUnexpectedEOF
+	return nil
 }
 
 // eventLines accepts CR, LF and CRLF, including a CRLF split across reads.
