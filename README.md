@@ -109,6 +109,20 @@ Use `/help` for commands. `/model` (Ctrl+L) and `/thinking` open searchable sele
 
 The bundled [Pi catalog](https://pi.dev/api/models/revisions/sha256-06f4aa900bf508b51715f729198d49f942a0f4e07cfb4b628bf28c00d32b371b?types=chat,image,classifier) matches the upstream Nix pin. Search with `pi --list-models gemini` or `pi.SearchModels("chat", "gemini")`. The SDK can also search image and classifier metadata. RPC session cost estimates multiply reported usage by the snapshot's per-million token rates. These estimates omit provider-specific tier adjustments and unreported usage. Always check actual billing with the provider.
 
+### Gateway and token plan presets
+
+The model picker switches protocol and endpoint together for mixed catalogs such as OpenCode, Fireworks and OpenRouter. `--base-url` or `--api` pins the initial route. The bundled snapshot resolves **1,434 of 1,695** chat entries with the protocol listed by Pi. Run `go test -v ./internal/api/env -run TestBundledChatRoutes` to check this mapping offline. It measures routing coverage only. It cannot confirm account access or live provider support.
+
+| Provider | Environment variables |
+|---|---|
+| `opencode`, `opencode-go` | `OPENCODE_API_KEY` |
+| `fireworks` | `FIREWORKS_API_KEY` |
+| `vercel-ai-gateway` | `AI_GATEWAY_API_KEY` |
+| `cloudflare-workers-ai` | `CLOUDFLARE_API_KEY` and `CLOUDFLARE_ACCOUNT_ID` |
+| `cloudflare-ai-gateway` | Both Cloudflare values above and `CLOUDFLARE_GATEWAY_ID` |
+| `qwen-token-plan`, `qwen-token-plan-individual` | `QWEN_TOKEN_PLAN_TEAM_API_KEY` or `QWEN_TOKEN_PLAN_INDIVIDUAL_API_KEY`, falling back to `QWEN_TOKEN_PLAN_API_KEY`. The `-cn` presets insert `_CN` before `_API_KEY`. |
+| `xiaomi-token-plan-ams`, `xiaomi-token-plan-cn`, `xiaomi-token-plan-sgp` | `XIAOMI_TOKEN_PLAN_AMS_API_KEY`, `XIAOMI_TOKEN_PLAN_CN_API_KEY` or `XIAOMI_TOKEN_PLAN_SGP_API_KEY` |
+
 ### Classification
 
 `client.Classify(ctx, input, pi.ClassifierOptions{})` accepts a `pi.ClassifierContext` with a state object, optional image blocks and named questions. Set `Criteria` to a map of choices or the meanings of "true" and "false". Use `Levels` for ordered scores. The result retains reported usage even when an answer is refused. Callers must supply a key or token resolver. Cloudflare also requires a base URL containing the account ID.

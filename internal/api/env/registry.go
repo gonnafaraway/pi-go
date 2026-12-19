@@ -21,7 +21,10 @@ type CustomProvider struct {
 	Models               []catalog.Model
 }
 
-type credential = oauth.Credential
+type credential struct {
+	oauth.Credential
+	Env map[string]string `json:"env,omitempty"`
+}
 
 type Registry struct {
 	dir    string
@@ -50,24 +53,29 @@ func supportsAccount(provider string) bool {
 }
 
 func (r Registry) Has(name string) bool {
-	_, builtIn := Providers()[name]
+	_, builtIn := providerPresets[name]
 	_, custom := r.Custom[name]
 	return builtIn || custom
 }
 
 func (r Registry) Authenticated(provider string) bool {
-	p := Providers()[provider]
+	p := providerPresets[provider]
 	c := r.Custom[provider]
 	key := r.keys[provider]
+	if (provider == "cloudflare-workers-ai" || provider == "cloudflare-ai-gateway") && c.BaseURL == "" {
+		if _, err := cloudflareURL(p.URL, key.Env); err != nil {
+			return false
+		}
+	}
 	if provider == "azure" {
 		if _, err := azure.BaseURL(c.BaseURL); err != nil {
 			return false
 		}
 		return c.APIKey != "" || key.Type == "api_key" && key.Key != "" ||
-			c.BaseURL == "" && os.Getenv(p.Key) != ""
+			c.BaseURL == "" && p.envKey() != ""
 	}
 	return key.Type == "oauth" && key.Access != "" && supportsAccount(provider) && c.BaseURL == "" ||
-		p.Key != "" && os.Getenv(p.Key) != "" ||
+		p.Key != "" && p.envKey() != "" ||
 		key.Type == "api_key" && key.Key != "" ||
 		c.BaseURL != "" ||
 		c.APIKey != ""
@@ -100,18 +108,18 @@ func expandValue(value string) (string, error) {
 }
 
 func (r Registry) Resolve(provider, id, explicit string) (Endpoint, error) {
-	preset := Providers()[provider]
+	preset := providerPresets[provider]
 	custom := r.Custom[provider]
-	if provider == "azure" && custom.BaseURL == "" {
-		base, err := azure.BaseURL("")
+	if id == "" {
+		id = preset.Model
+	}
+	e := Endpoint{Model: id, URL: custom.BaseURL, API: DefaultAPI(provider), Headers: map[string]string{}}
+	if custom.BaseURL == "" {
+		api, base, err := r.ModelRoute(provider, id)
 		if err != nil {
 			return Endpoint{}, err
 		}
-		preset.URL = base
-	}
-	e := Endpoint{URL: preset.URL, Model: id, API: DefaultAPI(provider), Headers: map[string]string{}}
-	if custom.BaseURL != "" {
-		e.URL = custom.BaseURL
+		e.API, e.URL = api, base
 	}
 	parsed, err := url.Parse(e.URL)
 	if err != nil || parsed.Host == "" || parsed.User != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") {
@@ -119,14 +127,6 @@ func (r Registry) Resolve(provider, id, explicit string) (Endpoint, error) {
 	}
 	if custom.API != "" {
 		e.API = custom.API
-	}
-	if e.Model == "" {
-		e.Model = preset.Model
-	}
-	if (provider == "github-copilot" || provider == "azure") && custom.API == "" {
-		if meta, ok := catalog.Lookup(provider, e.Model); ok {
-			e.API = meta.API
-		}
 	}
 	for _, m := range custom.Models {
 		if m.Type != "" && m.Type != "chat" {
@@ -150,22 +150,19 @@ func (r Registry) Resolve(provider, id, explicit string) (Endpoint, error) {
 	switch {
 	case explicit != "":
 		e.Key = explicit
-	case cred.Type == "oauth" && supportsAccount(provider) && custom.BaseURL == "" && preset.URL == e.URL:
+	case cred.Type == "oauth" && supportsAccount(provider) && custom.BaseURL == "":
 		store := oauth.Store{Dir: r.dir}
 		e.Token = func(ctx context.Context) (string, error) { return store.Token(ctx, provider, 30*time.Second, true) }
 	case cred.Type == "api_key" && cred.Key != "":
 		e.Key, err = expandValue(cred.Key)
 	case custom.APIKey != "":
 		e.Key, err = expandValue(custom.APIKey)
-	case preset.URL == e.URL:
-		e.Key = os.Getenv(preset.Key)
+	case custom.BaseURL == "":
+		e.Key = preset.envKey()
 	}
 	if err != nil {
 		return Endpoint{}, err
 	}
-	if provider != "github-copilot" && e.API == "anthropic-messages" &&
-		!strings.HasSuffix(strings.TrimRight(e.URL, "/"), "/v1") {
-		e.URL = strings.TrimRight(e.URL, "/") + "/v1"
-	}
+	e.URL = chatBase(provider, e.API, e.URL)
 	return e, nil
 }

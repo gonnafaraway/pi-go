@@ -25,6 +25,8 @@ type Log struct {
 	parent         *string
 }
 
+func (l *Log) SessionID() string { return l.ID }
+
 func latest(dir string) (string, error) {
 	files, err := os.ReadDir(dir)
 	if errors.Is(err, os.ErrNotExist) {

@@ -13,10 +13,11 @@ import (
 )
 
 type controller struct {
-	scope    []env.Selection
-	registry env.Registry
-	client   *llm.Client
-	initial  llm.Client
+	fixedEndpoint bool
+	scope         []env.Selection
+	registry      env.Registry
+	client        *llm.Client
+	initial       llm.Client
 }
 
 func newController(c *llm.Client) *controller { return &controller{client: c, initial: *c} }
@@ -24,6 +25,14 @@ func newController(c *llm.Client) *controller { return &controller{client: c, in
 func (c *controller) SetCycleChoices(choices []env.Selection) { c.scope = slices.Clone(choices) }
 
 func (c *controller) CycleChoices() []env.Selection { return c.scope }
+
+func (c *controller) modelRoutes(provider string) bool {
+	if provider == c.initial.Provider && c.fixedEndpoint {
+		return false
+	}
+	custom := c.registry.Custom[provider]
+	return env.ModelRoutes(provider) && custom.API == "" && custom.BaseURL == ""
+}
 
 func (c *controller) Available() []rpc.Model {
 	first := c.initial
@@ -61,7 +70,7 @@ func (c *controller) Available() []rpc.Model {
 			if m.Provider != name || name == first.Provider && m.ID == first.Model {
 				continue
 			}
-			if name != "github-copilot" && name != "azure" || custom.API != "" {
+			if !c.modelRoutes(name) {
 				m.API = api
 			}
 			models = append(models, m)
@@ -92,13 +101,14 @@ func (c *controller) Select(provider, id string) (rpc.Model, error) {
 		}
 		next.Token = endpoint.Token
 		next.API, next.BaseURL, next.Key, next.Headers = endpoint.API, endpoint.URL, endpoint.Key, endpoint.Headers
-	}
-	if (provider == "azure" || provider == "github-copilot" && next.BaseURL == env.Providers()[provider].URL) &&
-		c.registry.Custom[provider].API == "" {
-		if meta, ok := catalog.Lookup(provider, id); ok {
-			next.API = meta.API
+	} else if c.modelRoutes(provider) {
+		api, base, err := c.registry.ModelRoute(provider, id)
+		if err != nil {
+			return rpc.Model{}, err
 		}
+		next.API, next.BaseURL = api, base
 	}
+	next.SessionID = c.client.SessionID
 	next.System = c.client.System
 	next.Provider, next.Model = provider, id
 	next.Thinking = c.client.Thinking

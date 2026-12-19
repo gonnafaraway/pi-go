@@ -56,6 +56,9 @@ func (c Client) piMessages(history []agent.Message, tools []agent.Tool) (string,
 		messages = append(messages, m)
 	}
 	options := c.PiOptions
+	if options.SessionID == "" {
+		options.SessionID = c.SessionID
+	}
 	if options.Reasoning == "" {
 		options.Reasoning = c.Thinking
 	}

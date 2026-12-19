@@ -28,6 +28,8 @@ func (c *Client) resolveCredentials(ctx context.Context) error {
 func (c Client) setHeaders(req *http.Request, history []agent.Message) {
 	req.Header.Set("Content-Type", "application/json")
 	switch {
+	case c.Provider == "cloudflare-ai-gateway":
+		req.Header.Set("cf-aig-authorization", "Bearer "+c.Key)
 	case c.API == azure.Responses:
 		req.Header.Set("api-key", c.Key)
 	case c.API == piMessagesAPI:
@@ -44,6 +46,14 @@ func (c Client) setHeaders(req *http.Request, history []agent.Message) {
 	}
 	if c.API == "anthropic-messages" {
 		req.Header.Set("anthropic-version", "2023-06-01")
+	}
+	if c.SessionID != "" {
+		switch c.Provider {
+		case "opencode", "opencode-go":
+			req.Header.Set("x-opencode-session", c.SessionID)
+		case "openrouter":
+			req.Header.Set("x-session-id", c.SessionID)
+		}
 	}
 	for k, v := range c.Headers {
 		req.Header.Set(k, v)

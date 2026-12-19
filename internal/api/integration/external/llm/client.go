@@ -17,6 +17,7 @@ import (
 )
 
 type Client struct {
+	SessionID                             string
 	Azure                                 azure.Options
 	PiOptions                             PiMessagesOptions
 	Policy                                *RetryPolicy
@@ -29,6 +30,9 @@ type Client struct {
 	HTTP                                  *http.Client
 	BaseURL, Key, Provider, Model, System string
 }
+
+// SetSessionID updates the routing key when the active journal changes.
+func (c *Client) SetSessionID(id string) { c.SessionID = id }
 
 func (c Client) ModelIdentity() (string, string, string) { return c.Provider, c.Model, c.Thinking }
 

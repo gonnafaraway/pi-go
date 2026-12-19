@@ -271,6 +271,11 @@ func (c *Chat) loop(ctx context.Context, pending []Input, emit func(agent.Event)
 func (c *Chat) Switch(log Journal, history []agent.Message) {
 	c.log = log
 	c.history = history
+	if model, ok := c.model.(interface{ SetSessionID(string) }); ok {
+		if session, ok := log.(interface{ SessionID() string }); ok {
+			model.SetSessionID(session.SessionID())
+		}
+	}
 	c.resetUsage()
 	if s, ok := c.tools.(interface{ SetJournal(Journal) }); ok {
 		s.SetJournal(log)
