@@ -15,17 +15,23 @@ import (
 //go:embed models.json
 var bundled []byte
 
+type Compatibility struct {
+	Adaptive bool `json:"forceAdaptiveThinking,omitempty"`
+}
+
 type Model struct {
-	Provider      string     `json:"provider"`
-	ID            string     `json:"id"`
-	API           string     `json:"api"`
-	Type          string     `json:"type"`
-	Name          string     `json:"name"`
-	Reasoning     bool       `json:"reasoning"`
-	Input         []string   `json:"input"`
-	ContextWindow int        `json:"contextWindow"`
-	MaxTokens     int        `json:"maxTokens"`
-	Cost          agent.Cost `json:"cost"`
+	Compat           *Compatibility     `json:"compat,omitempty"`
+	ThinkingLevelMap map[string]*string `json:"thinkingLevelMap,omitempty"`
+	Provider         string             `json:"provider"`
+	ID               string             `json:"id"`
+	API              string             `json:"api"`
+	Type             string             `json:"type"`
+	Name             string             `json:"name"`
+	Reasoning        bool               `json:"reasoning"`
+	Input            []string           `json:"input"`
+	ContextWindow    int                `json:"contextWindow"`
+	MaxTokens        int                `json:"maxTokens"`
+	Cost             agent.Cost         `json:"cost"`
 }
 
 type index struct {
@@ -51,13 +57,29 @@ var load = sync.OnceValues(func() (index, error) {
 	return result, nil
 })
 
+func (m Model) clone() Model {
+	m.Input = slices.Clone(m.Input)
+	if m.Compat != nil {
+		c := *m.Compat
+		m.Compat = &c
+	}
+	m.ThinkingLevelMap = maps.Clone(m.ThinkingLevelMap)
+	for k, v := range m.ThinkingLevelMap {
+		if v != nil {
+			x := *v
+			m.ThinkingLevelMap[k] = &x
+		}
+	}
+	return m
+}
+
 func Lookup(provider, id string) (Model, bool) {
 	db, err := load()
 	if err != nil {
 		return Model{}, false
 	}
 	m, ok := db.chat[provider+"/"+id]
-	m.Input = slices.Clone(m.Input)
+	m = m.clone()
 	return m, ok
 }
 
@@ -76,7 +98,7 @@ func Search(kind, query string) ([]Model, error) {
 		if slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(label, w) }) {
 			continue
 		}
-		m.Input = slices.Clone(m.Input)
+		m = m.clone()
 		result = append(result, m)
 	}
 	return result, nil

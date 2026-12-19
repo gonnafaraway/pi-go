@@ -90,14 +90,12 @@ func (s *server) modelCommand(r request) (any, error) {
 		return nil, err
 	}
 	s.state.Provider, s.state.Model = m.Provider, m.ID
-	if next.Thinking != "" && slices.Contains(control.Levels(), next.Thinking) {
+	if next.Thinking != "" {
 		s.state.Thinking = next.Thinking
-		control.SetLevel(next.Thinking)
+
 	}
-	if !slices.Contains(control.Levels(), s.state.Thinking) {
-		s.state.Thinking = "off"
-		control.SetLevel("off")
-	}
+	s.state.Thinking = catalog.ClampLevel(control.Levels(), s.state.Thinking)
+	control.SetLevel(s.state.Thinking)
 	if r.Type == "cycle_model" {
 		return object{"model": m, "thinkingLevel": s.state.Thinking, "isScoped": scoped}, nil
 	}

@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 	"github.com/gonnafaraway/pi-go/internal/api/repository/session"
 )
 
@@ -48,8 +49,8 @@ func (s *screen) command(text string) (tea.Cmd, bool) {
 		if _, err = s.model.Select(provider, id); err == nil {
 			s.options.Provider, s.options.Model = provider, id
 			if !slices.Contains(s.model.Levels(), s.options.Thinking) {
-				s.model.SetLevel("off")
-				s.options.Thinking = "off"
+				s.options.Thinking = catalog.ClampLevel(s.model.Levels(), s.options.Thinking)
+				s.model.SetLevel(s.options.Thinking)
 			}
 		}
 	case "/thinking":

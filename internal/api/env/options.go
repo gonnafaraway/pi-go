@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
+	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 	"github.com/gonnafaraway/pi-go/internal/api/service/attachment"
 )
 
@@ -114,7 +115,7 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 	f.IntVar(&o.ContextWindow, "context-window", 0, "model context tokens for automatic compaction (0 disables)")
 	f.StringVar(&o.TUI, "tui-mode", "fullscreen", "fullscreen or regular interactive terminal")
 	f.StringVar(&o.API, "api", os.Getenv("PI_API"), "openai-completions, openai-responses, google-generative-ai or anthropic-messages")
-	f.StringVar(&o.Thinking, "thinking", "off", "OpenAI reasoning effort (model-dependent)")
+	f.StringVar(&o.Thinking, "thinking", "off", "reasoning effort (model-dependent)")
 	f.StringVar(&o.Provider, "provider", os.Getenv("PI_PROVIDER"), "provider name")
 	f.StringVar(&o.Patterns, "models", "", "comma-separated model scope with optional :thinking levels")
 	f.StringVar(&o.Model, "model", os.Getenv("PI_MODEL"), "model ID or provider/model")
@@ -228,8 +229,9 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 	if !slices.Contains([]string{"off", "minimal", "low", "medium", "high", "xhigh", "max"}, o.Thinking) {
 		return o, fmt.Errorf("invalid thinking level %q", o.Thinking)
 	}
-	if o.API == "anthropic-messages" && o.Thinking != "off" {
-		return o, fmt.Errorf("thinking currently requires an OpenAI API")
+	if o.API == "anthropic-messages" {
+		levels := catalog.AnthropicLevels(o.Provider, o.Model)
+		o.Thinking = catalog.ClampLevel(levels, o.Thinking)
 	}
 	parts := f.Args()
 	for i, s := range parts {

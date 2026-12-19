@@ -20,15 +20,18 @@ type Usage struct {
 }
 
 type Block struct {
-	ThoughtSignature string          `json:"thoughtSignature,omitempty"`
-	TextSignature    string          `json:"textSignature,omitempty"`
-	Data             string          `json:"data,omitempty"`
-	MIMEType         string          `json:"mimeType,omitempty"`
-	Type             string          `json:"type"`
-	Text             string          `json:"text,omitempty"`
-	ID               string          `json:"id,omitempty"`
-	Name             string          `json:"name,omitempty"`
-	Arguments        json.RawMessage `json:"arguments,omitempty"`
+	Thinking          string          `json:"thinking,omitempty"`
+	ThinkingSignature string          `json:"thinkingSignature,omitempty"`
+	Redacted          bool            `json:"redacted,omitempty"`
+	ThoughtSignature  string          `json:"thoughtSignature,omitempty"`
+	TextSignature     string          `json:"textSignature,omitempty"`
+	Data              string          `json:"data,omitempty"`
+	MIMEType          string          `json:"mimeType,omitempty"`
+	Type              string          `json:"type"`
+	Text              string          `json:"text,omitempty"`
+	ID                string          `json:"id,omitempty"`
+	Name              string          `json:"name,omitempty"`
+	Arguments         json.RawMessage `json:"arguments,omitempty"`
 }
 
 type Message struct {

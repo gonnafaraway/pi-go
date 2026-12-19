@@ -96,7 +96,7 @@ func (c *controller) Select(provider, id string) (rpc.Model, error) {
 }
 func (c *controller) Levels() []string {
 	if c.client.API == "anthropic-messages" {
-		return []string{"off"}
+		return catalog.AnthropicLevels(c.client.Provider, c.client.Model)
 	}
 	return []string{"off", "minimal", "low", "medium", "high", "xhigh", "max"}
 }

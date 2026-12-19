@@ -68,7 +68,7 @@ Use `/compact` in the interactive prompt to summarize older turns. Enable automa
 
 ## Responses and attachments
 
-Use `--api openai-responses` for the Responses endpoint. The standard OpenAI preset uses Responses. Custom OpenAI URLs default to Chat Completions. Override this with `--api`. `--thinking medium` requests reasoning effort on models that support it. Use `@image.png` to attach an image with a prompt. JPEG, GIF and WebP are supported subject to the selected model. Images are sent to the configured endpoint and retained in the session unless `--no-session` is set.
+Use `--api openai-responses` for the Responses endpoint. The standard OpenAI preset uses Responses. Custom OpenAI URLs default to Chat Completions. Override this with `--api`. `--thinking medium` requests reasoning effort on models that support it. For supported Claude models the catalog selects adaptive thinking or a token budget. Signed and redacted blocks are stored with the session and replayed only to the same Anthropic model and provider. Use `@image.png` to attach an image with a prompt. JPEG, GIF and WebP are supported subject to the selected model. Images are sent to the configured endpoint and retained in the session unless `--no-session` is set.
 
 ```sh
 pi --provider openai --api openai-responses --model gpt-5 --no-tools --no-session -p @diagram.png "Describe this diagram"
@@ -76,7 +76,7 @@ pi --provider openai --api openai-responses --model gpt-5 --no-tools --no-sessio
 
 ## Configuration and trust
 
-User settings live in `~/.pi/agent/settings.json`. Set `PI_CODING_AGENT_DIR` or `--agent-dir` to isolate this installation. The supported settings include defaultProvider, defaultModel, defaultThinkingLevel, defaultTools, steeringMode, followUpMode, sessionDir, tuiMode, retry.enabled and defaultProjectTrust. Project settings override user settings and explicit flags take precedence.
+User settings live in `~/.pi/agent/settings.json`. Set `PI_CODING_AGENT_DIR` or `--agent-dir` to isolate this installation. The supported settings include defaultProvider, defaultModel, defaultThinkingLevel, enabledModels, defaultTools, steeringMode, followUpMode, sessionDir, tuiMode, retry.enabled and defaultProjectTrust. Project settings override user settings and explicit flags take precedence.
 
 **Startup can execute MCP commands.** User resources load automatically, including `mcp.json`, `prompts/`, `skills/`, `SYSTEM.md` and `APPEND_SYSTEM.md`. Project resources under `.pi/` require trust. Use `--approve` or `--no-approve` for one run. The closest matching directory in the agent directory's `trust.json` takes precedence over defaultProjectTrust. Without a saved decision the default is to ask in an interactive terminal and skip protected project resources in print, JSON or RPC mode. Trust does not sandbox tools.
 
