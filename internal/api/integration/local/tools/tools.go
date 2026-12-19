@@ -13,7 +13,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 )
@@ -157,7 +156,8 @@ func shell(ctx context.Context, name string, a args) (string, error) {
 	}
 	cmd := exec.CommandContext(ctx, name, argv...)
 	cmd.WaitDelay = time.Second
-	var out output
+	var out shellOutput
+	defer out.close()
 	cmd.Stdout = &out
 	cmd.Stderr = &out
 	err := cmd.Run()
@@ -166,39 +166,6 @@ func shell(ctx context.Context, name string, a args) (string, error) {
 	}
 	if err != nil {
 		return "", fmt.Errorf("%w: %s", err, out.String())
-	}
-	return out.String(), nil
-}
-
-func read(a args) (string, error) {
-	data, err := os.ReadFile(a.Path)
-	if err != nil {
-		return "", err
-	}
-	if !utf8.Valid(data) {
-		return "", errors.New("expected UTF-8 text")
-	}
-	lines := strings.Split(string(data), "\n")
-	start := max(1, a.Offset) - 1
-	if start >= len(lines) {
-		return "", fmt.Errorf("offset exceeds %d lines", len(lines))
-	}
-	if a.Limit == 0 {
-		a.Limit = 2000
-	}
-	end := start + min(a.Limit, len(lines)-start)
-	var out output
-	for i := start; i < end; i++ {
-		if i > start {
-			_, _ = out.Write([]byte("\n"))
-		}
-		_, _ = out.Write([]byte(lines[i]))
-		if len(out.data) > maxBytes {
-			break
-		}
-	}
-	if end < len(lines) {
-		return fmt.Sprintf("%s\n[continue at offset %d]", out.String(), end+1), nil
 	}
 	return out.String(), nil
 }

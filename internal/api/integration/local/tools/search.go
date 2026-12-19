@@ -7,11 +7,28 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
 )
+
+func ignoredPaths(ctx context.Context, dir string) map[string]bool {
+	cmd := exec.CommandContext(ctx, "git", "-c", "core.fsmonitor=false", "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory", "--", ".")
+	cmd.Dir = dir
+	data, err := cmd.Output()
+	if err != nil {
+		return nil
+	}
+	ignored := map[string]bool{}
+	for name := range strings.SplitSeq(string(data), "\x00") {
+		if name != "" {
+			ignored[filepath.Join(dir, filepath.FromSlash(name))] = true
+		}
+	}
+	return ignored
+}
 
 func matches(pattern, file string) bool {
 	if pattern == "" {
@@ -75,12 +92,19 @@ func search(ctx context.Context, name string, a args) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	ignored := ignoredPaths(ctx, a.Path)
 	err = filepath.WalkDir(a.Path, func(file string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 		if ctx.Err() != nil {
 			return ctx.Err()
+		}
+		if ignored[filepath.Clean(file)] {
+			if d.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
 		}
 		if d.IsDir() && d.Name() == ".git" {
 			return fs.SkipDir

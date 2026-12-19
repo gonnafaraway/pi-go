@@ -1,7 +1,6 @@
 package tools
 
 import (
-	"bytes"
 	"cmp"
 	"errors"
 	"fmt"
@@ -32,16 +31,10 @@ func edit(a args) (string, error) {
 	if len(a.Edits) == 0 {
 		a.Edits = []change{a.change}
 	}
-	normalize := func(s string) string { return strings.ReplaceAll(s, "\r\n", "\n") }
-	original := normalize(string(data))
-	var spans []span
-	for _, e := range a.Edits {
-		old := normalize(e.OldText)
-		i := strings.Index(original, old)
-		if old == "" || e.NewText == nil || i < 0 || strings.LastIndex(original, old) != i {
-			return "", errors.New("each edit needs a unique nonempty oldText and a newText")
-		}
-		spans = append(spans, span{i, i + len(old), normalize(*e.NewText)})
+	original := string(data)
+	spans, err := locate(original, a.Edits)
+	if err != nil {
+		return "", err
 	}
 	slices.SortFunc(spans, func(a, b span) int { return cmp.Compare(a.start, b.start) })
 	var next strings.Builder
@@ -58,9 +51,6 @@ func edit(a args) (string, error) {
 	result := next.String()
 	if original == result {
 		return "", errors.New("no changes")
-	}
-	if bytes.Contains(data, []byte("\r\n")) {
-		result = strings.ReplaceAll(result, "\n", "\r\n")
 	}
 	return save(a.Path, []byte(result))
 }
