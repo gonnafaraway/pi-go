@@ -1,0 +1,586 @@
+{
+  "discovered": [
+    {
+      "name": "read > file",
+      "file": "sample.ts"
+    },
+    {
+      "name": "tools > write",
+      "file": "sample.ts"
+    },
+    {
+      "name": "tools > grep",
+      "file": "sample.ts"
+    },
+    {
+      "name": "edit > empty",
+      "file": "sample.ts"
+    }
+  ],
+  "tasks": [
+    {
+      "file": "sample.ts",
+      "fullName": "read > file",
+      "evalSet": "read",
+      "caseId": "file",
+      "variant": "without_docs",
+      "model": "local/test",
+      "runNumber": 1
+    },
+    {
+      "file": "sample.ts",
+      "fullName": "read > file",
+      "evalSet": "read",
+      "caseId": "file",
+      "variant": "with_docs",
+      "model": "local/test",
+      "runNumber": 1
+    },
+    {
+      "file": "sample.ts",
+      "fullName": "read > file",
+      "evalSet": "read",
+      "caseId": "file",
+      "variant": "with_docs",
+      "model": "local/test",
+      "runNumber": 2
+    },
+    {
+      "file": "sample.ts",
+      "fullName": "read > file",
+      "evalSet": "read",
+      "caseId": "file",
+      "variant": "without_docs",
+      "model": "local/test",
+      "runNumber": 2
+    },
+    {
+      "file": "sample.ts",
+      "fullName": "tools > write",
+      "evalSet": "tools",
+      "caseId": "write",
+      "variant": "without_docs",
+      "model": "local/test",
+      "runNumber": 1
+    },
+    {
+      "file": "sample.ts",
+      "fullName": "tools > write",
+      "evalSet": "tools",
+      "caseId": "write",
+      "variant": "with_docs",
+      "model": "local/test",
+      "runNumber": 1
+    },
+    {
+      "file": "sample.ts",
+      "fullName": "tools > write",
+      "evalSet": "tools",
+      "caseId": "write",
+      "variant": "with_docs",
+      "model": "local/test",
+      "runNumber": 2
+    },
+    {
+      "file": "sample.ts",
+      "fullName": "tools > write",
+      "evalSet": "tools",
+      "caseId": "write",
+      "variant": "without_docs",
+      "model": "local/test",
+      "runNumber": 2
+    },
+    {
+      "file": "sample.ts",
+      "fullName": "tools > grep",
+      "evalSet": "tools",
+      "caseId": "grep",
+      "variant": "without_docs",
+      "model": "local/test",
+      "runNumber": 1
+    },
+    {
+      "file": "sample.ts",
+      "fullName": "tools > grep",
+      "evalSet": "tools",
+      "caseId": "grep",
+      "variant": "with_docs",
+      "model": "local/test",
+      "runNumber": 1
+    },
+    {
+      "file": "sample.ts",
+      "fullName": "tools > grep",
+      "evalSet": "tools",
+      "caseId": "grep",
+      "variant": "with_docs",
+      "model": "local/test",
+      "runNumber": 2
+    },
+    {
+      "file": "sample.ts",
+      "fullName": "tools > grep",
+      "evalSet": "tools",
+      "caseId": "grep",
+      "variant": "without_docs",
+      "model": "local/test",
+      "runNumber": 2
+    },
+    {
+      "file": "sample.ts",
+      "fullName": "edit > empty",
+      "evalSet": "edit",
+      "caseId": "empty",
+      "variant": "without_docs",
+      "model": "local/test",
+      "runNumber": 1
+    },
+    {
+      "file": "sample.ts",
+      "fullName": "edit > empty",
+      "evalSet": "edit",
+      "caseId": "empty",
+      "variant": "with_docs",
+      "model": "local/test",
+      "runNumber": 1
+    },
+    {
+      "file": "sample.ts",
+      "fullName": "edit > empty",
+      "evalSet": "edit",
+      "caseId": "empty",
+      "variant": "with_docs",
+      "model": "local/test",
+      "runNumber": 2
+    },
+    {
+      "file": "sample.ts",
+      "fullName": "edit > empty",
+      "evalSet": "edit",
+      "caseId": "empty",
+      "variant": "without_docs",
+      "model": "local/test",
+      "runNumber": 2
+    }
+  ],
+  "observations": [
+    {
+      "evalSet": "read",
+      "caseId": "file",
+      "variant": "without_docs",
+      "model": "local/test",
+      "runNumber": 1,
+      "outcome": "scored",
+      "score": 0,
+      "toolCalls": 0,
+      "totalTokens": 0,
+      "totalMs": 0
+    },
+    {
+      "evalSet": "read",
+      "caseId": "file",
+      "variant": "with_docs",
+      "model": "local/test",
+      "runNumber": 1,
+      "outcome": "scored",
+      "score": 1,
+      "toolCalls": 1,
+      "totalTokens": 11,
+      "totalMs": 12,
+      "estimatedCostUsd": 0.01
+    },
+    {
+      "evalSet": "read",
+      "caseId": "file",
+      "variant": "with_docs",
+      "model": "local/test",
+      "runNumber": 2,
+      "outcome": "scored",
+      "score": 1,
+      "toolCalls": 2,
+      "totalTokens": 22,
+      "totalMs": 24,
+      "estimatedCostUsd": 0.02
+    },
+    {
+      "evalSet": "read",
+      "caseId": "file",
+      "variant": "without_docs",
+      "model": "local/test",
+      "runNumber": 2,
+      "outcome": "scored",
+      "score": 0,
+      "toolCalls": 3,
+      "totalTokens": 33,
+      "totalMs": 36,
+      "estimatedCostUsd": 0.03
+    },
+    {
+      "evalSet": "tools",
+      "caseId": "write",
+      "variant": "without_docs",
+      "model": "local/test",
+      "runNumber": 1,
+      "outcome": "scored",
+      "score": 1,
+      "toolCalls": 4,
+      "totalTokens": 44,
+      "totalMs": 48
+    },
+    {
+      "evalSet": "tools",
+      "caseId": "write",
+      "variant": "with_docs",
+      "model": "local/test",
+      "runNumber": 1,
+      "outcome": "scored",
+      "score": 1,
+      "toolCalls": 5,
+      "totalTokens": 55,
+      "totalMs": 60,
+      "estimatedCostUsd": 0.05
+    },
+    {
+      "evalSet": "tools",
+      "caseId": "write",
+      "variant": "with_docs",
+      "model": "local/test",
+      "runNumber": 2,
+      "outcome": "skipped",
+      "toolCalls": 6,
+      "totalTokens": 66,
+      "totalMs": 72,
+      "estimatedCostUsd": 0.06
+    },
+    {
+      "evalSet": "tools",
+      "caseId": "write",
+      "variant": "without_docs",
+      "model": "local/test",
+      "runNumber": 2,
+      "outcome": "scored",
+      "score": 1,
+      "toolCalls": 7,
+      "totalTokens": 77,
+      "totalMs": 84,
+      "estimatedCostUsd": 0.07
+    },
+    {
+      "evalSet": "tools",
+      "caseId": "grep",
+      "variant": "without_docs",
+      "model": "local/test",
+      "runNumber": 1,
+      "outcome": "scored",
+      "score": 1,
+      "toolCalls": 8,
+      "totalTokens": 88,
+      "totalMs": 96
+    },
+    {
+      "evalSet": "tools",
+      "caseId": "grep",
+      "variant": "with_docs",
+      "model": "local/test",
+      "runNumber": 1,
+      "outcome": "scored",
+      "score": 0,
+      "toolCalls": 9,
+      "totalTokens": 99,
+      "totalMs": 108,
+      "estimatedCostUsd": 0.09
+    },
+    {
+      "evalSet": "tools",
+      "caseId": "grep",
+      "variant": "with_docs",
+      "model": "local/test",
+      "runNumber": 2,
+      "outcome": "scored",
+      "score": 1,
+      "toolCalls": 10,
+      "totalTokens": 110,
+      "totalMs": 120,
+      "estimatedCostUsd": 0.1
+    },
+    {
+      "evalSet": "tools",
+      "caseId": "grep",
+      "variant": "without_docs",
+      "model": "local/test",
+      "runNumber": 2,
+      "outcome": "scored",
+      "score": 1,
+      "toolCalls": 11,
+      "totalTokens": 121,
+      "totalMs": 132,
+      "estimatedCostUsd": 0.11
+    },
+    {
+      "evalSet": "edit",
+      "caseId": "empty",
+      "variant": "with_docs",
+      "model": "local/test",
+      "runNumber": 1,
+      "outcome": "scored",
+      "score": 1,
+      "toolCalls": 13,
+      "totalTokens": 143,
+      "totalMs": 156,
+      "estimatedCostUsd": 0.13
+    },
+    {
+      "evalSet": "edit",
+      "caseId": "empty",
+      "variant": "with_docs",
+      "model": "local/test",
+      "runNumber": 2,
+      "outcome": "scored",
+      "score": 1,
+      "toolCalls": 14,
+      "totalTokens": 154,
+      "totalMs": 168,
+      "estimatedCostUsd": 0.14
+    },
+    {
+      "evalSet": "edit",
+      "caseId": "empty",
+      "variant": "without_docs",
+      "model": "local/test",
+      "runNumber": 2,
+      "outcome": "scored",
+      "score": 0,
+      "toolCalls": 15,
+      "totalTokens": 165,
+      "totalMs": 180,
+      "estimatedCostUsd": 0.15
+    },
+    {
+      "evalSet": "tools",
+      "caseId": "grep",
+      "variant": "without_docs",
+      "model": "local/test",
+      "runNumber": 1,
+      "outcome": "scored",
+      "score": 1,
+      "toolCalls": 8,
+      "totalTokens": 88,
+      "totalMs": 96
+    }
+  ],
+  "report": {
+    "schemaVersion": 3,
+    "protocolDigest": "sample",
+    "control": "without_docs",
+    "treatment": "with_docs",
+    "comparisons": [
+      {
+        "evalSet": "edit",
+        "totalPairs": 2,
+        "eligiblePairs": 1,
+        "blockedPairs": 1,
+        "controlPassRate": null,
+        "treatmentPassRate": null,
+        "lift": null,
+        "flags": [],
+        "totalTokens": {
+          "eligiblePairs": 1,
+          "controlMean": 165,
+          "treatmentMean": 154,
+          "meanDelta": -11
+        },
+        "toolCalls": {
+          "eligiblePairs": 1,
+          "controlMean": 15,
+          "treatmentMean": 14,
+          "meanDelta": -1
+        },
+        "totalMs": {
+          "eligiblePairs": 1,
+          "controlMean": 180,
+          "treatmentMean": 168,
+          "meanDelta": -12
+        },
+        "estimatedCostUsd": {
+          "eligiblePairs": 1,
+          "controlMean": 0.15,
+          "treatmentMean": 0.14,
+          "meanDelta": -0.00999999999999998
+        }
+      },
+      {
+        "evalSet": "read",
+        "totalPairs": 2,
+        "eligiblePairs": 2,
+        "blockedPairs": 0,
+        "controlPassRate": 0,
+        "treatmentPassRate": 1,
+        "lift": 1,
+        "flags": [
+          "treatment-saturated"
+        ],
+        "totalTokens": {
+          "eligiblePairs": 2,
+          "controlMean": 16.5,
+          "treatmentMean": 16.5,
+          "meanDelta": 0
+        },
+        "toolCalls": {
+          "eligiblePairs": 2,
+          "controlMean": 1.5,
+          "treatmentMean": 1.5,
+          "meanDelta": 0
+        },
+        "totalMs": {
+          "eligiblePairs": 2,
+          "controlMean": 18,
+          "treatmentMean": 18,
+          "meanDelta": 0
+        },
+        "estimatedCostUsd": {
+          "eligiblePairs": 1,
+          "controlMean": 0.03,
+          "treatmentMean": 0.02,
+          "meanDelta": -0.01
+        }
+      },
+      {
+        "evalSet": "tools",
+        "totalPairs": 4,
+        "eligiblePairs": 2,
+        "blockedPairs": 2,
+        "controlPassRate": null,
+        "treatmentPassRate": null,
+        "lift": null,
+        "flags": [],
+        "totalTokens": {
+          "eligiblePairs": 2,
+          "controlMean": 82.5,
+          "treatmentMean": 82.5,
+          "meanDelta": 0
+        },
+        "toolCalls": {
+          "eligiblePairs": 2,
+          "controlMean": 7.5,
+          "treatmentMean": 7.5,
+          "meanDelta": 0
+        },
+        "totalMs": {
+          "eligiblePairs": 2,
+          "controlMean": 90,
+          "treatmentMean": 90,
+          "meanDelta": 0
+        },
+        "estimatedCostUsd": {
+          "eligiblePairs": 1,
+          "controlMean": 0.11,
+          "treatmentMean": 0.1,
+          "meanDelta": -0.01
+        }
+      }
+    ],
+    "blockedPairs": [
+      {
+        "evalSet": "edit",
+        "caseId": "empty",
+        "model": "local/test",
+        "runNumber": 1,
+        "reasons": [
+          "without_docs: expected 1 observation, found 0"
+        ]
+      },
+      {
+        "evalSet": "tools",
+        "caseId": "grep",
+        "model": "local/test",
+        "runNumber": 1,
+        "reasons": [
+          "without_docs: expected 1 observation, found 2"
+        ]
+      },
+      {
+        "evalSet": "tools",
+        "caseId": "write",
+        "model": "local/test",
+        "runNumber": 2,
+        "reasons": [
+          "with_docs: skipped"
+        ]
+      }
+    ],
+    "operationalTotals": [
+      {
+        "variant": "without_docs",
+        "runs": 8,
+        "inputTokens": {
+          "availableRuns": 0,
+          "total": null
+        },
+        "outputTokens": {
+          "availableRuns": 0,
+          "total": null
+        },
+        "cacheReadTokens": {
+          "availableRuns": 0,
+          "total": null
+        },
+        "cacheWriteTokens": {
+          "availableRuns": 0,
+          "total": null
+        },
+        "totalTokens": {
+          "availableRuns": 8,
+          "total": 616
+        },
+        "toolCalls": {
+          "availableRuns": 8,
+          "total": 56
+        },
+        "totalMs": {
+          "availableRuns": 8,
+          "total": 672
+        },
+        "estimatedCostUsd": {
+          "availableRuns": 4,
+          "total": 0.36
+        }
+      },
+      {
+        "variant": "with_docs",
+        "runs": 8,
+        "inputTokens": {
+          "availableRuns": 0,
+          "total": null
+        },
+        "outputTokens": {
+          "availableRuns": 0,
+          "total": null
+        },
+        "cacheReadTokens": {
+          "availableRuns": 0,
+          "total": null
+        },
+        "cacheWriteTokens": {
+          "availableRuns": 0,
+          "total": null
+        },
+        "totalTokens": {
+          "availableRuns": 8,
+          "total": 660
+        },
+        "toolCalls": {
+          "availableRuns": 8,
+          "total": 60
+        },
+        "totalMs": {
+          "availableRuns": 8,
+          "total": 720
+        },
+        "estimatedCostUsd": {
+          "availableRuns": 8,
+          "total": 0.6000000000000001
+        }
+      }
+    ]
+  }
+}
