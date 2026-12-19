@@ -30,11 +30,22 @@ type Options struct {
 }
 type Provider struct{ URL, Key, Model string }
 
+func DefaultAPI(provider string) string {
+	switch provider {
+	case "google":
+		return "google-generative-ai"
+	case "anthropic":
+		return "anthropic-messages"
+	default:
+		return "openai-completions"
+	}
+}
+
 func Providers() map[string]Provider {
 	return map[string]Provider{
 		"openai":     {"https://api.openai.com/v1", "OPENAI_API_KEY", "gpt-4o-mini"},
 		"anthropic":  {"https://api.anthropic.com/v1", "ANTHROPIC_API_KEY", "claude-sonnet-4-5"},
-		"google":     {"https://generativelanguage.googleapis.com/v1beta/openai", "GEMINI_API_KEY", "gemini-2.5-flash"},
+		"google":     {"https://generativelanguage.googleapis.com/v1beta", "GEMINI_API_KEY", "gemini-2.5-flash"},
 		"groq":       {"https://api.groq.com/openai/v1", "GROQ_API_KEY", "llama-3.3-70b-versatile"},
 		"deepseek":   {"https://api.deepseek.com", "DEEPSEEK_API_KEY", "deepseek-chat"},
 		"openrouter": {"https://openrouter.ai/api/v1", "OPENROUTER_API_KEY", "openai/gpt-4o-mini"},
@@ -72,7 +83,7 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 	f.StringVar(&o.Name, "name", "", "name this session")
 	f.IntVar(&o.ContextWindow, "context-window", 0, "model context tokens for automatic compaction (0 disables)")
 	f.StringVar(&o.TUI, "tui-mode", "fullscreen", "fullscreen or regular interactive terminal")
-	f.StringVar(&o.API, "api", os.Getenv("PI_API"), "openai-completions, openai-responses or anthropic-messages")
+	f.StringVar(&o.API, "api", os.Getenv("PI_API"), "openai-completions, openai-responses, google-generative-ai or anthropic-messages")
 	f.StringVar(&o.Thinking, "thinking", "off", "OpenAI reasoning effort (model-dependent)")
 	f.StringVar(&o.Provider, "provider", os.Getenv("PI_PROVIDER"), "provider name")
 	f.StringVar(&o.Model, "model", os.Getenv("PI_MODEL"), "model ID or provider/model")
@@ -150,13 +161,13 @@ func ParseWithTrust(argv []string, stderr io.Writer, ask func(string) bool) (Opt
 		o.Key = os.Getenv("PI_API_KEY")
 	}
 	if o.API == "" {
-		o.API = "openai-completions"
-		if o.Provider == "anthropic" {
-			o.API = "anthropic-messages"
-		}
+		o.API = DefaultAPI(o.Provider)
 	}
-	if !slices.Contains([]string{"openai-completions", "openai-responses", "anthropic-messages"}, o.API) {
+	if !slices.Contains([]string{"openai-completions", "openai-responses", "google-generative-ai", "anthropic-messages"}, o.API) {
 		return o, fmt.Errorf("unknown API %q", o.API)
+	}
+	if o.Provider == "google" && o.API == "openai-completions" && o.BaseURL == p.URL {
+		o.BaseURL += "/openai"
 	}
 	if o.Provider == "anthropic" && o.API != "anthropic-messages" {
 		return o, fmt.Errorf("anthropic requires anthropic-messages")

@@ -29,14 +29,26 @@ func (c Client) Complete(ctx context.Context, history []agent.Message, tools []a
 	if c.HTTP == nil {
 		return agent.Message{}, errors.New("missing HTTP client")
 	}
-	path, body := c.openAI(history, tools)
-	responses := c.API == "openai-responses"
-	if responses {
-		path, body = c.responses(history, tools)
+	api := c.API
+	if api == "" && c.Provider == "anthropic" {
+		api = "anthropic-messages"
 	}
-	anthropic := c.Provider == "anthropic" || c.API == "anthropic-messages"
-	if anthropic {
+	if api == "" && c.Provider == "google" {
+		api = "google-generative-ai"
+	}
+	var path string
+	var body object
+	switch api {
+	case "google-generative-ai":
+		path, body = c.google(history, tools)
+	case "openai-responses":
+		path, body = c.responses(history, tools)
+	case "anthropic-messages":
 		path, body = c.anthropic(history, tools)
+	case "", "openai-completions":
+		path, body = c.openAI(history, tools)
+	default:
+		return agent.Message{}, fmt.Errorf("unknown API %q", api)
 	}
 	data, err := json.Marshal(body)
 	if err != nil {
@@ -48,7 +60,9 @@ func (c Client) Complete(ctx context.Context, history []agent.Message, tools []a
 			return agent.Message{}, err
 		}
 		req.Header.Set("Content-Type", "application/json")
-		if anthropic {
+		if api == "google-generative-ai" {
+			req.Header.Set("x-goog-api-key", c.Key)
+		} else if api == "anthropic-messages" {
 			req.Header.Set("x-api-key", c.Key)
 			req.Header.Set("anthropic-version", "2023-06-01")
 		} else if c.Key != "" {
@@ -73,13 +87,17 @@ func (c Client) Complete(ctx context.Context, history []agent.Message, tools []a
 			return agent.Message{}, fmt.Errorf("%s: %s: %s", c.Provider, resp.Status, msg)
 		}
 		m := agent.Message{Model: c.Model, Provider: c.Provider}
-		if anthropic {
+		switch api {
+		case "google-generative-ai":
+			m.API = api
+			m.Content, err = googleStream(resp.Body, delta, &m)
+		case "anthropic-messages":
 			m.API = "anthropic-messages"
 			m.Content, err = anthropicStream(resp.Body, delta, &m)
-		} else if responses {
+		case "openai-responses":
 			m.API = "openai-responses"
 			m.Content, err = responsesStream(resp.Body, delta, &m)
-		} else {
+		default:
 			m.API = "openai-completions"
 			m.Content, err = completionStream(resp.Body, delta, &m)
 		}

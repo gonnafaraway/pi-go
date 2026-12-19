@@ -4,7 +4,7 @@ Source baseline [earendil-works/pi b26feb7](https://github.com/earendil-works/pi
 
 | Area | Implemented | Remaining |
 |---|---|---|
-| AI | Streaming OpenAI Responses, Chat Completions and Anthropic Messages, image input, token usage, OpenAI reasoning effort, tool argument assembly, limited retries for 429 and 5xx | OAuth, native adapters for other providers, cost calculation, full thinking replay, queued images, full model catalog |
+| AI | Streaming OpenAI Responses, Chat Completions, Anthropic Messages and Google Gemini GenerateContent, image input, token usage, OpenAI reasoning effort, tool argument assembly, limited retries for 429 and 5xx | OAuth, native adapters for other providers, cost calculation, full thinking replay, queued images, full model catalog |
 | Agent | Manual and threshold-based compaction between prompts, steering and follow-up queues, context cancellation, parallel read-only batches with ordered results, result feedback and events, injectable Go interfaces | Parallel scheduling of side-effecting tools, compaction within a running turn |
 | Coding agent | Text REPL, print, JSON events, RPC subset, discovered Markdown commands and skills, layered settings and trust decisions, ancestor context files, standalone HTML export | Full extension API, package manager, persistent trust editor, settings UI |
 | Tools | Image reads up to 12 MiB, bounded text reads, exact and fuzzy Unicode multi-edit, mixed newline preservation, Bash and PowerShell output spill files, ls, find, grep with Git ignore filtering | Automatic image resizing, ignore handling outside Git, full diff formatting |

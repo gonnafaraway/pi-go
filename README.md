@@ -13,10 +13,11 @@ go build -o pi ./cmd/pi
 ./pi --provider ollama --model qwen2.5-coder --no-tools -p "Explain Go interfaces"
 ```
 
-The Ollama example needs a running local server with the model installed. For a hosted model, set `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` in your environment. Choose a model available to your account.
+The Ollama example needs a running local server with the model installed. For a hosted model, set `OPENAI_API_KEY`, `GEMINI_API_KEY` or `ANTHROPIC_API_KEY` in your environment. Choose a model available to your account.
 
 ```sh
 pi --provider openai --tools read,grep,ls,find -p "Summarize this repository"
+pi --provider google --no-tools -p "Explain Go contexts"
 pi --provider anthropic --no-tools @README.md "Review the documentation"
 pi --provider openai --session review.jsonl
 pi --provider openai --session review.jsonl -p "What did we decide?"

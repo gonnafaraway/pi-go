@@ -28,10 +28,7 @@ func (c *controller) Available() []rpc.Model {
 		if name == first.Provider || p.Key == "" || os.Getenv(p.Key) == "" {
 			continue
 		}
-		api := "openai-completions"
-		if name == "anthropic" {
-			api = "anthropic-messages"
-		}
+		api := env.DefaultAPI(name)
 		models = append(models, rpc.Model{Provider: name, ID: p.Model, API: api})
 	}
 	return models
@@ -48,10 +45,7 @@ func (c *controller) Select(provider, id string) (rpc.Model, error) {
 		if !ok || preset.Key == "" || os.Getenv(preset.Key) == "" {
 			return rpc.Model{}, errors.New("provider not configured")
 		}
-		next.API = "openai-completions"
-		if provider == "anthropic" {
-			next.API = "anthropic-messages"
-		}
+		next.API = env.DefaultAPI(provider)
 		next.BaseURL, next.Key = preset.URL, os.Getenv(preset.Key)
 	}
 	next.Provider, next.Model = provider, id
