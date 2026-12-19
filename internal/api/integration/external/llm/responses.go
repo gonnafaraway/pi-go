@@ -84,6 +84,13 @@ func (c Client) responses(history []agent.Message, tools []agent.Tool) (string, 
 		case "assistant":
 			for _, b := range m.Content {
 				switch b.Type {
+				case "thinking":
+					if m.Provider == c.Provider && m.Model == c.Model && m.API == c.API {
+						var item reasoningItem
+						if json.Unmarshal([]byte(b.ThinkingSignature), &item) == nil && item.Type == "reasoning" && item.Encrypted != "" {
+							input = append(input, object{"type": "reasoning", "id": item.ID, "summary": item.Summary, "encrypted_content": item.Encrypted})
+						}
+					}
 				case "text":
 					input = append(input, object{"role": "assistant", "content": b.Text})
 				case "toolCall":
@@ -100,7 +107,8 @@ func (c Client) responses(history []agent.Message, tools []agent.Tool) (string, 
 	}
 	body := object{"model": c.Model, "input": input, "instructions": c.System, "stream": true, "store": false}
 	if c.Thinking != "" && c.Thinking != "off" {
-		body["reasoning"] = object{"effort": c.Thinking}
+		body["reasoning"] = object{"effort": c.Thinking, "summary": "auto"}
+		body["include"] = []string{"reasoning.encrypted_content"}
 	}
 	var defs []object
 	for _, t := range tools {
@@ -112,10 +120,22 @@ func (c Client) responses(history []agent.Message, tools []agent.Tool) (string, 
 	return "/responses", body
 }
 
+type responsePart struct {
+	Type    string `json:"type"`
+	Text    string `json:"text"`
+	Refusal string `json:"refusal,omitempty"`
+}
+type reasoningItem struct {
+	Type      string         `json:"type"`
+	ID        string         `json:"id"`
+	Encrypted string         `json:"encrypted_content,omitempty"`
+	Summary   []responsePart `json:"summary"`
+	Content   []responsePart `json:"content,omitempty"`
+}
 type outputItem struct {
-	Type, Name, Arguments string
-	CallID                string `json:"call_id"`
-	Content               []struct{ Type, Text, Refusal string }
+	reasoningItem
+	Name, Arguments string
+	CallID          string `json:"call_id"`
 }
 
 func responsesStream(r io.Reader, delta func(string), m *agent.Message, listeners ...*updates) ([]agent.Block, error) {
@@ -125,13 +145,54 @@ func responsesStream(r io.Reader, delta func(string), m *agent.Message, listener
 	}
 	items := map[int]outputItem{}
 	partial := map[int]string{}
+	thoughts := map[int]string{}
+	args := map[int]*strings.Builder{}
+	byID := map[string]int{}
+	merge := func(index int, item outputItem) error {
+		if item.ID != "" {
+			if prev, ok := byID[item.ID]; ok {
+				index = prev
+			}
+			byID[item.ID] = index
+		}
+		prev := items[index]
+		if prev.ID != "" && item.ID != "" && prev.ID != item.ID || prev.CallID != "" && item.CallID != "" && prev.CallID != item.CallID || prev.Type != "" && item.Type != "" && prev.Type != item.Type || prev.Name != "" && item.Name != "" && prev.Name != item.Name {
+			return fmt.Errorf("conflicting response item at index %d", index)
+		}
+		if item.Type == "" {
+			item.Type = prev.Type
+		}
+		if item.ID == "" {
+			item.ID = prev.ID
+		}
+		if item.CallID == "" {
+			item.CallID = prev.CallID
+		}
+		if item.Name == "" {
+			item.Name = prev.Name
+		}
+		if item.Arguments == "" {
+			item.Arguments = prev.Arguments
+		}
+		if item.Encrypted == "" {
+			item.Encrypted = prev.Encrypted
+		}
+		if len(item.Summary) == 0 {
+			item.Summary = prev.Summary
+		}
+		if len(item.Content) == 0 {
+			item.Content = prev.Content
+		}
+		items[index] = item
+		return nil
+	}
 	completed := false
 	err := stream(r, func(data []byte) error {
 		var e struct {
-			Type, Delta, Message string
-			Index                int `json:"output_index"`
-			Item                 outputItem
-			Response             struct {
+			Type, Delta, Message, Arguments string
+			Index                           int `json:"output_index"`
+			Item                            outputItem
+			Response                        struct {
 				Status string
 				Output []outputItem
 				Usage  *tokenUsage
@@ -146,14 +207,43 @@ func responsesStream(r io.Reader, delta func(string), m *agent.Message, listener
 			u.push(e.Index, "text", e.Delta, "", "")
 			partial[e.Index] += e.Delta
 			delta(e.Delta)
+		case "response.reasoning_summary_text.delta", "response.reasoning_text.delta", "response.reasoning_summary_part.done":
+			if e.Type == "response.reasoning_summary_part.done" {
+				e.Delta = "\n\n"
+			}
+			thoughts[e.Index] += e.Delta
+			u.push(e.Index, "thinking", e.Delta, "", "")
 		case "response.output_item.added":
+			if err := merge(e.Index, e.Item); err != nil {
+				return err
+			}
+			if e.Item.Type == "reasoning" {
+				u.push(e.Index, "thinking", "", "", "")
+			}
 			if e.Item.Type == "function_call" {
 				u.push(e.Index, "toolcall", "", e.Item.CallID, e.Item.Name)
 			}
 		case "response.function_call_arguments.delta":
+			if args[e.Index] == nil {
+				args[e.Index] = new(strings.Builder)
+			}
+			args[e.Index].WriteString(e.Delta)
 			u.push(e.Index, "toolcall", e.Delta, "", "")
+		case "response.function_call_arguments.done":
+			var before string
+			if parts := args[e.Index]; parts != nil {
+				before = parts.String()
+			}
+			if suffix, ok := strings.CutPrefix(e.Arguments, before); ok && suffix != "" {
+				u.push(e.Index, "toolcall", suffix, "", "")
+			}
+			item := items[e.Index]
+			item.Arguments = e.Arguments
+			items[e.Index] = item
 		case "response.output_item.done":
-			items[e.Index] = e.Item
+			if err := merge(e.Index, e.Item); err != nil {
+				return err
+			}
 		case "response.failed", "response.incomplete", "error":
 			return fmt.Errorf("%s: %s%s", e.Type, e.Message, e.Response.Error.Message)
 		case "response.completed":
@@ -164,7 +254,9 @@ func responsesStream(r io.Reader, delta func(string), m *agent.Message, listener
 				m.Usage = e.Response.Usage.normalized()
 			}
 			for i, b := range e.Response.Output {
-				items[i] = b
+				if err := merge(i, b); err != nil {
+					return err
+				}
 			}
 			completed = true
 			return io.EOF
@@ -177,16 +269,53 @@ func responsesStream(r io.Reader, delta func(string), m *agent.Message, listener
 	if !completed {
 		return nil, io.ErrUnexpectedEOF
 	}
+	for i := range args {
+		if items[i].Type != "function_call" {
+			return nil, io.ErrUnexpectedEOF
+		}
+	}
 	for i := range partial {
 		if _, ok := items[i]; !ok {
-			items[i] = outputItem{Type: "message"}
+			items[i] = outputItem{reasoningItem: reasoningItem{Type: "message"}}
+		}
+	}
+	for i := range thoughts {
+		if _, ok := items[i]; !ok {
+			items[i] = outputItem{reasoningItem: reasoningItem{Type: "reasoning"}}
 		}
 	}
 	var blocks []agent.Block
 	for _, i := range slices.Sorted(maps.Keys(items)) {
 		item := items[i]
 		switch item.Type {
+		case "reasoning":
+			parts := item.Summary
+			if len(parts) == 0 {
+				parts = item.Content
+			}
+			var texts []string
+			for _, part := range parts {
+				texts = append(texts, part.Text)
+			}
+			value := strings.Join(texts, "\n\n")
+			if value == "" {
+				value = thoughts[i]
+			}
+			if thoughts[i] == "" {
+				u.push(i, "thinking", value, "", "")
+			}
+			sig, err := json.Marshal(item.reasoningItem)
+			if err != nil {
+				return nil, err
+			}
+			blocks = append(blocks, agent.Block{Type: "thinking", Thinking: value, ThinkingSignature: string(sig)})
 		case "function_call":
+			if item.CallID == "" || item.Name == "" {
+				return nil, io.ErrUnexpectedEOF
+			}
+			if item.Arguments == "" && args[i] != nil {
+				item.Arguments = args[i].String()
+			}
 			if item.Arguments == "" {
 				return nil, io.ErrUnexpectedEOF
 			}
