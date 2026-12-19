@@ -57,6 +57,9 @@ func splitMCP(list string) (string, bool, []string) {
 }
 
 func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer) error {
+	if len(argv) > 0 && argv[0] == "mcp" {
+		return mcpCommand(ctx, argv[1:], out)
+	}
 	if len(argv) > 0 && argv[0] == "auth" {
 		return authCommand(ctx, argv[1:], in, out, stderr)
 	}

@@ -89,6 +89,15 @@ func (o Options) trusted(policy string, ask func(string) bool) (bool, error) {
 	return false, nil
 }
 
+// ProjectTrusted checks saved trust without showing an interactive prompt.
+func ProjectTrusted(dir string) (bool, error) {
+	var cfg settings
+	if err := readJSON(filepath.Join(dir, "settings.json"), &cfg); err != nil {
+		return false, err
+	}
+	return (Options{AgentDir: dir}).trusted(cfg.DefaultProjectTrust, nil)
+}
+
 func toolList(items []string) string {
 	var tools []string
 	if !slices.ContainsFunc(items, func(s string) bool { return !strings.HasPrefix(s, "+") && !strings.HasPrefix(s, "-") }) && len(items) > 0 {

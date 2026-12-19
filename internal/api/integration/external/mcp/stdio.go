@@ -21,6 +21,7 @@ import (
 )
 
 type config struct {
+	source                string
 	Exposure, Description string
 	ToolExposure          rules `json:"toolExposure,omitempty"`
 	Protocol              string
@@ -49,6 +50,7 @@ type binding struct {
 	name   string
 }
 type Set struct {
+	inventory []ToolInfo
 	exposure  map[string]string
 	auto      *bool
 	resources map[string]*server
@@ -64,6 +66,14 @@ func Connect(ctx context.Context, local chat.Tools, file string) (*Set, error) {
 	if file == "" {
 		return set, nil
 	}
+	servers, err := set.load(file)
+	if err != nil {
+		return nil, err
+	}
+	return set.connect(ctx, servers)
+}
+
+func (set *Set) load(file string) (map[string]config, error) {
 	servers := map[string]config{}
 	for _, path := range filepath.SplitList(file) {
 		b, err := os.ReadFile(path)
@@ -81,6 +91,7 @@ func Connect(ctx context.Context, local chat.Tools, file string) (*Set, error) {
 			set.auto = cfg.AutoEnableCodemode
 		}
 		for name, spec := range cfg.MCPServers {
+			spec.source = path
 			if old, ok := servers[name]; ok && spec.Command == "" && spec.URL == "" {
 				if spec.Enabled != nil {
 					old.Enabled = spec.Enabled
@@ -96,6 +107,10 @@ func Connect(ctx context.Context, local chat.Tools, file string) (*Set, error) {
 			servers[name] = spec
 		}
 	}
+	return servers, nil
+}
+
+func (set *Set) connect(ctx context.Context, servers map[string]config) (*Set, error) {
 	for _, name := range slices.Sorted(maps.Keys(servers)) {
 		spec := servers[name]
 		if spec.Enabled != nil && !*spec.Enabled {
@@ -213,6 +228,7 @@ func (s *Set) initialize(ctx context.Context, name string, p *server) error {
 			if mode == "direct" && !declarable(t.InputSchema) {
 				mode = "codemode"
 			}
+			s.inventory = append(s.inventory, ToolInfo{Name: t.Name, Exposure: mode})
 			if mode == "hidden" {
 				continue
 			}
