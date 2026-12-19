@@ -11,13 +11,13 @@ import (
 	"io"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 )
 
 type Client struct {
+	Policy                                *RetryPolicy
 	updates                               *updates
 	Token                                 func(context.Context) (string, error)
 	Headers                               map[string]string
@@ -104,21 +104,21 @@ func (c Client) complete(ctx context.Context, history []agent.Message, tools []a
 			req.Header.Set(k, v)
 		}
 		resp, err := c.HTTP.Do(req)
+		if err == nil && resp.StatusCode != http.StatusOK {
+			msg, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
+			_ = resp.Body.Close()
+			err = c.responseError(resp, msg)
+		}
 		if err != nil {
+			if delay, ok := c.providerDelay(err, attempt+1); ok && ctx.Err() == nil {
+				if err = c.Retry.wait(ctx, delay); err != nil {
+					return agent.Message{}, err
+				}
+				continue
+			}
 			return agent.Message{}, err
 		}
-		if !c.DisableRetry && attempt < 2 && (resp.StatusCode == 429 || resp.StatusCode >= 500) {
-			_ = resp.Body.Close()
-			if err := c.Retry.wait(ctx, time.Second<<attempt); err != nil {
-				return agent.Message{}, err
-			}
-			continue
-		}
 		defer func() { _ = resp.Body.Close() }()
-		if resp.StatusCode != http.StatusOK {
-			msg, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
-			return agent.Message{}, fmt.Errorf("%s: %s: %s", c.Provider, resp.Status, msg)
-		}
 		m := agent.Message{Model: c.Model, Provider: c.Provider}
 		switch api {
 		case "google-generative-ai":

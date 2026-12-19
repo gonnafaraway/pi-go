@@ -58,14 +58,14 @@ func (c *Chat) completeTurn(ctx context.Context, emit func(agent.Event)) (agent.
 			emit(agent.Event{Type: "message_update", Delta: s, AssistantMessageEvent: &agent.Update{Type: "text_delta", Delta: s}})
 		})
 	}
-	m, err := request()
+	m, err := c.retry(ctx, emit, request)
 	if !c.autoCompact || ctx.Err() != nil || !IsContextOverflow(err) {
 		return m, err
 	}
 	if failure := c.autoCompactHistory(ctx, "overflow", true, emit); failure != nil {
 		return agent.Message{}, fmt.Errorf("overflow recovery: %w", errors.Join(err, failure))
 	}
-	m, err = request()
+	m, err = c.retry(ctx, emit, request)
 	if IsContextOverflow(err) {
 		return agent.Message{}, fmt.Errorf("context still exceeds the limit after compaction: %w", err)
 	}

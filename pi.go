@@ -32,6 +32,8 @@ type (
 	Tool          = agent.Tool
 	Event         = agent.Event
 	Client        = llm.Client
+	RetryPolicy   = llm.RetryPolicy
+	RetryControl  = llm.RetryControl
 	Model         = chat.Model
 	Tools         = chat.Tools
 	Journal       = chat.Journal

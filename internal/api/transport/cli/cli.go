@@ -44,6 +44,8 @@ func Run(ctx context.Context, o env.Options, in *os.File, out, stderr io.Writer,
 			return
 		}
 		switch e.Type {
+		case "auto_retry_start":
+			_, _ = fmt.Fprintf(stderr, "Retry %d/%d in %d ms\n", e.Attempt, e.MaxAttempts, e.DelayMS)
 		case "extension_notify":
 			_, writeErr = fmt.Fprintln(out, e.Delta)
 		case "message_update":

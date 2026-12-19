@@ -213,6 +213,10 @@ func (s *screen) event(e agent.Event) {
 		s.status = "Running " + safe(e.ToolName)
 	case "tool_execution_end":
 		s.status = "Working…"
+	case "auto_retry_start":
+		s.status = fmt.Sprintf("Retry %d/%d in %d ms", e.Attempt, e.MaxAttempts, e.DelayMS)
+	case "auto_retry_end":
+		s.status = "Working…"
 	case "auto_compaction_start":
 		s.status = "Summarizing…"
 	case "auto_compaction_end":

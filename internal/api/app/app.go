@@ -127,9 +127,10 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 		Token:        o.Token,
 		Headers:      o.Headers,
 		Retry:        &llm.RetryControl{},
+		Policy:       &llm.RetryPolicy{MaxRetries: o.Retry.MaxRetries, BaseDelay: time.Duration(o.Retry.BaseDelayMS) * time.Millisecond, MaxAgentDelay: time.Duration(o.Retry.MaxAgentDelayMS) * time.Millisecond, ProviderRetries: o.Retry.Provider.MaxRetries, MaxRetryDelay: time.Duration(o.Retry.Provider.MaxRetryDelayMS) * time.Millisecond},
 		DisableRetry: o.NoRetry,
 		API:          o.API, Thinking: o.Thinking,
-		HTTP:     &http.Client{Timeout: 10 * time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
+		HTTP:     &http.Client{Timeout: time.Duration(o.Retry.Provider.TimeoutMS) * time.Millisecond, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 		Provider: o.Provider, Model: o.Model, BaseURL: o.BaseURL, Key: o.Key, System: o.System,
 	}
 	var log *session.Log

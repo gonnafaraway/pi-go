@@ -18,6 +18,7 @@ import (
 )
 
 type Options struct {
+	Retry                                                                                     RetrySettings
 	MaxTurns                                                                                  int
 	ModelThinkingLevels                                                                       map[string]string
 	limits                                                                                    TokenLimits

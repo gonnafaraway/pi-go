@@ -24,7 +24,7 @@ type settings struct {
 	DefaultTools                                        []string
 	DefaultProjectTrust, SessionDir, TUIMode            string
 	SteeringMode, FollowUpMode                          string
-	Retry                                               struct{ Enabled *bool }
+	Retry                                               RetrySettings
 }
 
 func readJSON(path string, dst any) error {
@@ -124,7 +124,7 @@ func (o *Options) configure(f *flag.FlagSet, ask func(string) bool) error {
 		}
 		o.AgentDir = filepath.Join(home, ".pi", "agent")
 	}
-	var cfg settings
+	cfg := settings{Retry: defaultRetry()}
 	if err := readJSON(filepath.Join(o.AgentDir, "settings.json"), &cfg); err != nil {
 		return err
 	}
@@ -188,6 +188,10 @@ func (o *Options) configure(f *flag.FlagSet, ask func(string) bool) error {
 			return fmt.Errorf("invalid queue mode %q", mode)
 		}
 	}
+	if !cfg.Retry.valid() {
+		return errors.New("invalid retry settings")
+	}
+	o.Retry = cfg.Retry
 	o.NoRetry = cfg.Retry.Enabled != nil && !*cfg.Retry.Enabled
 	var prompts, skills, servers []string
 	extra := ""

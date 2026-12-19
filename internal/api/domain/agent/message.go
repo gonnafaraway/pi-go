@@ -66,6 +66,11 @@ type Update struct {
 }
 
 type Event struct {
+	Attempt               int             `json:"attempt,omitempty"`
+	MaxAttempts           int             `json:"maxAttempts,omitempty"`
+	DelayMS               int64           `json:"delayMs,omitempty"`
+	Success               *bool           `json:"success,omitempty"`
+	FinalError            string          `json:"finalError,omitempty"`
 	Reason                string          `json:"reason,omitempty"`
 	WillRetry             bool            `json:"willRetry,omitempty"`
 	ErrorMessage          string          `json:"errorMessage,omitempty"`
