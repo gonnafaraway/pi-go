@@ -77,9 +77,7 @@ func (s *screen) suggest() tea.Cmd {
 	c := &completion{token: token}
 	s.completion = c
 	if token[0] == '/' {
-		names := strings.Fields(
-			"help share login logout settings scoped-models model thinking session resume new fork clone tree name label copy export import retry compact history theme trust reload hotkeys quit exit",
-		)
+		names := builtinNames()
 		if s.commandNames != nil {
 			names = append(names, s.commandNames()...)
 		}

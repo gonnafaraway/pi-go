@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -54,6 +55,21 @@ func (l *Log) ExportShare(path, system string, tools []agent.Tool) error {
 }
 
 func (l *Log) writeBranch(path string, extra ...Entry) error {
+	return writeExclusive(path, func(w io.Writer) error { return l.encodeBranch(w, extra...) })
+}
+
+func writeExclusive(path string, write func(io.Writer) error) error {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	if err = errors.Join(write(f), f.Close()); err != nil {
+		return errors.Join(err, os.Remove(path))
+	}
+	return nil
+}
+
+func (l *Log) encodeBranch(w io.Writer, extra ...Entry) error {
 	cwd := l.cwd
 	if cwd == "" {
 		var err error
@@ -62,11 +78,7 @@ func (l *Log) writeBranch(path string, extra ...Entry) error {
 			return err
 		}
 	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-	if err != nil {
-		return err
-	}
-	enc := json.NewEncoder(f)
+	enc := json.NewEncoder(w)
 	header := struct {
 		Type      string `json:"type"`
 		Version   int    `json:"version"`
@@ -74,21 +86,18 @@ func (l *Log) writeBranch(path string, extra ...Entry) error {
 		Timestamp string `json:"timestamp"`
 		CWD       string `json:"cwd"`
 	}{"session", 3, l.ID, time.Now().UTC().Format("2006-01-02T15:04:05.000Z"), cwd}
-	err = enc.Encode(header)
-	for _, e := range l.branch(l.parent) {
-		if err != nil {
-			break
-		}
-		err = enc.Encode(e)
+	if err := enc.Encode(header); err != nil {
+		return err
 	}
-	for _, e := range extra {
-		if err != nil {
-			break
+	for _, entry := range l.branchRefs(l.parent) {
+		if err := enc.Encode(entry); err != nil {
+			return err
 		}
-		err = enc.Encode(e)
 	}
-	if err = errors.Join(err, f.Close()); err != nil {
-		return errors.Join(err, os.Remove(path))
+	for _, entry := range extra {
+		if err := enc.Encode(entry); err != nil {
+			return err
+		}
 	}
 	return nil
 }

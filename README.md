@@ -88,6 +88,8 @@ Use `/resume` to browse saved sessions. By default forks appear beneath their pa
 
 In the default session store, Tab switches between the current project and all projects. Opening another project's history keeps tools in the current working directory. Ctrl+R renames a session. Ctrl+D requests **permanent deletion** of the selected JSONL file. Enter confirms and Esc cancels. The active session and files that changed after listing are protected.
 
+Use `/changelog` for recent changes in the Go port. Run `/bug [description]` to write a ZIP under `bug-reports/` in the agent directory. It contains the description, runtime and model identifiers, session counts and failed turn IDs with timestamps and stop reasons. It excludes the transcript by default. `/bug --session [description]` also includes the active branch as raw JSONL, which can contain secrets, source files and command output. Review the archive before sharing it. This command never uploads data.
+
 Use `/copy` or Ctrl+X to copy the last assistant reply. Ctrl+X prefers selected editor text. Remote terminals need OSC 52 support. Set `PI_CLIPBOARD_OSC52=1` to request it explicitly.
 
 `/share gist` sends the current branch as HTML using an authenticated GitHub CLI. A secret gist is readable by anyone who has the link. `/share radius` sends the raw branch, system prompt and tool definitions to your Radius organization. Both formats may include private messages and tool output. Review them before confirming with Y. Press Esc to cancel. `/share` follows `sessionShareDestination` and defaults to Radius when its built-in account is configured, otherwise Gist. The client never switches services after confirmation. The upload adapters have been tested with simulated services.
