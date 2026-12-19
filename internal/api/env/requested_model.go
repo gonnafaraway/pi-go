@@ -6,6 +6,16 @@ import (
 	"strings"
 )
 
+// ResolveModel applies CLI matching and ambiguity rules without loading project configuration.
+func (r Registry) ResolveModel(provider, model string) (Selection, error) {
+	o := Options{Provider: provider, Model: model, Registry: r}
+	level, err := o.resolveRequested()
+	if err != nil {
+		return Selection{}, err
+	}
+	return Selection{Provider: o.Provider, ID: o.Model, Thinking: level}, nil
+}
+
 // resolveRequested keeps direct endpoints independent of named providers and
 // their stored credentials. A model ID on a private server may be arbitrary.
 func (o *Options) resolveRequested() (string, error) {

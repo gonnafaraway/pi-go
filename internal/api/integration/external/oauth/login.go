@@ -57,6 +57,15 @@ func (c *client) post(ctx context.Context, endpoint, contentType, body string, d
 	return res.StatusCode, nil
 }
 
+func SupportsLogin(provider string) bool {
+	switch provider {
+	case "openai-codex", "github-copilot", "kimi-coding", "openrouter":
+		return true
+	default:
+		return false
+	}
+}
+
 func (s Store) Login(ctx context.Context, provider string, out io.Writer) error {
 	transport := *s.transport()
 	transport.openURL = s.OpenURL

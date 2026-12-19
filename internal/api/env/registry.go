@@ -95,6 +95,8 @@ func (r Registry) Authenticated(provider string) bool {
 		c.APIKey != ""
 }
 
+var ErrMissingVariable = errors.New("missing environment variable")
+
 // Only literal strings and environment interpolation are accepted. A command
 // reference must never be treated as an API key or silently executed.
 func expandValue(value string) (string, error) {
@@ -116,7 +118,7 @@ func expandValue(value string) (string, error) {
 		return v
 	})
 	if missing != "" {
-		return "", fmt.Errorf("missing environment variable %q", missing)
+		return "", fmt.Errorf("%w %q", ErrMissingVariable, missing)
 	}
 	return v, nil
 }
