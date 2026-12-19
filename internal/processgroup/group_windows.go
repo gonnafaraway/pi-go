@@ -1,4 +1,4 @@
-package env
+package processgroup
 
 import (
 	"os/exec"
@@ -7,7 +7,9 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-func startGroup(cmd *exec.Cmd) (func(), error) {
+// Start launches a command and returns a cleanup function for its process group.
+// Call cleanup once, on cancellation or after Wait.
+func Start(cmd *exec.Cmd) (func(), error) {
 	job, err := windows.CreateJobObject(nil, nil)
 	if err != nil {
 		return nil, err

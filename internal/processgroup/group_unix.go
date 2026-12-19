@@ -1,13 +1,15 @@
 //go:build unix
 
-package env
+package processgroup
 
 import (
 	"os/exec"
 	"syscall"
 )
 
-func startGroup(cmd *exec.Cmd) (func(), error) {
+// Start launches a command and returns a cleanup function for its process group.
+// Call cleanup once, on cancellation or after Wait.
+func Start(cmd *exec.Cmd) (func(), error) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := cmd.Start(); err != nil {
 		return nil, err

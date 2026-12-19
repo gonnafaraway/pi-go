@@ -12,6 +12,7 @@ import (
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/local/tools"
+	"github.com/gonnafaraway/pi-go/internal/processgroup"
 )
 
 // Tools dispatches only the configured tools through a single environment.
@@ -87,14 +88,15 @@ func (t *Tools) Execute(ctx context.Context, name string, raw json.RawMessage) (
 		return "", fmt.Errorf("tool %q disabled", name)
 	}
 	var args struct {
-		Path, Command          string
-		Content                *string
-		Offset, Limit, Timeout int
+		Path, Command string
+		Content       *string
+		Offset, Limit int
+		Timeout       *float64
 	}
 	if err := json.Unmarshal(raw, &args); err != nil {
 		return "", err
 	}
-	if args.Offset < 0 || args.Limit < 0 || args.Timeout < 0 || args.Timeout > 86400 {
+	if args.Offset < 0 || args.Limit < 0 {
 		return "", errors.New("invalid numeric argument")
 	}
 	if name == "bash" || name == "powershell" {
@@ -138,7 +140,11 @@ func (t *Tools) Execute(ctx context.Context, name string, raw json.RawMessage) (
 	}
 	return fmt.Sprintf("Wrote %d bytes to %s", len(next), file), nil
 }
-func (t *Tools) shell(ctx context.Context, name, command string, timeout int) (string, error) {
+func (t *Tools) shell(ctx context.Context, name, command string, seconds *float64) (string, error) {
+	timeout, err := processgroup.Timeout(seconds)
+	if err != nil {
+		return "", err
+	}
 	argv := []string{"bash", "-c", command}
 	if name == "powershell" {
 		binary := "pwsh"
@@ -149,12 +155,12 @@ func (t *Tools) shell(ctx context.Context, name, command string, timeout int) (s
 	}
 	fields := object{"argv": argv, "cwd": t.cwd, "inheritEnv": true, "env": object{}}
 	if timeout > 0 {
-		fields["timeoutMs"] = timeout * 1000
+		fields["timeoutMs"] = timeout.Milliseconds()
 	}
 	var result struct{ ExitCode int }
 	var tail []byte
 	truncated := false
-	_, err := t.connection.Call(ctx, "exec", fields, nil, &result, func(f Frame) {
+	_, err = t.connection.Call(ctx, "exec", fields, nil, &result, func(f Frame) {
 		tail = append(tail, f.Data...)
 		if len(tail) > 50<<10 {
 			truncated = true

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
+	"github.com/gonnafaraway/pi-go/internal/processgroup"
 )
 
 type schema = map[string]any
@@ -24,7 +25,9 @@ func fields(required []string, optional ...string) schema {
 	for _, name := range append(slices.Clone(required), optional...) {
 		kind := "string"
 		switch name {
-		case "offset", "limit", "timeout", "context":
+		case "timeout":
+			kind = "number"
+		case "offset", "limit", "context":
 			kind = "integer"
 		case "literal", "ignoreCase":
 			kind = "boolean"
@@ -73,11 +76,12 @@ func New(names, exclude string) (Set, error) {
 func (s Set) Definitions() []agent.Tool { return s.defs }
 
 type args struct {
-	Path, Pattern, Glob, Command    string
-	Content                         *string
-	Offset, Limit, Context, Timeout int
-	Literal, IgnoreCase             bool
-	Edits                           []change
+	Path, Pattern, Glob, Command string
+	Content                      *string
+	Offset, Limit, Context       int
+	Timeout                      *float64
+	Literal, IgnoreCase          bool
+	Edits                        []change
 	change
 }
 
@@ -99,7 +103,7 @@ func (s Set) Execute(ctx context.Context, name string, data json.RawMessage) (st
 		}
 		a.Path = filepath.Join(home, a.Path[2:])
 	}
-	if a.Offset < 0 || a.Limit < 0 || a.Timeout < 0 || a.Timeout > 86400 || a.Context < 0 || a.Context > 1000 {
+	if a.Offset < 0 || a.Limit < 0 || a.Context < 0 || a.Context > 1000 {
 		return "", errors.New("invalid numeric argument")
 	}
 	switch name {
@@ -174,11 +178,15 @@ func runShell(ctx context.Context, name string, a args) (ShellResult, error) {
 	if a.Command == "" {
 		return ShellResult{}, errors.New("missing command")
 	}
-	if a.Timeout == 0 {
-		a.Timeout = 120
+	timeout, err := processgroup.Timeout(a.Timeout)
+	if err != nil {
+		return ShellResult{}, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, time.Duration(a.Timeout)*time.Second)
-	defer cancel()
+	if timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, timeout)
+		defer cancel()
+	}
 	argv := []string{"-c", a.Command}
 	if name == "powershell" {
 		name = "pwsh"
@@ -187,13 +195,16 @@ func runShell(ctx context.Context, name string, a args) (ShellResult, error) {
 		}
 		argv = []string{"-NoProfile", "-NonInteractive", "-Command", a.Command}
 	}
-	cmd := exec.CommandContext(ctx, name, argv...)
+	cmd := exec.Command(name, argv...)
 	cmd.WaitDelay = time.Second
 	var out shellOutput
 	defer out.close()
 	cmd.Stdout = &out
 	cmd.Stderr = &out
-	err := cmd.Run()
+	err = processgroup.Run(ctx, cmd)
+	if errors.Is(err, context.DeadlineExceeded) {
+		return ShellResult{}, fmt.Errorf("command timed out after %s: %w", timeout, err)
+	}
 	result := ShellResult{Output: out.String(), Truncated: out.truncated, Cancelled: ctx.Err() != nil}
 	if out.err != nil {
 		result.FullOutputError = out.err.Error()

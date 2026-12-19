@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/gonnafaraway/pi-go/internal/processgroup"
 )
 
 type commandOptions struct {
@@ -118,7 +120,7 @@ func execFrame(parent context.Context, id uint32, q operation, send func(Frame) 
 	if ctx.Err() != nil {
 		return fail("aborted", ctx.Err().Error())
 	}
-	cleanup, err := startGroup(cmd)
+	cleanup, err := processgroup.Start(cmd)
 	if err != nil {
 		if q.Command != nil && errors.Is(err, exec.ErrNotFound) {
 			return fail("shell_unavailable", err.Error())
