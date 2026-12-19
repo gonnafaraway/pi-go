@@ -17,6 +17,7 @@ import (
 )
 
 type Client struct {
+	Retry                                 *RetryControl
 	DisableRetry                          bool
 	API, Thinking                         string
 	HTTP                                  *http.Client
@@ -74,12 +75,10 @@ func (c Client) Complete(ctx context.Context, history []agent.Message, tools []a
 		}
 		if !c.DisableRetry && attempt < 2 && (resp.StatusCode == 429 || resp.StatusCode >= 500) {
 			_ = resp.Body.Close()
-			select {
-			case <-ctx.Done():
-				return agent.Message{}, ctx.Err()
-			case <-time.After(time.Second << attempt):
-				continue
+			if err := c.Retry.wait(ctx, time.Second<<attempt); err != nil {
+				return agent.Message{}, err
 			}
+			continue
 		}
 		defer func() { _ = resp.Body.Close() }()
 		if resp.StatusCode != http.StatusOK {

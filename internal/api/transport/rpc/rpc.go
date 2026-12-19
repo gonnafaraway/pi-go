@@ -13,11 +13,14 @@ import (
 	"sync"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
+	"github.com/gonnafaraway/pi-go/internal/api/integration/local/tools"
 	"github.com/gonnafaraway/pi-go/internal/api/repository/session"
 	"github.com/gonnafaraway/pi-go/internal/api/usecase/chat"
 )
 
 type State struct {
+	Bash                                func(context.Context, string) (tools.ShellResult, error)
+	AbortRetry                          func()
 	Steering, FollowUp                  string
 	Models                              ModelControl
 	Commands                            []string
@@ -25,6 +28,8 @@ type State struct {
 	Log                                 *session.Log
 }
 type request struct {
+	Command                                                      string
+	ExcludeFromContext                                           bool
 	ModelID, Provider, Level                                     string
 	CustomInstructions                                           string
 	Enabled                                                      bool
@@ -37,6 +42,7 @@ type object = map[string]any
 // State transitions and output share a lock. A completed agent_end is a barrier:
 // callers may immediately submit another prompt without racing the old worker.
 type server struct {
+	shell     bool
 	mu        sync.Mutex
 	enc       *json.Encoder
 	err       error
@@ -77,6 +83,15 @@ func Serve(ctx context.Context, in io.Reader, out io.Writer, c *chat.Chat, state
 		if req.ID != "" {
 			resp["id"] = req.ID
 		}
+		if err == nil && req.Type == "bash" && s.cancel == nil && s.state.Bash != nil {
+			run, cancel := context.WithCancel(ctx)
+			s.cancel = cancel
+			s.done = make(chan struct{})
+			s.shell = true
+			go s.runBash(run, req, resp)
+			s.mu.Unlock()
+			continue
+		}
 		if err == nil {
 			var data any
 			data, err = s.handle(ctx, req)
@@ -115,6 +130,19 @@ func (s *server) send(v any) {
 
 func (s *server) handle(ctx context.Context, r request) (any, error) {
 	switch r.Type {
+	case "bash":
+		return nil, errors.New("bash unavailable or agent busy")
+	case "abort_bash":
+		if s.shell {
+			s.cancel()
+			s.finishing = true
+		}
+		return nil, nil
+	case "abort_retry":
+		if s.state.AbortRetry != nil {
+			s.state.AbortRetry()
+		}
+		return nil, nil
 	case "get_commands":
 		commands := []object{}
 		for _, cmd := range s.state.Commands {
@@ -185,6 +213,9 @@ func (s *server) handle(ctx context.Context, r request) (any, error) {
 		}
 		return nil, nil
 	case "prompt", "steer", "follow_up":
+		if s.shell {
+			return nil, errors.New("bash running")
+		}
 		if len(r.Images) > 0 && (r.Type != "prompt" || s.cancel != nil) {
 			return nil, errors.New("queued images are not supported")
 		}

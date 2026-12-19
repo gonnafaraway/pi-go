@@ -138,8 +138,38 @@ func (w *output) String() string {
 }
 
 func shell(ctx context.Context, name string, a args) (string, error) {
+	result, err := runShell(ctx, name, a)
+	if err != nil {
+		return "", err
+	}
+	if result.Cancelled {
+		return "", context.Canceled
+	}
+	if result.ExitCode != nil && *result.ExitCode != 0 {
+		return "", fmt.Errorf("exit status %d: %s", *result.ExitCode, result.Output)
+	}
+	return result.Output, nil
+}
+
+type ShellResult struct {
+	Output          string `json:"output"`
+	ExitCode        *int   `json:"exitCode,omitempty"`
+	Cancelled       bool   `json:"cancelled"`
+	Truncated       bool   `json:"truncated"`
+	FullOutputPath  string `json:"fullOutputPath,omitempty"`
+	FullOutputError string `json:"fullOutputError,omitempty"`
+}
+
+func (s Set) Bash(ctx context.Context, command string) (ShellResult, error) {
+	if !slices.ContainsFunc(s.defs, func(t agent.Tool) bool { return t.Name == "bash" }) {
+		return ShellResult{}, errors.New("bash disabled")
+	}
+	return runShell(ctx, "bash", args{Command: command})
+}
+
+func runShell(ctx context.Context, name string, a args) (ShellResult, error) {
 	if a.Command == "" {
-		return "", errors.New("missing command")
+		return ShellResult{}, errors.New("missing command")
 	}
 	if a.Timeout == 0 {
 		a.Timeout = 120
@@ -161,11 +191,20 @@ func shell(ctx context.Context, name string, a args) (string, error) {
 	cmd.Stdout = &out
 	cmd.Stderr = &out
 	err := cmd.Run()
-	if ctx.Err() != nil {
-		return "", ctx.Err()
+	result := ShellResult{Output: out.String(), Truncated: out.truncated, Cancelled: ctx.Err() != nil}
+	if out.err != nil {
+		result.FullOutputError = out.err.Error()
+	} else if out.file != nil {
+		result.FullOutputPath = out.file.Name()
 	}
-	if err != nil {
-		return "", fmt.Errorf("%w: %s", err, out.String())
+	if result.Cancelled {
+		return result, nil
 	}
-	return out.String(), nil
+	var exit *exec.ExitError
+	if err != nil && !errors.As(err, &exit) {
+		return ShellResult{}, err
+	}
+	code := cmd.ProcessState.ExitCode()
+	result.ExitCode = &code
+	return result, nil
 }
