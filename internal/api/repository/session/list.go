@@ -22,6 +22,7 @@ func defaultDir(cwd string) (string, error) {
 // Info contains searchable text from all branches. Tool output is excluded.
 type Info struct {
 	ID, Path, Name, First, Messages string
+	CWD, ParentSession              string
 	Modified                        time.Time
 	Count                           int
 }
@@ -57,27 +58,33 @@ func List(ctx context.Context, dir string) ([]Info, error) {
 		if err != nil {
 			continue
 		}
-		log, err := Load(filepath.Join(dir, f.Name()))
-		if err != nil {
-			continue
-		}
-		info := Info{ID: log.ID, Path: log.Path, Name: log.Name, Modified: stat.ModTime()}
-		var messages strings.Builder
-		for _, entry := range log.entries {
+		log := Log{Path: filepath.Join(dir, f.Name())}
+		info := Info{Path: log.Path, Modified: stat.ModTime()}
+		var messages []string
+		err = log.readEntries(ctx, func(entry Entry) {
+			if entry.Type == "session_info" {
+				info.Name = entry.Name
+			}
 			m := entry.Message
 			if m == nil || (m.Role != "user" && m.Role != "assistant") {
-				continue
+				return
 			}
 			text := Text(*m)
 			if info.First == "" && m.Role == "user" {
 				info.First = text
 			}
-			messages.WriteString(text)
-			messages.WriteByte('\n')
+			messages = append(messages, text)
 			info.Count++
+		})
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			continue
 		}
+		info.ID, info.CWD, info.ParentSession = log.ID, log.cwd, log.parentSession
 		if info.Count > 0 {
-			info.Messages = messages.String()
+			info.Messages = strings.Join(append(messages, ""), "\n")
 			result = append(result, info)
 		}
 	}

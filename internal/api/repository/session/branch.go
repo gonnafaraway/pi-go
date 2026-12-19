@@ -1,6 +1,7 @@
 package session
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -242,7 +243,7 @@ func (l *Log) New(parent string) (*Log, error) {
 
 func Load(file string) (*Log, error) {
 	l := &Log{Path: file}
-	if _, err := l.load(); err != nil {
+	if err := l.readEntries(context.Background(), nil); err != nil {
 		return nil, err
 	}
 	return l, nil
@@ -283,6 +284,9 @@ func (l *Log) fork(id string, clone bool, dir, target string) (*Log, string, err
 }
 
 func Text(m agent.Message) string {
+	if len(m.Content) == 1 && m.Content[0].Type == "text" {
+		return m.Content[0].Text
+	}
 	var parts []string
 	for _, b := range m.Content {
 		if b.Type == "text" {

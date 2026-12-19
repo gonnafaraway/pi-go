@@ -29,6 +29,7 @@ These historical results compare Go revisions around each optimization ([version
 | Display a 16 KiB burst as 1,024 short lines | 566.21 ms | 2.34 ms | 19.32 MB → 0.95 MB |
 | Display the same burst as one unbroken line | 21.30 s | 2.35 ms | 1,926.22 MB → 0.89 MB |
 | Buffer 4,096 streamed fragments instead of copying the prefix each time | 36.79 ms | 1.13 ms | 146.04 MB → 1.93 MB |
+| Index a JSONL session with 2,048 messages for `/resume` | 37.21 ms | 34.49 ms | 30.83 MB → 10.46 MB |
 | Follow parent links to restore 4,096 messages in memory | 4.26 ms | 0.23 ms | 8.84 MB → 0.95 MB |
 | Combine adjacent appends during immutable replay | 2,000.24 µs | 16.06 µs | 19.06 MB → 75.57 kB |
 | Resolve eight model patterns against a warm catalog (679 matches) | 12.16 ms | 0.569 ms | 10.65 MB → 0.239 MB |
@@ -82,6 +83,8 @@ Use `/hotkeys` to inspect active full-screen shortcuts and `/reload` to reread t
 Use `/scoped-models` to choose which models Ctrl+P cycles through. Enter toggles the highlighted model, Ctrl+P toggles its provider, Ctrl+A enables filtered matches and Ctrl+X clears them. Alt+Up and Alt+Down reorder a subset. With all or no models selected, cycling uses all available models. Changes apply to the session immediately. Ctrl+S writes the selection to your profile.
 
 Use `/settings` to change automatic compaction, retries, thinking visibility, queue modes, theme, completion rows and double Escape. Enter cycles the selected value and saves it to the active user profile. Explicit CLI flags and trusted project settings can override these defaults at startup. Double Escape in an empty editor opens the session tree by default. Choose `fork` or `none` to change this.
+
+Use `/resume` to browse saved sessions. By default forks appear beneath their parent, with the most recently active thread first. Ctrl+S cycles between threads, recent activity and search relevance. Ctrl+N filters to named sessions and Ctrl+P shows log paths. Search names, IDs, working directories and messages using words, quoted phrases or `re:pattern`.
 
 Use `/copy` or Ctrl+X to copy the last assistant reply. Ctrl+X prefers selected editor text. Remote terminals need OSC 52 support. Set `PI_CLIPBOARD_OSC52=1` to request it explicitly.
 

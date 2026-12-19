@@ -105,6 +105,17 @@ Median cumulative bytes allocated per turn fell from 19,316,328 to 950,312 for s
 
 These are burst tests of two Go implementations. A slowly streaming provider can deliver each fragment in a separate frame, and the long-line case deliberately stresses the previous worst case. Neither ratio estimates a speedup over the TypeScript application.
 
+## Session list
+
+Run `go test -run '^$' -bench '^BenchmarkSessionList$' -benchmem -count=5 -benchtime=500ms ./internal/api/repository/session`. Compare `3041c03` plus `list_bench_test.go` with the revision that introduces the benchmark. Each iteration reads a temporary v3 log from disk, validates the parent chain and builds a searchable index for 2,048 messages with 1 KiB of text each. The benchmark verifies message count and text length. It excludes fixture creation, search and rendering.
+
+| Windows amd64 | Samples (ms) | Median | Bytes allocated per operation (median) |
+|---|---|---:|---:|
+| Full session replay | 35.714, 38.705, 38.811, 37.207, 37.166 | 37.207 ms | 30,826,182 |
+| Streaming index | 34.529, 34.687, 33.714, 34.489, 34.052 | 34.489 ms | 10,457,503 |
+
+The main gain here was 66% fewer bytes allocated. The indexer discards decoded v3 entries after extracting searchable text, and joins the messages once. Legacy logs still need their preceding entries for migration.
+
 ## Streaming and session projection
 
 Run `make bench` or `go test -run '^$' -bench 'Benchmark(StreamSnapshots|SessionHistory)$' -benchmem -count=3 -benchtime=400ms ./internal/api/integration/external/llm ./internal/api/repository/session`. A second local run compared `d3c2205` plus these benchmarks against the buffer and projection changes in `f5d785f`.

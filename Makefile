@@ -14,6 +14,7 @@ bench:
 	go test -run '^$$' -bench 'Benchmark(StreamSnapshots|SessionHistory)$$' -benchmem -count=3 -benchtime=400ms ./internal/api/integration/external/llm ./internal/api/repository/session
 	go test -run '^$$' -bench '^BenchmarkModelScope$$' -benchmem -count=5 -benchtime=500ms ./internal/api/env
 	go test -timeout 240s -run '^$$' -bench '^BenchmarkTerminalStream$$' -benchmem -count=5 -benchtime=500ms ./internal/api/transport/tui
+	go test -run '^$$' -bench '^BenchmarkSessionList$$' -benchmem -count=5 -benchtime=500ms ./internal/api/repository/session
 
 lint:
 	go vet ./...

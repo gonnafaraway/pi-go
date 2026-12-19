@@ -3,6 +3,8 @@ package session
 
 import (
 	"bufio"
+	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,6 +19,7 @@ import (
 )
 
 type Log struct {
+	parentSession  string
 	cwd            string
 	legacy         bool
 	newline        bool
@@ -67,7 +70,7 @@ func open(dir, file string, resume, disabled bool, parent, id string) (*Log, []a
 	} else if !validID.MatchString(id) {
 		return nil, nil, errors.New("invalid session ID")
 	}
-	l := &Log{ID: id}
+	l := &Log{ID: id, parentSession: parent}
 	if disabled {
 		return l, nil, nil
 	}
@@ -105,69 +108,89 @@ func open(dir, file string, resume, disabled bool, parent, id string) (*Log, []a
 }
 
 func (l *Log) load() ([]agent.Message, error) {
+	if err := l.readEntries(context.Background(), nil); err != nil {
+		return nil, err
+	}
+	return l.History(), nil
+}
+
+// readEntries uses the same validation for opening a session and indexing it.
+// A visitor can discard v3 entries immediately. Legacy upgrades need the
+// preceding entries to translate positional references into stable IDs.
+func (l *Log) readEntries(ctx context.Context, visit func(Entry)) error {
 	f, err := os.Open(l.Path)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer func() { _ = f.Close() }()
 	scan := bufio.NewScanner(f)
 	scan.Buffer(nil, 64<<20)
-	entries := map[string]Entry{}
+	seen := make(map[string]bool)
 	header := false
 	version := 0
 	if info, err := f.Stat(); err == nil && info.Size() > 0 {
 		var last [1]byte
 		if _, err = f.ReadAt(last[:], info.Size()-1); err != nil {
-			return nil, err
+			return err
 		}
 		l.newline = last[0] != '\n'
 	}
 	for scan.Scan() {
-		raw := strings.TrimPrefix(strings.TrimSpace(scan.Text()), "\ufeff")
-		if raw == "" {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		raw := bytes.TrimPrefix(bytes.TrimSpace(scan.Bytes()), []byte("\ufeff"))
+		if len(raw) == 0 {
 			continue
 		}
 		var e Entry
-		if err := json.Unmarshal([]byte(raw), &e); err != nil {
-			return nil, fmt.Errorf("read session: %w", err)
+		if err := json.Unmarshal(raw, &e); err != nil {
+			return fmt.Errorf("read session: %w", err)
 		}
 		if !header {
 			if e.Type != "session" || e.Version < 0 || e.Version > 3 || e.ID == "" {
-				return nil, errors.New("expected Pi v1, v2 or v3 session")
+				return errors.New("expected Pi v1, v2 or v3 session")
 			}
 			header = true
 			version = e.Version
 			l.legacy = version < 3
 			l.ID = e.ID
 			l.cwd = e.CWD
+			l.parentSession = e.ParentSession
 			continue
 		}
-		e.raw = json.RawMessage(raw)
+		if visit == nil || l.legacy {
+			e.raw = bytes.Clone(raw)
+		}
 		if l.legacy {
 			if err := l.upgrade(&e, version); err != nil {
-				return nil, err
+				return err
 			}
 		}
-		if e.ID == "" || entries[e.ID].ID != "" {
-			return nil, errors.New("missing or duplicate entry ID")
+		if e.ID == "" || seen[e.ID] {
+			return errors.New("missing or duplicate entry ID")
 		}
-		if e.Parent != nil && entries[*e.Parent].ID == "" {
-			return nil, errors.New("unknown session parent")
+		if e.Parent != nil && !seen[*e.Parent] {
+			return errors.New("unknown session parent")
 		}
 		if e.Type == "message" && e.Message == nil {
-			return nil, errors.New("missing message")
+			return errors.New("missing message")
 		}
-		entries[e.ID] = e
-
-		l.remember(e)
+		seen[e.ID] = true
+		if visit == nil || l.legacy {
+			l.remember(e)
+		}
+		if visit != nil {
+			visit(e)
+		}
 	}
 	if err := scan.Err(); err != nil {
-		return nil, err
+		return err
 	}
 	if !header {
-		return nil, errors.New("empty session file")
+		return errors.New("empty session file")
 	}
-	return l.History(), nil
+	return nil
 }
 
 func (l *Log) write(e Entry, flags int) error {

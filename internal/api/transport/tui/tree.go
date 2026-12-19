@@ -17,7 +17,7 @@ type (
 		command, query string
 		hint           string
 		scope          *modelScope
-		sessions       map[string]session.Info
+		sessions       *sessionPicker
 		loading        bool
 		cancel         func()
 		rows, visible  []treeRow
@@ -80,6 +80,9 @@ func (s *screen) openTree(command string) {
 
 func (s *screen) treeKey(key tea.KeyPressMsg) tea.Cmd {
 	p := s.picker
+	if p.sessions != nil && s.sessionKey(key) {
+		return nil
+	}
 	if p.command == "/thinking" && slices.Contains(s.keys["app.thinking.save"], normalizeKey(key.String())) {
 		if len(p.visible) > 0 {
 			if err := s.selectThinking(p.visible[p.cursor].id, true); err != nil {
