@@ -50,7 +50,9 @@ pi --provider openai --api openai-responses --model gpt-5 --no-tools --no-sessio
 
 ## MCP tools
 
-Pass `--mcp-config path/to/mcp.json` to launch trusted stdio servers. The file format is `{"mcpServers":{"demo":{"command":"my-server","args":[]}}}`. Servers inherit the environment and run with your permissions. All discovered tools are exposed directly as `mcp__demo__NAME`. Built-in tool selection does not restrict MCP. Use `--no-mcp` or `--no-tools` to prevent server startup. No configuration is loaded automatically. Cancellation terminates the affected server for the rest of the session.
+Pass `--mcp-config path/to/mcp.json` to connect to trusted stdio or HTTP servers. The file format is `{"mcpServers":{"demo":{"command":"my-server","args":[]}}}`. Servers inherit the environment and run with your permissions. All discovered tools are exposed directly as `mcp__demo__NAME`. Built-in tool selection does not restrict MCP. Use `--no-mcp` or `--no-tools` to prevent server startup. No configuration is loaded automatically. Cancelling a stdio request terminates that server for the rest of the session.
+
+For a remote server use `{"mcpServers":{"docs":{"url":"https://example.com/mcp","headers":{"Authorization":"Bearer ${DOCS_TOKEN}"}}}}`. Configure secrets in environment variables. HTTP redirects are refused. Servers advertising resource support expose `list_mcp_resources`, `list_mcp_resource_templates` and `read_mcp_resource` for text content.
 
 ## Go API
 

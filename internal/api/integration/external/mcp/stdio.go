@@ -1,4 +1,4 @@
-// Package mcp connects trusted local MCP servers over newline-delimited JSON-RPC.
+// Package mcp connects configured MCP servers over stdio or Streamable HTTP.
 package mcp
 
 import (
@@ -21,31 +21,35 @@ import (
 )
 
 type config struct {
+	URL          string
+	Headers      map[string]string
 	Command, CWD string
 	Args         []string
 	Env          map[string]string
 	Enabled      *bool
 }
 type server struct {
-	cmd *exec.Cmd
-	in  io.WriteCloser
-	out *bufio.Scanner
-	seq int
+	remote *remote
+	cmd    *exec.Cmd
+	in     io.WriteCloser
+	out    *bufio.Scanner
+	seq    int
 }
 type binding struct {
 	server *server
 	name   string
 }
 type Set struct {
-	local    chat.Tools
-	defs     []agent.Tool
-	servers  []*server
-	bindings map[string]binding
+	resources map[string]*server
+	local     chat.Tools
+	defs      []agent.Tool
+	servers   []*server
+	bindings  map[string]binding
 }
 type object = map[string]any
 
 func Connect(ctx context.Context, local chat.Tools, file string) (*Set, error) {
-	set := &Set{local: local, defs: slices.Clone(local.Definitions()), bindings: map[string]binding{}}
+	set := &Set{resources: map[string]*server{}, local: local, defs: slices.Clone(local.Definitions()), bindings: map[string]binding{}}
 	if file == "" {
 		return set, nil
 	}
@@ -67,11 +71,18 @@ func Connect(ctx context.Context, local chat.Tools, file string) (*Set, error) {
 			return nil, fmt.Errorf("MCP server %q: %w", name, err)
 		}
 	}
+	if len(set.resources) > 0 {
+		set.addResources()
+	}
 	return set, nil
 }
 
 func (s *Set) Close() {
 	for _, p := range s.servers {
+		if p.remote != nil {
+			p.remote.close()
+			continue
+		}
 		_ = p.in.Close()
 		_ = p.cmd.Process.Kill()
 		_ = p.cmd.Wait()
@@ -80,6 +91,16 @@ func (s *Set) Close() {
 }
 
 func (s *Set) add(ctx context.Context, name string, c config) error {
+	if c.URL != "" {
+		if c.Command != "" {
+			return errors.New("choose either command or url")
+		}
+		remote, err := newRemote(c)
+		if err != nil {
+			return err
+		}
+		return s.initialize(ctx, name, &server{remote: remote})
+	}
 	if c.Command == "" {
 		return errors.New("expected a stdio command")
 	}
@@ -103,19 +124,38 @@ func (s *Set) add(ctx context.Context, name string, c config) error {
 	}
 	p := &server{cmd: cmd, in: in, out: bufio.NewScanner(out)}
 	p.out.Buffer(nil, 16<<20)
+	return s.initialize(ctx, name, p)
+}
+
+func (s *Set) initialize(ctx context.Context, name string, p *server) error {
 	s.servers = append(s.servers, p)
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	var hello struct{ ProtocolVersion string }
-	err = p.request(ctx, "initialize", object{"protocolVersion": "2025-06-18", "capabilities": object{}, "clientInfo": object{"name": "pi-go", "version": "0.1.0"}}, &hello)
+	var hello struct {
+		ProtocolVersion string
+		Capabilities    map[string]json.RawMessage
+	}
+	err := p.request(ctx, "initialize", object{"protocolVersion": "2025-06-18", "capabilities": object{}, "clientInfo": object{"name": "pi-go", "version": "0.1.0"}}, &hello)
 	if err != nil {
 		return err
 	}
 	if hello.ProtocolVersion == "" {
 		return errors.New("missing protocol version")
 	}
-	if err = json.NewEncoder(in).Encode(object{"jsonrpc": "2.0", "method": "notifications/initialized"}); err != nil {
+	if p.remote != nil {
+		p.remote.version = hello.ProtocolVersion
+		err = p.remote.send(ctx, 0, "notifications/initialized", nil, nil)
+	} else {
+		err = json.NewEncoder(p.in).Encode(object{"jsonrpc": "2.0", "method": "notifications/initialized"})
+	}
+	if err != nil {
 		return err
+	}
+	if hello.Capabilities["resources"] != nil {
+		s.resources[name] = p
+	}
+	if hello.Capabilities != nil && hello.Capabilities["tools"] == nil {
+		return nil
 	}
 	clean := regexp.MustCompile(`[^a-zA-Z0-9_]`)
 	params := object{}
@@ -149,9 +189,12 @@ func (p *server) request(ctx context.Context, method string, params object, dst 
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	p.seq++
+	if p.remote != nil {
+		return p.remote.send(ctx, p.seq, method, params, dst)
+	}
 	stop := context.AfterFunc(ctx, func() { _ = p.cmd.Process.Kill() })
 	defer stop()
-	p.seq++
 	enc := json.NewEncoder(p.in)
 	if err := enc.Encode(object{"jsonrpc": "2.0", "id": p.seq, "method": method, "params": params}); err != nil {
 		return err
@@ -197,6 +240,11 @@ func (p *server) request(ctx context.Context, method string, params object, dst 
 
 func (s *Set) Definitions() []agent.Tool { return s.defs }
 func (s *Set) Execute(ctx context.Context, name string, args json.RawMessage) (string, error) {
+	if len(s.resources) > 0 && (name == "list_mcp_resources" || name == "list_mcp_resource_templates" || name == "read_mcp_resource") {
+		ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+		defer cancel()
+		return s.resource(ctx, name, args)
+	}
 	b, ok := s.bindings[name]
 	if !ok {
 		return s.local.Execute(ctx, name, args)

@@ -10,7 +10,7 @@ Source baseline [earendil-works/pi b26feb7](https://github.com/earendil-works/pi
 | Tools | Text read/write, exact multi-edit, Bash, PowerShell, ls, find, grep | Fuzzy edits, image reads, gitignore parity, output spill files |
 | Sessions | Append-only JSONL, v3-style headers and parent links, tree inspection, incremental entries, names, switching, fork and clone, replay of summary entries | Full interchange, migration, interactive branch selection, extension metadata projection |
 | TUI | Line-based terminal interaction | Component library, rich editor, keyboard chords, themes, inline rendering |
-| MCP | Explicit stdio servers, initialization, paginated discovery, direct tool calls | HTTP, stateless protocol, OAuth, resources, reconnection, dynamic tool discovery |
+| MCP | Stdio and Streamable HTTP, JSON/SSE replies, session negotiation, paginated tool and resource discovery, direct calls and text resources | Stateless protocol, OAuth, binary resources, reconnection, dynamic tool discovery |
 | Other packages | CLI options, Go types and integration tests cover parts of env, schema and eval needs | Codemode, durable workflows, telemetry, upstream evaluation framework and desktop applications |
 
 Additional providers use compatibility endpoints. Presets are examples. Tests exercise local HTTP fixtures and files without paid API calls. External model availability and behavior vary.
