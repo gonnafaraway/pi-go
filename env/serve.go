@@ -1,0 +1,328 @@
+package env
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+	"unicode/utf8"
+)
+
+type object = map[string]any
+type operation struct {
+	Op, Path, To, Mode                       string
+	Protocol                                 int
+	Handle                                   int
+	Offset                                   *int64
+	Size                                     int64
+	Length, Max                              int
+	Append, Keep, NoFollow, Recursive, Force bool
+	Parents                                  *bool
+}
+type files struct {
+	handles map[int]*os.File
+	seq     int
+}
+
+func (fs *files) keep(f *os.File) int { fs.seq++; fs.handles[fs.seq] = f; return fs.seq }
+func info(stat os.FileInfo) object {
+	kind := "other"
+	switch {
+	case stat.IsDir():
+		kind = "directory"
+	case stat.Mode().IsRegular():
+		kind = "file"
+	case stat.Mode()&os.ModeSymlink != 0:
+		kind = "symlink"
+	}
+	return object{"name": stat.Name(), "kind": kind, "size": stat.Size(), "mtimeSec": stat.ModTime().Unix(), "mtimeNsec": stat.ModTime().Nanosecond(), "dev": 0, "ino": 0}
+}
+func hello() object {
+	home, _ := os.UserHomeDir()
+	cwd, _ := os.Getwd()
+	exe, _ := os.Executable()
+	platform := runtime.GOOS
+	if platform == "darwin" {
+		platform = "macos"
+	}
+	arch := runtime.GOARCH
+	switch arch {
+	case "amd64":
+		arch = "x86_64"
+	case "arm64":
+		arch = "aarch64"
+	}
+	result := object{"protocol": 1, "version": "1.10.0-go", "os": platform, "arch": arch, "home": home, "tmpdir": os.TempDir(), "cwd": cwd, "driveCwds": map[string]string{}, "pid": os.Getpid(), "exe": exe, "features": []string{}}
+	if platform == "windows" {
+		result["dataHome"] = os.Getenv("LOCALAPPDATA")
+	}
+	return result
+}
+func (fs *files) run(q operation, data []byte) (object, []byte, error) {
+	empty := object{}
+	path := q.Path
+	if path != "" && !filepath.IsAbs(path) {
+		return nil, nil, syscall.EINVAL
+	}
+	switch q.Op {
+	case "hello":
+		if q.Protocol != 1 {
+			return nil, nil, syscall.EINVAL
+		}
+		return hello(), nil, nil
+	case "lstat":
+		st, err := os.Lstat(path)
+		if err != nil {
+			return nil, nil, err
+		}
+		return info(st), nil, nil
+	case "realpath":
+		p, err := filepath.EvalSymlinks(path)
+		return object{"path": p}, nil, err
+	case "mkdir":
+		if q.Recursive {
+			return empty, nil, os.MkdirAll(path, 0777)
+		}
+		return empty, nil, os.Mkdir(path, 0777)
+	case "mkdtemp":
+		p, err := os.MkdirTemp(filepath.Dir(path), filepath.Base(path))
+		return object{"path": p}, nil, err
+	case "rename":
+		if !filepath.IsAbs(q.To) {
+			return nil, nil, syscall.EINVAL
+		}
+		return empty, nil, os.Rename(path, q.To)
+	case "truncate":
+		return empty, nil, os.Truncate(path, q.Size)
+	case "fsync":
+		file, err := os.OpenFile(path, os.O_RDWR, 0)
+		if err != nil {
+			return nil, nil, err
+		}
+		return empty, nil, errors.Join(file.Sync(), file.Close())
+	case "write":
+		if q.Parents == nil || *q.Parents {
+			if err := os.MkdirAll(filepath.Dir(path), 0777); err != nil {
+				return nil, nil, err
+			}
+		}
+		flags := os.O_CREATE | os.O_WRONLY
+		if q.Append {
+			flags |= os.O_APPEND
+		} else {
+			flags |= os.O_TRUNC
+		}
+		f, err := os.OpenFile(path, flags, 0666)
+		if err != nil {
+			return nil, nil, err
+		}
+		_, err = f.Write(data)
+		if err == nil && q.Keep {
+			return object{"handle": fs.keep(f)}, nil, nil
+		}
+		return empty, nil, errors.Join(err, f.Close())
+	case "open", "opendir":
+		st, err := os.Lstat(path)
+		if err != nil {
+			return nil, nil, err
+		}
+		if q.NoFollow && st.Mode()&os.ModeSymlink != 0 {
+			return nil, nil, syscall.ELOOP
+		}
+		if st.Mode()&os.ModeSymlink != 0 {
+			st, err = os.Stat(path)
+			if err != nil {
+				return nil, nil, err
+			}
+		}
+		if q.Op == "opendir" && !st.IsDir() {
+			return nil, nil, syscall.ENOTDIR
+		}
+		if q.Op == "open" && q.Mode != "read" && !st.Mode().IsRegular() {
+			if st.IsDir() {
+				return nil, nil, syscall.EISDIR
+			}
+			return nil, nil, syscall.EINVAL
+		}
+		f, err := os.Open(path)
+		if err != nil {
+			return nil, nil, err
+		}
+		actual, err := f.Stat()
+		if err != nil || !os.SameFile(st, actual) {
+			_ = f.Close()
+			return nil, nil, syscall.EINVAL
+		}
+		reply := object{"handle": fs.keep(f)}
+		if q.Op == "open" {
+			if q.Mode == "read" {
+				reply["stat"] = info(actual)
+			} else {
+				reply["info"] = info(actual)
+			}
+		}
+		return reply, nil, nil
+	case "close", "writeChunk", "pread", "fstat", "readdir":
+		return fs.handle(q, data)
+	default:
+		return nil, nil, syscall.ENOTSUP
+	}
+}
+func (fs *files) handle(q operation, data []byte) (object, []byte, error) {
+	f := fs.handles[q.Handle]
+	if f == nil {
+		return nil, nil, syscall.EBADF
+	}
+	switch q.Op {
+	case "close":
+		delete(fs.handles, q.Handle)
+		return object{}, nil, f.Close()
+	case "writeChunk":
+		_, err := f.Write(data)
+		if err != nil {
+			delete(fs.handles, q.Handle)
+			_ = f.Close()
+		}
+		return object{}, nil, err
+	case "pread":
+		if q.Length < 0 || q.Length > MaxFrame-11 || q.Offset != nil && *q.Offset < 0 {
+			return nil, nil, syscall.EINVAL
+		}
+		buf := make([]byte, q.Length)
+		var n int
+		var err error
+		if q.Offset == nil {
+			n, err = f.Read(buf)
+		} else {
+			n, err = f.ReadAt(buf, *q.Offset)
+		}
+		if errors.Is(err, io.EOF) {
+			err = nil
+		}
+		return object{}, buf[:n], err
+	case "readdir":
+		if q.Max < 1 {
+			return nil, nil, syscall.EINVAL
+		}
+		limit := min(q.Max, 4096)
+		entries, err := f.Readdir(limit)
+		if err != nil && !errors.Is(err, io.EOF) {
+			return nil, nil, err
+		}
+		rows := make([]object, 0, len(entries))
+		for _, st := range entries {
+			rows = append(rows, object{"name": st.Name(), "info": info(st)})
+		}
+		return object{"entries": rows, "done": len(entries) < limit}, nil, nil
+	default:
+		st, err := f.Stat()
+		if err != nil {
+			return nil, nil, err
+		}
+		return info(st), nil, nil
+	}
+}
+func failure(err error) *Error {
+	e := &Error{Code: "unknown", Message: err.Error()}
+	var pe *os.PathError
+	if errors.As(err, &pe) {
+		e.Syscall = pe.Op
+		e.Path = pe.Path
+	}
+	for _, item := range []struct {
+		err  error
+		code string
+	}{{os.ErrNotExist, "ENOENT"}, {os.ErrExist, "EEXIST"}, {os.ErrPermission, "EACCES"}, {syscall.EINVAL, "EINVAL"}, {syscall.EBADF, "EBADF"}, {syscall.ENOTDIR, "ENOTDIR"}, {syscall.EISDIR, "EISDIR"}, {syscall.ELOOP, "ELOOP"}, {syscall.ENOTSUP, "ENOTSUP"}} {
+		if errors.Is(err, item.err) {
+			e.Code = item.code
+			break
+		}
+	}
+	return e
+}
+
+// Serve runs a trusted stdio file service. A token synchronizes the stream and
+// does not authenticate peers. The caller must provide an authenticated pipe.
+func Serve(ctx context.Context, in io.ReadCloser, out io.Writer, token string) error {
+	if token == "" || strings.ContainsAny(token, "\r\n") {
+		return errors.New("invalid sync token")
+	}
+	if _, err := fmt.Fprintf(out, "PI-ENV %s\n", token); err != nil {
+		return err
+	}
+	fs := files{handles: map[int]*os.File{}}
+	defer func() {
+		for _, f := range fs.handles {
+			_ = f.Close()
+		}
+	}()
+	var mu sync.Mutex
+	send := func(frame Frame) error { mu.Lock(); defer mu.Unlock(); return WriteFrame(out, frame) }
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	stop := context.AfterFunc(ctx, func() { _ = in.Close() })
+	defer stop()
+	timer := time.AfterFunc(30*time.Second, cancel)
+	defer timer.Stop()
+	go func() {
+		tick := time.NewTicker(5 * time.Second)
+		defer tick.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+				if send(Frame{Type: Ping}) != nil {
+					cancel()
+					return
+				}
+			}
+		}
+	}()
+	ready := false
+	for {
+		f, err := ReadFrame(in)
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				return nil
+			}
+			return err
+		}
+		timer.Reset(30 * time.Second)
+		if f.Type == Ping || f.Type == Cancel {
+			continue
+		}
+		if f.Type != Request {
+			return errors.New("unexpected pi-env frame type")
+		}
+		var q operation
+		var result object
+		reply := Frame{Type: Result, ID: f.ID}
+		if !utf8.Valid(f.JSON) || json.Unmarshal(f.JSON, &q) != nil || !ready && q.Op != "hello" {
+			err = syscall.EINVAL
+		} else {
+			result, reply.Data, err = fs.run(q, f.Data)
+			if q.Op == "hello" && err == nil {
+				ready = true
+			}
+		}
+		if err != nil {
+			reply.Type = Failure
+			reply.Data = nil
+			reply.JSON, _ = json.Marshal(failure(err))
+		} else {
+			reply.JSON, _ = json.Marshal(result)
+		}
+		if err = send(reply); err != nil {
+			return err
+		}
+	}
+}
