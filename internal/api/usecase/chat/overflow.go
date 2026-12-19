@@ -39,6 +39,33 @@ func (c *Chat) autoCompactHistory(ctx context.Context, reason string, retry bool
 	emit(end)
 	return err
 }
+func (c *Chat) earlyLength(m agent.Message) bool {
+	if m.StopReason != "length" {
+		return false
+	}
+	source, ok := c.model.(interface{ MaxOutputTokens() int })
+	if !ok {
+		return false
+	}
+	if identity, ok := c.model.(interface {
+		ModelIdentity() (string, string, string)
+	}); ok {
+		provider, id, _ := identity.ModelIdentity()
+		if m.Model != "" && m.Model != id || m.Provider != "" && m.Provider != provider {
+			return false
+		}
+	}
+	limit := source.MaxOutputTokens()
+	return limit > 0 && (m.Usage == nil || m.Usage.Output < limit)
+}
+
+func (c *Chat) saveAttempt(m agent.Message) error {
+	if journal, ok := c.log.(interface{ SaveUsage(*agent.Usage) error }); ok && m.Usage != nil {
+		return journal.SaveUsage(m.Usage)
+	}
+	return nil
+}
+
 func (c *Chat) completeTurn(ctx context.Context, emit func(agent.Event)) (agent.Message, error) {
 	request := func() (agent.Message, error) {
 		partial := agent.Message{Role: "assistant", Content: []agent.Block{}, Timestamp: time.Now().UnixMilli()}
@@ -59,13 +86,28 @@ func (c *Chat) completeTurn(ctx context.Context, emit func(agent.Event)) (agent.
 		})
 	}
 	m, err := c.retry(ctx, emit, request)
-	if !c.autoCompact || ctx.Err() != nil || !IsContextOverflow(err) {
+	if !c.autoCompact || ctx.Err() != nil {
 		return m, err
 	}
+	early := err == nil && c.earlyLength(m)
+	if !early && !IsContextOverflow(err) {
+		return m, err
+	}
+	if early {
+		if failure := c.saveAttempt(m); failure != nil {
+			return agent.Message{}, failure
+		}
+	}
 	if failure := c.autoCompactHistory(ctx, "overflow", true, emit); failure != nil {
+		if early {
+			return agent.Message{}, fmt.Errorf("truncated response recovery: %w", failure)
+		}
 		return agent.Message{}, fmt.Errorf("overflow recovery: %w", errors.Join(err, failure))
 	}
 	m, err = c.retry(ctx, emit, request)
+	if err == nil && c.earlyLength(m) {
+		return agent.Message{}, errors.Join(errors.New("truncated response recovery failed after one compact-and-retry attempt"), c.saveAttempt(m))
+	}
 	if IsContextOverflow(err) {
 		return agent.Message{}, fmt.Errorf("context still exceeds the limit after compaction: %w", err)
 	}

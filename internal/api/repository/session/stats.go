@@ -54,6 +54,11 @@ func (s *Stats) AddMessage(m agent.Message) {
 	}
 }
 
+// SaveUsage records charges for an attempt that must not be replayed as a reply.
+func (l *Log) SaveUsage(usage *agent.Usage) error {
+	return l.appendEntry(Entry{Type: "usage", Usage: usage})
+}
+
 // Stats accounts for all branches, including messages before compaction.
 func (l *Log) Stats() Stats {
 	s := Stats{SessionID: l.ID, SessionFile: l.Path}
