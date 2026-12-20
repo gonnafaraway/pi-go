@@ -2,7 +2,7 @@
 
 A native Go coding agent and embeddable agent loop. This is a partial port of [Pi](https://github.com/earendil-works/pi/tree/b26feb748c83e678aecd1945bf9706cde0b2b278).
 
-[Quick start](#quick-start) · [Measured performance](#what-changed-in-go) · [Model catalog](#model-catalog) · [Go API](#go-api) · [Port status](docs/port.md)
+[Quick start](#quick-start) · [Measured performance](#what-changed-in-go) · [Model catalog](#model-catalog) · [Go API](#go-api) · [Port status](docs/port.md) · [Статус по 15 пунктам](docs/parity-ru.md)
 
 The built-in catalog covers **1,695 chat models across 43 providers**. These counts describe the embedded snapshot. Local overrides and newer cached models may change the picker. [Port status and test coverage](docs/port.md) describe what has been verified.
 
@@ -14,16 +14,16 @@ The CLI builds as a native executable. Basic agent and file operations run witho
 
 | Scenario | Pi on Node.js | pi-go | Speedup |
 |---|---:|---:|---:|
-| Start a CLI, read a real file through a tool and exit | 353.29 ms | 38.33 ms | **9.22×** |
-| Run a failing Go test, inspect and edit the file, then pass the test | 2,302.26 ms | 1,953.63 ms | **1.18×** |
+| Start a CLI, read a real file through a tool and exit | 355.42 ms | 39.13 ms | **9.08×** |
+| Run a failing Go test, inspect and edit the file, then pass the test | 2,322.26 ms | 1,965.66 ms | **1.18×** |
 | Run one in-memory agent turn with a scripted reply | 2.505 µs | 1.333 µs | 1.88× |
 | Apply 256 appends to a 64 KiB string with immutable Chord replay | 74.456 µs | 10.727 µs | 6.94× |
 
-For a file read, the Go CLI saved **315 ms per invocation** (89% less elapsed time) on this machine. Across five paired runs on successive Go revisions, the ratios ranged from 9.09× to 9.55×. Both clients sent two requests to the same loopback server, which verified the contents of the file before replying. This matters most for scripts that launch a fresh process for each task. If both clients spent another five seconds waiting for a model, the same saving would cut total time by about 5.9%.
+For a file read, the Go CLI saved **316 ms per invocation** (89% less elapsed time) on this machine. Across six paired runs on successive Go revisions, the ratios ranged from 9.08× to 9.55×. Both clients sent two requests to the same loopback server, which verified the contents of the file before replying. This matters most for scripts that launch a fresh process for each task. If both clients spent another five seconds waiting for a model, the same saving would cut total time by about 5.9%.
 
-In the [repair test](benchmarks/README.md#cli-project-repair), pi-go saved **349 ms per task** (15.1% less elapsed time). Both agents ran the real Go toolchain twice through PowerShell. A local server scripted the same four tool calls and checked their results, including the initial failure and final pass. The runner verified the corrected file on disk. This measures the cost of executing a known fix. It does not evaluate whether a model can find that fix.
+In the [repair test](benchmarks/README.md#cli-project-repair), pi-go saved **357 ms per task** (15.4% less elapsed time). Both agents ran the real Go toolchain twice through PowerShell. A local server scripted the same four tool calls and checked their results, including the initial failure and final pass. The runner verified the corrected file on disk. This measures the cost of executing a known fix. It does not evaluate whether a model can find that fix.
 
-Medians on Windows amd64 with a Ryzen 9 7900X, Node.js 22.23.2 and Go 1.26.2. We compared pi-go `783f57d` with the Pi 1.10.0 npm CLI, and pi-go `7de2f38` with the Pi 1.10.0 SDK and Chord `b26feb7`. Both CLI tests used 11 fresh processes per client after warm-up. The other tests used three timed samples each. These local measurements exclude hosted model latency, model quality and terminal rendering. [Reproduce the measurements and inspect the samples](benchmarks/README.md).
+Medians on Windows amd64 with a Ryzen 9 7900X, Node.js 22.23.2 and Go 1.26.2. We compared pi-go `12aceea` with the Pi 1.10.0 npm CLI, and pi-go `7de2f38` with the Pi 1.10.0 SDK and Chord `b26feb7`. Both CLI tests used 11 fresh processes per client after warm-up. The other tests used three timed samples each. These local measurements exclude hosted model latency, model quality and terminal rendering. [Reproduce the measurements and inspect the samples](benchmarks/README.md).
 
 ### Improvements within the Go port
 
