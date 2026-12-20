@@ -60,8 +60,7 @@ func TestRemoteCatalogLifecycle(t *testing.T) {
 		t.Fatal(m)
 	}
 	expire := func() { v := store.entries["openai"]; v.CheckedAt = 0; store.entries["openai"] = v }
-	expire()
-	if err := refresh(); err != nil || count.Load() != 2 {
+	if err := store.RefreshNow(t.Context(), []string{"openai"}); err != nil || count.Load() != 2 {
 		t.Fatal(err)
 	}
 	expire()

@@ -14,6 +14,14 @@ import (
 // RefreshModels only contacts the public metadata service for configured
 // built-ins. Custom provider names and credentials stay local.
 func (r Registry) RefreshModels(ctx context.Context) error {
+	return r.refreshModels(ctx, false)
+}
+
+func (r Registry) RefreshModelsNow(ctx context.Context) error {
+	return r.refreshModels(ctx, true)
+}
+
+func (r Registry) refreshModels(ctx context.Context, force bool) error {
 	if r.Remote == nil {
 		return nil
 	}
@@ -25,6 +33,9 @@ func (r Registry) RefreshModels(ctx context.Context) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
+	if force {
+		return r.Remote.RefreshNow(ctx, providers)
+	}
 	return r.Remote.Refresh(ctx, providers)
 }
 

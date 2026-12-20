@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"runtime/debug"
 	"strings"
 	"time"
 
@@ -34,6 +35,9 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 	}
 	if len(argv) > 0 && argv[0] == "auth" {
 		return authCommand(ctx, argv[1:], in, out, stderr)
+	}
+	if len(argv) > 0 && argv[0] == "update" {
+		return updateCommand(ctx, argv[1:], out, stderr)
 	}
 	if handled, err := packages.Command(ctx, argv, out); handled {
 		return err
@@ -72,7 +76,11 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 		return err
 	}
 	if o.Version {
-		_, _ = fmt.Fprintln(out, "pi-go 0.1.0")
+		version := "0.1.0"
+		if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
+			version = info.Main.Version
+		}
+		_, _ = fmt.Fprintln(out, "pi-go", version)
 		return nil
 	}
 	if o.List {

@@ -22,6 +22,16 @@ import (
 const refreshInterval = 4 * time.Hour
 
 func (s *Store) Refresh(ctx context.Context, providers []string) error {
+	return s.refresh(ctx, providers, false)
+}
+
+// RefreshNow revalidates even fresh entries. Validators are kept so the
+// server can answer with 304 instead of transferring an unchanged catalog.
+func (s *Store) RefreshNow(ctx context.Context, providers []string) error {
+	return s.refresh(ctx, providers, true)
+}
+
+func (s *Store) refresh(ctx context.Context, providers []string, force bool) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -36,7 +46,7 @@ func (s *Store) Refresh(ctx context.Context, providers []string) error {
 	for _, p := range slices.Compact(slices.Sorted(slices.Values(providers))) {
 		old := stored[p]
 		age := time.Since(time.UnixMilli(old.CheckedAt))
-		if old.LastModified != nil && age >= 0 && age < refreshInterval {
+		if !force && old.LastModified != nil && age >= 0 && age < refreshInterval {
 			continue
 		}
 		select {
