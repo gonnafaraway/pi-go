@@ -4,8 +4,9 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
+
+	"github.com/charmbracelet/x/ansi"
 )
 
 func customTheme(t *testing.T, transform func(*themeFile)) []byte {
@@ -58,7 +59,7 @@ func TestUserTheme(t *testing.T) {
 		t.Fatal("accepted unsafe name")
 	}
 	out := p.markdown("**bold** and `code`\n```go\n**literal**\n```")
-	if !strings.Contains(out, "**literal**") || strings.Contains(out, "**bold**") {
+	if ansi.Strip(out) != "bold and code\n```go\n  **literal**\n```" {
 		t.Fatal(out)
 	}
 }

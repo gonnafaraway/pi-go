@@ -93,7 +93,7 @@ func prefixLines(value, first, continuation string) string {
 func (r markdownRenderer) code(n ast.Node, lang string) string {
 	const marker = "```"
 	body := strings.TrimSuffix(string(n.Lines().Value(r.source)), "\n")
-	body = prefixLines(r.style("mdCodeBlock").Render(body), "  ", "  ")
+	body = prefixLines(r.highlight(body, lang), "  ", "  ")
 	border := r.style("mdCodeBlockBorder")
 	return border.Render(marker+lang) + "\n" + body + "\n" + border.Render(marker)
 }
