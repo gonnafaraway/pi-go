@@ -8,14 +8,16 @@ import (
 )
 
 type (
-	Client           = transport.Client
-	Options          = transport.Options
-	Changes          = transport.Changes
-	Tool             = transport.ToolDescription
-	Prompt           = transport.Prompt
-	PromptArgument   = transport.PromptArgument
-	Resource         = transport.Resource
-	ResourceTemplate = transport.ResourceTemplate
+	RequestHandler         = transport.RequestHandler
+	ExtensionResultHandler = transport.ExtensionResultHandler
+	Client                 = transport.Client
+	Options                = transport.Options
+	Changes                = transport.Changes
+	Tool                   = transport.ToolDescription
+	Prompt                 = transport.Prompt
+	PromptArgument         = transport.PromptArgument
+	Resource               = transport.Resource
+	ResourceTemplate       = transport.ResourceTemplate
 )
 
 // Dial opens one connection. Call Close when finished. ShareRoots is off by

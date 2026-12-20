@@ -42,24 +42,17 @@ func (p *server) capabilities() object {
 	return caps
 }
 
-func (p *server) input(method string) (object, bool) {
-	switch method {
-	case "ping":
-		return object{}, true
-	case "roots/list":
-		if p.root != nil {
-			return object{"roots": []*workspaceRoot{p.root}}, true
-		}
-	}
-	return nil, false
-}
-
-func (p *server) answer(msg response) object {
+func (p *server) answer(ctx context.Context, msg response) object {
 	answer := object{"jsonrpc": "2.0", "id": msg.ID}
-	if result, ok := p.input(msg.Method); ok {
-		answer["result"] = result
-	} else {
+	result, err := p.input(ctx, msg.Method, msg.Params)
+	switch {
+	case errors.Is(err, errUnsupportedInput):
 		answer["error"] = object{"code": -32601, "message": "unsupported method"}
+	case err != nil:
+		// Local handler errors may contain secrets or private file names.
+		answer["error"] = object{"code": -32603, "message": "input handler failed"}
+	default:
+		answer["result"] = result
 	}
 	return answer
 }
@@ -67,7 +60,7 @@ func (p *server) answer(msg response) object {
 // An incoming request on a stateful HTTP stream gets a separate JSON-RPC
 // response POST. It is never a new invocation of the interrupted tool.
 func (p *server) postAnswer(ctx context.Context, msg response) error {
-	data, err := json.Marshal(p.answer(msg))
+	data, err := json.Marshal(p.answer(ctx, msg))
 	if err != nil {
 		return err
 	}
@@ -99,27 +92,37 @@ func (p *server) rounds(ctx context.Context, method string, params object, dst a
 				return fmt.Errorf("invalid MCP %s result type", method)
 			}
 		}
-		switch kind {
-		case "complete":
+		if kind == "complete" {
 			return json.Unmarshal(raw, dst)
-		case "input_required":
-			if round == maxInputRounds {
-				return fmt.Errorf("MCP %s still asks for input after %d rounds", method, round)
-			}
-			next, err := p.continuation(method, status)
+		}
+		if round == maxInputRounds {
+			return fmt.Errorf("MCP %s still asks for input after %d rounds", method, round)
+		}
+		var next object
+		if kind == "input_required" {
+			var err error
+			next, err = p.continuation(ctx, method, status)
 			if err != nil {
 				return err
 			}
-			current = make(object, len(params)+len(next))
-			maps.Copy(current, params)
-			maps.Copy(current, next)
-		default:
-			return fmt.Errorf("unsupported MCP %s result type %q", method, kind)
+		} else {
+			handle := p.callbacks.results[kind]
+			if handle == nil {
+				return fmt.Errorf("unsupported MCP %s result type %q", method, kind)
+			}
+			state, err := handle(ctx, method, raw)
+			if err != nil {
+				return fmt.Errorf("MCP %s result %q: %w", method, kind, err)
+			}
+			next = object{"requestState": state}
 		}
+		current = make(object, len(params)+len(next))
+		maps.Copy(current, params)
+		maps.Copy(current, next)
 	}
 }
 
-func (p *server) continuation(method string, status map[string]json.RawMessage) (object, error) {
+func (p *server) continuation(ctx context.Context, method string, status map[string]json.RawMessage) (object, error) {
 	switch method {
 	case "tools/call", "resources/read", "prompts/get":
 	default:
@@ -149,14 +152,16 @@ func (p *server) continuation(method string, status map[string]json.RawMessage) 
 	if json.Unmarshal(requests, &prompts) != nil || prompts == nil {
 		return nil, errors.New("invalid MCP input requests")
 	}
-	for _, key := range slices.Sorted(maps.Keys(prompts)) {
-		q := prompts[key]
+	for _, q := range prompts {
 		if q.Method == "" || len(q.Params) > 0 && q.Params[0] != '{' {
 			return nil, errors.New("invalid MCP input method or params")
 		}
-		result, ok := p.input(q.Method)
-		if !ok {
-			return nil, fmt.Errorf("unsupported MCP input method %q", q.Method)
+	}
+	for _, key := range slices.Sorted(maps.Keys(prompts)) {
+		q := prompts[key]
+		result, err := p.input(ctx, q.Method, q.Params)
+		if err != nil {
+			return nil, fmt.Errorf("MCP input %q: %w", q.Method, err)
 		}
 		answers[key] = result
 	}

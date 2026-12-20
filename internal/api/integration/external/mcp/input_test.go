@@ -93,7 +93,7 @@ func TestInvalidInputRounds(t *testing.T) {
 		if err := json.Unmarshal([]byte(test.body), &raw); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := p.continuation(test.method, raw); err == nil {
+		if _, err := p.continuation(t.Context(), test.method, raw); err == nil {
 			t.Error("accepted", test)
 		}
 	}

@@ -21,6 +21,7 @@ import (
 )
 
 type config struct {
+	callbacks             callbacks
 	literal               bool
 	source                string
 	Exposure, Description string
@@ -36,6 +37,7 @@ type config struct {
 	ShareRoots            *bool `json:"shareRoots,omitempty"`
 }
 type server struct {
+	callbacks     callbacks
 	events        *changeQueue
 	listenChanges bool
 	changed       chan struct{}
@@ -193,6 +195,7 @@ func openServer(ctx context.Context, name string, c config, events *changeQueue)
 		return nil, fmt.Errorf("unknown exposure %q", c.Exposure)
 	}
 	p := &server{
+		callbacks:   c.callbacks,
 		changed:     make(chan struct{}, 1),
 		events:      events,
 		name:        name,

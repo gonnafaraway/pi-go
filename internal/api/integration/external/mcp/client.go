@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"sync"
 )
@@ -24,6 +25,8 @@ type Options struct {
 	Watch          Changes
 	// ResourceSubscriptions names exact resource URIs on a stateless server.
 	ResourceSubscriptions []string
+	RequestHandlers       map[string]RequestHandler
+	ExtensionResults      map[string]ExtensionResultHandler
 }
 
 // Client owns a single negotiated connection and its subscription reader.
@@ -46,6 +49,7 @@ func Dial(ctx context.Context, opts Options) (*Client, error) {
 	life, stop := context.WithCancel(ctx)
 	q := &changeQueue{want: opts.Watch, updates: make(chan Changes, 1), uris: uris, resources: make(chan []string, 1)}
 	spec := config{
+		callbacks:  callbacks{requests: maps.Clone(opts.RequestHandlers), results: maps.Clone(opts.ExtensionResults)},
 		URL:        opts.URL,
 		Headers:    opts.Headers,
 		Command:    opts.Command,
