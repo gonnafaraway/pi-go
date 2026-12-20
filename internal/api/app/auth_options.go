@@ -86,8 +86,9 @@ func parseAuthOptions(action string, args []string, stderr io.Writer) (authOptio
 	if o.provider == "" && o.model == "" {
 		return o, errors.New("specify --provider or --model")
 	}
-	if o.manualCode && (o.apiKey || o.provider != "anthropic" && o.provider != "openrouter") {
-		return o, errors.New("--manual-code requires Anthropic or OpenRouter login without --api-key")
+	if o.manualCode &&
+		(o.apiKey || o.provider != "anthropic" && o.provider != "openrouter" && o.provider != "google-ai-ultra") {
+		return o, errors.New("--manual-code requires Anthropic, OpenRouter or Google AI Ultra login without --api-key")
 	}
 	return o, nil
 }

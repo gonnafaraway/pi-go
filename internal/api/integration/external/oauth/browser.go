@@ -14,6 +14,8 @@ func trustedLogin(link string) bool {
 		return false
 	}
 	switch strings.ToLower(u.Host) {
+	case "accounts.google.com":
+		return u.Path == "/o/oauth2/v2/auth"
 	case "claude.ai":
 		return u.Path == "/oauth/authorize"
 	case "openrouter.ai":

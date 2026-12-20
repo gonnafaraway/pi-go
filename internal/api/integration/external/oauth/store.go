@@ -14,11 +14,13 @@ import (
 )
 
 type Credential struct {
-	Type    string `json:"type"`
-	Key     string `json:"key,omitempty"`
-	Access  string `json:"access,omitempty"`
-	Refresh string `json:"refresh,omitempty"`
-	Expires int64  `json:"expires,omitempty"`
+	DPoPKey   *json.RawMessage `json:"dpopKey,omitempty"`
+	DPoPNonce string           `json:"dpopNonce,omitempty"`
+	Type      string           `json:"type"`
+	Key       string           `json:"key,omitempty"`
+	Access    string           `json:"access,omitempty"`
+	Refresh   string           `json:"refresh,omitempty"`
+	Expires   int64            `json:"expires,omitempty"`
 }
 
 type Store struct {
@@ -122,6 +124,9 @@ func (s Store) Token(ctx context.Context, provider string, minimum time.Duration
 	if err != nil {
 		return "", err
 	}
+	if provider == "google-ai-ultra" && refresh && c.DPoPKey != nil {
+		minimum = max(minimum, 5*time.Minute)
+	}
 	usable := func(v Credential) bool {
 		return v.Type == "oauth" && v.Access != "" && v.Expires > time.Now().Add(minimum).UnixMilli()
 	}
@@ -130,7 +135,7 @@ func (s Store) Token(ctx context.Context, provider string, minimum time.Duration
 	}
 	if !refresh ||
 		provider != "anthropic" && provider != "kimi-coding" && provider != "github-copilot" &&
-			provider != "openai-codex" {
+			provider != "openai-codex" && provider != "google-ai-ultra" {
 		return "", errors.New("no usable OAuth credential")
 	}
 	var access string
@@ -145,6 +150,8 @@ func (s Store) Token(ctx context.Context, provider string, minimum time.Duration
 		var next Credential
 		var err error
 		switch provider {
+		case "google-ai-ultra":
+			next, err = s.transport().refreshUltra(ctx, current)
 		case "anthropic":
 			next, err = s.transport().anthropicToken(ctx, map[string]string{
 				"grant_type":    "refresh_token",

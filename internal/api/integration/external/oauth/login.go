@@ -56,7 +56,7 @@ func (c *client) post(ctx context.Context, endpoint, contentType, body string, d
 
 func SupportsLogin(provider string) bool {
 	switch provider {
-	case "anthropic", "openai-codex", "github-copilot", "kimi-coding", "openrouter":
+	case "google-ai-ultra", "anthropic", "openai-codex", "github-copilot", "kimi-coding", "openrouter":
 		return true
 	default:
 		return false
@@ -69,6 +69,8 @@ func (s Store) Login(ctx context.Context, provider string, out io.Writer) error 
 	var cred Credential
 	var err error
 	switch provider {
+	case "google-ai-ultra":
+		cred, err = transport.ultraLogin(ctx, out, s.ManualCode)
 	case "openai-codex":
 		cred, err = transport.codexDevice(ctx, out)
 	case "github-copilot":
