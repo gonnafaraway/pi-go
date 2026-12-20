@@ -56,7 +56,7 @@ func (c *client) post(ctx context.Context, endpoint, contentType, body string, d
 
 func SupportsLogin(provider string) bool {
 	switch provider {
-	case "google-ai-ultra", "anthropic", "openai-codex", "github-copilot", "kimi-coding", "openrouter":
+	case "xai", "meta", "google-ai-ultra", "anthropic", "openai-codex", "github-copilot", "kimi-coding", "openrouter":
 		return true
 	default:
 		return false
@@ -69,6 +69,8 @@ func (s Store) Login(ctx context.Context, provider string, out io.Writer) error 
 	var cred Credential
 	var err error
 	switch provider {
+	case "meta", "xai":
+		cred, err = transport.deviceLogin(ctx, provider, out)
 	case "google-ai-ultra":
 		cred, err = transport.ultraLogin(ctx, out, s.ManualCode)
 	case "openai-codex":
@@ -124,13 +126,7 @@ func (c *client) refresh(ctx context.Context, value string) (Credential, error) 
 }
 
 func (c *client) device(ctx context.Context, out io.Writer) (Credential, error) {
-	var d struct {
-		Code     string `json:"device_code"`
-		User     string `json:"user_code"`
-		Link     string `json:"verification_uri_complete"`
-		Expires  int    `json:"expires_in"`
-		Interval int    `json:"interval"`
-	}
+	var d deviceCode
 	status, err := c.post(
 		ctx,
 		c.kimi+"/device_authorization",
@@ -141,7 +137,7 @@ func (c *client) device(ctx context.Context, out io.Writer) (Credential, error) 
 	if err != nil {
 		return Credential{}, err
 	}
-	link, err := url.Parse(d.Link)
+	link, err := url.Parse(d.Complete)
 	if status != 200 || err != nil || link.Scheme != "https" || link.Hostname() == "" || link.User != nil ||
 		d.Code == "" ||
 		d.User == "" {
@@ -150,35 +146,17 @@ func (c *client) device(ctx context.Context, out io.Writer) (Credential, error) 
 	if err = c.showLogin(out, link.String(), d.User); err != nil {
 		return Credential{}, err
 	}
-	if d.Interval <= 0 {
-		d.Interval = 5
+	t, err := c.pollDevice(ctx, d, kimiClient, c.kimi+"/token")
+	if err != nil {
+		return Credential{}, err
 	}
-	if d.Expires <= 0 {
-		d.Expires = 900
+	if t.Refresh == "" || t.Expires <= 0 {
+		return Credential{}, errors.New("invalid Kimi OAuth response")
 	}
-	ctx, cancel := context.WithTimeout(ctx, time.Duration(min(d.Expires, 3600))*time.Second)
-	defer cancel()
-	for {
-		select {
-		case <-ctx.Done():
-			return Credential{}, ctx.Err()
-		case <-time.After(time.Duration(d.Interval) * time.Second):
-		}
-		cred, t, err := c.exchange(
-			ctx,
-			url.Values{"grant_type": {"urn:ietf:params:oauth:grant-type:device_code"}, "device_code": {d.Code}},
-		)
-		if err == nil {
-			return cred, nil
-		}
-		switch t.Error {
-		case "authorization_pending":
-		case "slow_down":
-			d.Interval = max(d.Interval+5, t.Interval)
-		case "access_denied", "expired_token":
-			return Credential{}, errors.New("device login expired or denied")
-		default:
-			return Credential{}, err
-		}
-	}
+	return Credential{
+		Type:    "oauth",
+		Access:  t.Access,
+		Refresh: t.Refresh,
+		Expires: time.Now().UnixMilli() + int64(t.Expires)*1000,
+	}, nil
 }

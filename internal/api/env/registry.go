@@ -66,15 +66,6 @@ func LoadRegistry(dir string) (Registry, error) {
 	return r, nil
 }
 
-func supportsAccount(provider string) bool {
-	switch provider {
-	case "anthropic", "openrouter", "kimi-coding", "github-copilot", "openai-codex", "google-ai-ultra":
-		return true
-	default:
-		return false
-	}
-}
-
 func (r Registry) StoredProviders() []string { return slices.Sorted(maps.Keys(r.keys)) }
 
 func (r Registry) Has(name string) bool {
@@ -109,7 +100,7 @@ func (r Registry) Authenticated(provider string) bool {
 		return c.APIKey != "" || key.Type == "api_key" && key.Key != "" ||
 			c.BaseURL == "" && p.envKey() != ""
 	}
-	return key.Type == "oauth" && key.Access != "" && supportsAccount(provider) && c.BaseURL == "" ||
+	return key.Type == "oauth" && key.Access != "" && oauth.SupportsLogin(provider) && c.BaseURL == "" ||
 		p.Key != "" && p.envKey() != "" ||
 		key.Type == "api_key" && key.Key != "" ||
 		c.BaseURL != "" ||
@@ -195,7 +186,7 @@ func (r Registry) Resolve(provider, id, explicit string) (Endpoint, error) {
 	switch {
 	case explicit != "":
 		e.Key = explicit
-	case cred.Type == "oauth" && supportsAccount(provider) && r.BuiltinEndpoint(provider):
+	case cred.Type == "oauth" && oauth.SupportsLogin(provider) && r.BuiltinEndpoint(provider):
 		store := oauth.Store{Dir: r.dir}
 		e.Token = func(ctx context.Context) (string, error) { return store.Token(ctx, provider, 30*time.Second, true) }
 	case cred.Type == "api_key" && cred.Key != "":

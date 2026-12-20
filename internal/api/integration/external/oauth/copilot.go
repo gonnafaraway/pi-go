@@ -20,13 +20,7 @@ func (c *client) copilot(parent context.Context, out io.Writer) (Credential, err
 	}
 	ctx, cancel := context.WithTimeout(parent, 15*time.Minute)
 	defer cancel()
-	var device struct {
-		Code         string `json:"device_code"`
-		User         string `json:"user_code"`
-		Verification string `json:"verification_uri"`
-		Expires      int    `json:"expires_in"`
-		Interval     int    `json:"interval"`
-	}
+	var device deviceCode
 	const form = "application/x-www-form-urlencoded"
 	status, err := c.post(
 		ctx,
@@ -46,40 +40,11 @@ func (c *client) copilot(parent context.Context, out io.Writer) (Credential, err
 	if err = c.showLogin(out, device.Verification, device.User); err != nil {
 		return Credential{}, err
 	}
-	if device.Interval <= 0 {
-		device.Interval = 5
+	t, err := c.pollDevice(ctx, device, id, "https://github.com/login/oauth/access_token")
+	if err != nil {
+		return Credential{}, err
 	}
-	wait, stop := context.WithTimeout(ctx, time.Duration(min(device.Expires, 900))*time.Second)
-	defer stop()
-	body := url.Values{
-		"client_id":   {id},
-		"device_code": {device.Code},
-		"grant_type":  {"urn:ietf:params:oauth:grant-type:device_code"},
-	}.Encode()
-	for {
-		select {
-		case <-wait.Done():
-			return Credential{}, wait.Err()
-		case <-time.After(time.Duration(min(device.Interval, 900)) * time.Second):
-		}
-		var t token
-		status, err = c.post(wait, "https://github.com/login/oauth/access_token", form, body, &t)
-		if err != nil {
-			return Credential{}, err
-		}
-		if status == 200 && t.Access != "" && t.Error == "" {
-			return c.copilotToken(wait, t.Access)
-		}
-		switch t.Error {
-		case "authorization_pending":
-		case "slow_down":
-			device.Interval = max(device.Interval+5, t.Interval)
-		case "access_denied", "expired_token":
-			return Credential{}, errors.New("GitHub device login expired or denied")
-		default:
-			return Credential{}, fmt.Errorf("GitHub device exchange failed (HTTP %d)", status)
-		}
-	}
+	return c.copilotToken(ctx, t.Access)
 }
 
 func (c *client) copilotToken(ctx context.Context, refresh string) (Credential, error) {

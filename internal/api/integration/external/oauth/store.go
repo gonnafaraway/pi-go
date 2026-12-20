@@ -133,9 +133,7 @@ func (s Store) Token(ctx context.Context, provider string, minimum time.Duration
 	if usable(c) {
 		return c.Access, nil
 	}
-	if !refresh ||
-		provider != "anthropic" && provider != "kimi-coding" && provider != "github-copilot" &&
-			provider != "openai-codex" && provider != "google-ai-ultra" {
+	if !refresh || !SupportsLogin(provider) || provider == "openrouter" {
 		return "", errors.New("no usable OAuth credential")
 	}
 	var access string
@@ -150,6 +148,10 @@ func (s Store) Token(ctx context.Context, provider string, minimum time.Duration
 		var next Credential
 		var err error
 		switch provider {
+		case "xai":
+			next, err = s.transport().refreshXAI(ctx, current.Refresh)
+		case "meta":
+			next, err = s.transport().metaKey(ctx, current.Refresh)
 		case "google-ai-ultra":
 			next, err = s.transport().refreshUltra(ctx, current)
 		case "anthropic":
@@ -162,8 +164,10 @@ func (s Store) Token(ctx context.Context, provider string, minimum time.Duration
 				codexToken(ctx, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {current.Refresh}})
 		case "github-copilot":
 			next, err = s.transport().copilotToken(ctx, current.Refresh)
-		default:
+		case "kimi-coding":
 			next, err = s.transport().refresh(ctx, current.Refresh)
+		default:
+			return current, errors.New("unsupported OAuth refresh")
 		}
 		if err != nil {
 			return current, err

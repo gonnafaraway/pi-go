@@ -14,6 +14,10 @@ func trustedLogin(link string) bool {
 		return false
 	}
 	switch strings.ToLower(u.Host) {
+	case "accounts.x.ai":
+		return u.Path == "/oauth2/device"
+	case "auth.meta.com":
+		return strings.TrimSuffix(u.Path, "/") == "/oauth/device"
 	case "accounts.google.com":
 		return u.Path == "/o/oauth2/v2/auth"
 	case "claude.ai":
