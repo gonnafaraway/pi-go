@@ -34,7 +34,7 @@ func (c *controller) modelRoutes(provider string) bool {
 		return false
 	}
 	custom := c.registry.Custom[provider]
-	return env.ModelRoutes(provider) && custom.API == "" && custom.BaseURL == ""
+	return env.ModelRoutes(provider) && custom.API == "" && c.registry.BuiltinEndpoint(provider)
 }
 
 func (c *controller) Available() []rpc.Model {

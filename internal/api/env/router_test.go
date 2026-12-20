@@ -11,6 +11,26 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 )
 
+func TestRegionalOpenRouterEndpoint(t *testing.T) {
+	const provider = "openrouter"
+	const region = "https://us.openrouter.ai/api/v1"
+	t.Setenv("OPENROUTER_API_KEY", "region-test")
+	r := Registry{Custom: map[string]CustomProvider{provider: {BaseURL: region + "/"}}}
+	if !r.Authenticated(provider) || r.routerKey() != "region-test" {
+		t.Fatal("missing regional key")
+	}
+	for m := range catalog.ProviderChats(provider) {
+		endpoint, err := r.Resolve(provider, m.ID, "")
+		if err != nil || endpoint.API != m.API || endpoint.URL != region || endpoint.Key != "region-test" {
+			t.Fatal(m.ID, endpoint.URL, endpoint.API, err)
+		}
+	}
+	t.Setenv("OPENROUTER_API_KEY", "")
+	if r.Authenticated(provider) {
+		t.Fatal("regional endpoint alone is not a credential")
+	}
+}
+
 func TestAccountFiltersEveryChatSelector(t *testing.T) {
 	dir := t.TempDir()
 	const provider = "openrouter"

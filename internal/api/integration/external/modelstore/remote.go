@@ -22,18 +22,18 @@ import (
 const refreshInterval = 4 * time.Hour
 
 func (s *Store) Refresh(ctx context.Context, providers []string) error {
-	return s.RefreshProfile(ctx, providers, "", false)
+	return s.RefreshProfile(ctx, providers, RouterProfile{}, false)
 }
 
 // RefreshNow revalidates even fresh entries. Validators are kept so the
 // server can answer with 304 instead of transferring an unchanged catalog.
 func (s *Store) RefreshNow(ctx context.Context, providers []string) error {
-	return s.RefreshProfile(ctx, providers, "", true)
+	return s.RefreshProfile(ctx, providers, RouterProfile{}, true)
 }
 
 // RefreshProfile publishes account limits and public metadata in the same
 // transaction. The bearer key is sent only to the OpenRouter API.
-func (s *Store) RefreshProfile(ctx context.Context, providers []string, routerKey string, force bool) error {
+func (s *Store) RefreshProfile(ctx context.Context, providers []string, profile RouterProfile, force bool) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -48,7 +48,7 @@ func (s *Store) RefreshProfile(ctx context.Context, providers []string, routerKe
 	for _, p := range slices.Compact(slices.Sorted(slices.Values(providers))) {
 		old := stored[p]
 		age := time.Since(time.UnixMilli(old.CheckedAt))
-		personalize := p == "openrouter" && routerKey != ""
+		personalize := p == "openrouter" && profile.key != ""
 		if !force && !personalize && old.LastModified != nil && age >= 0 && age < refreshInterval {
 			continue
 		}
@@ -62,7 +62,7 @@ func (s *Store) RefreshProfile(ctx context.Context, providers []string, routerKe
 			defer func() { <-slots }()
 			next, err := s.fetch(ctx, p, old)
 			if err == nil && personalize {
-				next.Account, err = s.fetchAccount(ctx, routerKey)
+				next.Account, err = s.fetchAccount(ctx, profile)
 			}
 			mu.Lock()
 			defer mu.Unlock()

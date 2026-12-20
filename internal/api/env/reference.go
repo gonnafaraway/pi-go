@@ -63,7 +63,7 @@ func (r Registry) modelPool(accept func(string) bool) (modelPool, error) {
 	remote := r.Remote.Snapshot()
 	personal := r.routerModels()
 	for _, p := range slices.Sorted(maps.Keys(remote)) {
-		if r.Custom[p].BaseURL != "" || !accept(p) {
+		if !r.BuiltinEndpoint(p) || !accept(p) {
 			continue
 		}
 		if _, ok := providerPresets[p]; !ok {

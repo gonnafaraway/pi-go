@@ -105,5 +105,5 @@ func loginRequired(context.Context) (string, error) {
 
 func requiresLogin(reg env.Registry, provider, url, key string, otherAuth bool) bool {
 	preset := env.Providers()[provider]
-	return preset.Key != "" && key == "" && !otherAuth && reg.Custom[provider].BaseURL == "" && url != ""
+	return preset.Key != "" && key == "" && !otherAuth && reg.BuiltinEndpoint(provider) && url != ""
 }

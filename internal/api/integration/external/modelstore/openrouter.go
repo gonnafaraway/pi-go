@@ -17,7 +17,39 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 )
 
-const userModelsURL = "https://openrouter.ai/api/v1/models/user"
+const (
+	routerBase = "https://openrouter.ai/api/v1"
+	routerUS   = "https://us.openrouter.ai/api/v1"
+)
+
+// RouterProfile binds personalized catalog data to both the key and its
+// service region. Never derive the destination from an arbitrary proxy URL.
+type RouterProfile struct {
+	base string
+	key  string
+}
+
+func RouterEndpoint(base string) (string, bool) {
+	if base == "" {
+		return routerBase, true
+	}
+	switch strings.TrimRight(base, "/") {
+	case routerBase:
+		return routerBase, true
+	case routerUS:
+		return routerUS, true
+	default:
+		return "", false
+	}
+}
+
+func NewRouterProfile(base, key string) RouterProfile {
+	endpoint, ok := RouterEndpoint(base)
+	if !ok || key == "" {
+		return RouterProfile{}
+	}
+	return RouterProfile{base: endpoint, key: key}
+}
 
 type routerAccount struct {
 	Fingerprint string           `json:"fingerprint"`
@@ -63,30 +95,34 @@ func (models OpenRouterModels) Apply(m catalog.Model) (catalog.Model, bool) {
 	return m, true
 }
 
-func accountID(key string) string {
+func (profile RouterProfile) fingerprint() string {
+	key := profile.key
+	if profile.base != routerBase {
+		key = profile.base + "\x00" + key
+	}
 	return fmt.Sprintf("%x", sha256.Sum256([]byte("pi-go/openrouter/models/user\x00"+key)))
 }
 
-func (s *Store) OpenRouter(key string) OpenRouterModels {
-	if s == nil || key == "" {
+func (s *Store) OpenRouter(profile RouterProfile) OpenRouterModels {
+	if s == nil || profile.key == "" {
 		return nil
 	}
 	s.mu.RLock()
 	account := s.entries["openrouter"].Account
 	s.mu.RUnlock()
-	if account == nil || account.Fingerprint != accountID(key) {
+	if account == nil || account.Fingerprint != profile.fingerprint() {
 		return nil
 	}
 	return account.Models
 }
 
-func (s *Store) fetchAccount(ctx context.Context, key string) (*routerAccount, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, userModelsURL, nil)
+func (s *Store) fetchAccount(ctx context.Context, profile RouterProfile) (*routerAccount, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, profile.base+"/models/user", nil)
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("Authorization", "Bearer "+key)
+	req.Header.Set("Authorization", "Bearer "+profile.key)
 	client := *s.client
 	client.Timeout = 15 * time.Second
 	resp, err := client.Do(req)
@@ -109,7 +145,7 @@ func (s *Store) fetchAccount(ctx context.Context, key string) (*routerAccount, e
 	if err != nil {
 		return nil, err
 	}
-	return &routerAccount{Fingerprint: accountID(key), Models: models}, nil
+	return &routerAccount{Fingerprint: profile.fingerprint(), Models: models}, nil
 }
 
 type userModel struct {

@@ -28,19 +28,34 @@ func (r Registry) refreshModels(ctx context.Context, force bool) error {
 	}
 	var providers []string
 	for _, p := range providerPriority {
-		if p != "radius" && r.Custom[p].BaseURL == "" && r.Authenticated(p) {
+		if p != "radius" && r.BuiltinEndpoint(p) && r.Authenticated(p) {
 			providers = append(providers, p)
 		}
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	return r.Remote.RefreshProfile(ctx, providers, r.routerKey(), force)
+	return r.Remote.RefreshProfile(ctx, providers, r.routerProfile(), force)
+}
+
+// BuiltinEndpoint recognizes only destinations allowed to receive a
+// provider's environment or OAuth credentials for catalog operations.
+func (r Registry) BuiltinEndpoint(provider string) bool {
+	base := r.Custom[provider].BaseURL
+	if provider != "openrouter" {
+		return base == ""
+	}
+	_, ok := modelstore.RouterEndpoint(base)
+	return ok
+}
+
+func (r Registry) routerProfile() modelstore.RouterProfile {
+	return modelstore.NewRouterProfile(r.Custom["openrouter"].BaseURL, r.routerKey())
 }
 
 func (r Registry) routerKey() string {
 	const provider = "openrouter"
 	custom := r.Custom[provider]
-	if custom.BaseURL != "" {
+	if !r.BuiltinEndpoint(provider) {
 		return ""
 	}
 	cred := r.keys[provider]
@@ -59,7 +74,7 @@ func (r Registry) routerKey() string {
 }
 
 func (r Registry) routerModels() modelstore.OpenRouterModels {
-	return r.Remote.OpenRouter(r.routerKey())
+	return r.Remote.OpenRouter(r.routerProfile())
 }
 
 func remoteChat(m catalog.Model, base catalog.Model) catalog.Model {
@@ -75,7 +90,7 @@ func remoteChat(m catalog.Model, base catalog.Model) catalog.Model {
 // LookupChat overlays provider metadata without changing trusted routing.
 func (r Registry) LookupChat(provider, id string) (catalog.Model, bool) {
 	base, ok := catalog.Lookup(provider, id)
-	if r.Custom[provider].BaseURL == "" {
+	if r.BuiltinEndpoint(provider) {
 		if m, found := r.Remote.Lookup(provider, "chat", id); found {
 			base, ok = remoteChat(m, base), true
 		}
@@ -108,7 +123,7 @@ func (r Registry) ProviderChats(provider string) iter.Seq[catalog.Model] {
 func (r Registry) providerChats(provider string) iter.Seq[catalog.Model] {
 	return func(yield func(catalog.Model) bool) {
 		var rows []catalog.Model
-		if r.Custom[provider].BaseURL == "" {
+		if r.BuiltinEndpoint(provider) {
 			rows = r.Remote.Snapshot()[provider]
 		}
 		if len(rows) == 0 {

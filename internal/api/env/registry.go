@@ -83,6 +83,9 @@ func (r Registry) Has(name string) bool {
 
 func (r Registry) Authenticated(provider string) bool {
 	p := providerPresets[provider]
+	if provider == "openrouter" && r.BuiltinEndpoint(provider) {
+		return r.routerKey() != ""
+	}
 	c := r.Custom[provider]
 	key := r.keys[provider]
 	if provider == "amazon-bedrock" && c.BaseURL == "" && bedrock.Available(key.Env["AWS_PROFILE"]) {
@@ -152,7 +155,7 @@ func (r Registry) Resolve(provider, id, explicit string) (Endpoint, error) {
 		}
 	}
 	e := Endpoint{Model: id, URL: custom.BaseURL, API: DefaultAPI(provider), Headers: map[string]string{}}
-	if custom.BaseURL == "" {
+	if r.BuiltinEndpoint(provider) {
 		api, base, err := r.ModelRoute(provider, id)
 		if err != nil {
 			return Endpoint{}, err
@@ -183,14 +186,14 @@ func (r Registry) Resolve(provider, id, explicit string) (Endpoint, error) {
 	switch {
 	case explicit != "":
 		e.Key = explicit
-	case cred.Type == "oauth" && supportsAccount(provider) && custom.BaseURL == "":
+	case cred.Type == "oauth" && supportsAccount(provider) && r.BuiltinEndpoint(provider):
 		store := oauth.Store{Dir: r.dir}
 		e.Token = func(ctx context.Context) (string, error) { return store.Token(ctx, provider, 30*time.Second, true) }
 	case cred.Type == "api_key" && cred.Key != "":
 		e.Key, err = expandValue(cred.Key)
 	case custom.APIKey != "":
 		e.Key, err = expandValue(custom.APIKey)
-	case custom.BaseURL == "":
+	case r.BuiltinEndpoint(provider):
 		e.Key = preset.envKey()
 	}
 	if err != nil {

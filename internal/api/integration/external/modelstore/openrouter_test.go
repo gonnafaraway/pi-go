@@ -16,6 +16,48 @@ type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
 
+func TestRegionalAccountIsolation(t *testing.T) {
+	dir := t.TempDir()
+	store := Open(dir)
+	const key = "region-fixture"
+	us := NewRouterProfile(routerUS+"///", key)
+	main := NewRouterProfile("", key)
+	for _, base := range []string{
+		"/", "http://us.openrouter.ai/api/v1", "https://us.openrouter.ai.other.invalid/api/v1",
+		"https://us.openrouter.ai@other.invalid/api/v1", routerUS + "?url=other", routerUS + "#fragment",
+		"https://other.openrouter.ai/api/v1", routerUS + "/../v1",
+	} {
+		if got := NewRouterProfile(base, key); got != (RouterProfile{}) {
+			t.Fatalf("untrusted endpoint %q", base)
+		}
+	}
+	store.client.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		resp := &http.Response{Request: req, Header: make(http.Header), StatusCode: 404, Body: http.NoBody}
+		if req.URL.Host == "pi.dev" {
+			if req.Header.Get("Authorization") != "" {
+				t.Error("credential on public request")
+			}
+			return resp, nil
+		}
+		if req.URL.String() != routerUS+"/models/user" || req.Header.Get("Authorization") != "Bearer "+key {
+			t.Error("unexpected regional request", req.URL)
+		}
+		resp.StatusCode = 200
+		resp.Body = io.NopCloser(strings.NewReader(`{"data":[{"id":"local","context_length":4096}]}`))
+		return resp, nil
+	})
+	if err := store.RefreshProfile(t.Context(), []string{"openrouter"}, us, false); err != nil {
+		t.Fatal(err)
+	}
+	store = Open(dir)
+	if models := store.OpenRouter(us); models == nil || models["local"].Context != 4096 {
+		t.Fatal("missing regional data")
+	}
+	if store.OpenRouter(main) != nil || store.OpenRouter(NewRouterProfile(routerUS, "different")) != nil {
+		t.Fatal("account crossed regional or credential boundary")
+	}
+}
+
 func TestOpenRouterAccountRefresh(t *testing.T) {
 	dir := t.TempDir()
 	const key = "demo-api-key"
@@ -42,7 +84,7 @@ func TestOpenRouterAccountRefresh(t *testing.T) {
 			}
 			return r, nil
 		}
-		if req.URL.String() != userModelsURL || req.Method != "GET" ||
+		if req.URL.String() != routerBase+"/models/user" || req.Method != "GET" ||
 			req.Header.Get("Authorization") != "Bearer "+key {
 			t.Error("unexpected request to", req.URL)
 		}
@@ -54,7 +96,9 @@ func TestOpenRouterAccountRefresh(t *testing.T) {
 		}
 		return r, nil
 	})
-	refresh := func() error { return s.RefreshProfile(t.Context(), []string{"openrouter"}, key, false) }
+	refresh := func() error {
+		return s.RefreshProfile(t.Context(), []string{"openrouter"}, NewRouterProfile("", key), false)
+	}
 	if err := refresh(); err != nil {
 		t.Fatal(err)
 	}
@@ -63,10 +107,10 @@ func TestOpenRouterAccountRefresh(t *testing.T) {
 		t.Fatal("cache missing or credential persisted", err)
 	}
 	again := Open(dir)
-	if again.OpenRouter("other") != nil || again.OpenRouter("") != nil {
+	if again.OpenRouter(NewRouterProfile("", "other")) != nil || again.OpenRouter(RouterProfile{}) != nil {
 		t.Fatal("account leak")
 	}
-	models := again.OpenRouter(key)
+	models := again.OpenRouter(NewRouterProfile("", key))
 	if models.Allows("openrouter", "blocked") || !models.Allows("other", "blocked") {
 		t.Fatal("filter mismatch")
 	}
@@ -93,18 +137,18 @@ func TestOpenRouterAccountRefresh(t *testing.T) {
 	for _, code := range []int{500, 302, 200} {
 		status = code
 		data = `{"data":null}`
-		if err := refresh(); err == nil || s.OpenRouter(key) == nil {
+		if err := refresh(); err == nil || s.OpenRouter(NewRouterProfile("", key)) == nil {
 			t.Fatal("replaced good data on failure", code, err)
 		}
 	}
 	for _, code := range []int{401, 403, 404} {
 		status = 200
 		data = `{"data":[]}`
-		if err := refresh(); err != nil || s.OpenRouter(key).Allows("openrouter", "chat") {
+		if err := refresh(); err != nil || s.OpenRouter(NewRouterProfile("", key)).Allows("openrouter", "chat") {
 			t.Fatal("empty list ignored", err)
 		}
 		status = code
-		if err := refresh(); err != nil || s.OpenRouter(key) != nil {
+		if err := refresh(); err != nil || s.OpenRouter(NewRouterProfile("", key)) != nil {
 			t.Fatal("public fallback failed", code, err)
 		}
 	}
