@@ -9,16 +9,6 @@ import (
 	"time"
 )
 
-func holderReply(id uint32, result any, err error) Frame {
-	kind := Result
-	if err != nil {
-		kind = Failure
-		result = failure(err)
-	}
-	raw, _ := json.Marshal(result)
-	return Frame{Type: kind, ID: id, JSON: raw}
-}
-
 func (h *terminalHolder) handle(conn net.Conn) {
 	defer func() { _ = conn.Close() }()
 	if checkPeer(conn, false) != nil {
@@ -56,7 +46,7 @@ func (h *terminalHolder) handle(conn net.Conn) {
 	default:
 		err = syscall.EINVAL
 	}
-	_ = WriteFrame(conn, holderReply(first.ID, result, err))
+	_ = WriteFrame(conn, resultFrame(first.ID, result, err))
 	flushHolder(conn)
 }
 
@@ -134,7 +124,7 @@ func (h *terminalHolder) controls(conn net.Conn, send func(Frame) error) {
 		}
 		switch q.Op {
 		case "write":
-			if len(f.Data) > terminalWriteChunk || !h.writeInput(f.Data) {
+			if len(f.Data) > inputChunk || !h.writeInput(f.Data) {
 				return
 			}
 			continue
@@ -146,7 +136,7 @@ func (h *terminalHolder) controls(conn net.Conn, send func(Frame) error) {
 			return
 		}
 		job, err := h.control(q, f.Data)
-		if q.Op == "ptyForeground" && send(holderReply(f.ID, job, err)) != nil {
+		if q.Op == "ptyForeground" && send(resultFrame(f.ID, job, err)) != nil {
 			return
 		}
 	}

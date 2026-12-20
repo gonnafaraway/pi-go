@@ -106,6 +106,7 @@ func review(ctx context.Context, model pi.Model, onEvent func(pi.Event)) error {
 | [MCP](docs/port.md) | **6 HTTP authentication scenarios** match Pi. Pi and Go read each other's saved OAuth credentials in a temporary fixture. Six simultaneous 401 responses triggered one refresh. |
 | [Evaluations](evals/testdata/report.txt) | Text and JSON reports match Pi fixtures for three evaluation sets, including missing and duplicate observations. |
 | [Sessions](benchmarks/README.md#session-interoperability) | A two-way fixture covers **11 entry types**. Extensions can [veto a switch or supply a branch summary](docs/port.md#session-navigation). |
+| [Process pipes](docs/guide.md#process-pipes) | Pi's original client round-tripped **5 MiB** of binary input on Windows and Linux with separate stderr, ordered EOF and cancellation. |
 | [Persistent terminals](docs/guide.md#interactive-terminals) | Pi's client reconnected after daemon exit on **Windows and Linux**. Two readers followed the same process, with up to **4 MiB** of replay per terminal. |
 | [Terminal](docs/guide.md) | **90 keybinding actions**, clickable Markdown links, hardware cursor and adjustable scrolling. |
 | [Pi Roam for Windows](docs/guide.md) | **9 WebView2 launches** across two isolated profiles tested saved sign-in, renewal, denied links and redirects. |

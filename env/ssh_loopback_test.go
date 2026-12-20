@@ -209,6 +209,7 @@ func TestOpenSSHLoopback(t *testing.T) {
 	waitPath(t, watcher, filepath.Join(project, "sample"))
 	watcher.Stop()
 	checkRemoteTerminal(t, ctx, remote)
+	checkRemoteProcess(t, ctx, remote)
 	if err := remote.Close(); err != nil {
 		t.Fatal(err)
 	}

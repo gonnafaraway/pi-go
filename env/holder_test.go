@@ -40,7 +40,7 @@ func TestTerminalReplay(t *testing.T) {
 	}
 }
 
-func expectKeptError(t *testing.T, err error, want string) {
+func expectRemoteError(t *testing.T, err error, want string) {
 	t.Helper()
 	var remote *Error
 	if !errors.As(err, &remote) || remote.Code != want {
@@ -52,12 +52,12 @@ func TestOldDaemonRejectsKept(t *testing.T) {
 	c := watchService(t)
 	ctx := t.Context()
 	_, err := c.OpenTerminal(ctx, TerminalOptions{Keep: &TerminalKeep{Scope: "test"}})
-	expectKeptError(t, err, "not_supported")
+	expectRemoteError(t, err, "not_supported")
 	_, err = c.ListTerminals(ctx, "")
-	expectKeptError(t, err, "not_supported")
+	expectRemoteError(t, err, "not_supported")
 	_, err = c.AttachTerminal(ctx, AttachTerminalOptions{})
-	expectKeptError(t, err, "not_supported")
-	expectKeptError(t, c.CloseTerminal(ctx, "", ""), "not_supported")
+	expectRemoteError(t, err, "not_supported")
+	expectRemoteError(t, c.CloseTerminal(ctx, "", ""), "not_supported")
 }
 
 // Remove only the runtime entries of this randomly scoped test program.
@@ -144,9 +144,9 @@ func TestKeptTerminal(t *testing.T) {
 	}
 	_ = first.Close()
 	_, err = second.AttachTerminal(ctx, AttachTerminalOptions{Scope: scope + "x", ID: term.Kept})
-	expectKeptError(t, err, "ENOENT")
+	expectRemoteError(t, err, "ENOENT")
 	_, err = second.AttachTerminal(ctx, AttachTerminalOptions{Scope: scope, ID: "../../not-an-id"})
-	expectKeptError(t, err, "ENOENT")
+	expectRemoteError(t, err, "ENOENT")
 	list, err := second.ListTerminals(ctx, scope)
 	if err != nil || len(list) != 1 || list[0].PID != term.PID || list[0].ExitCode != nil ||
 		!bytes.Equal(list[0].Tag, o.Keep.Tag) {

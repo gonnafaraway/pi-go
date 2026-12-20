@@ -9,8 +9,6 @@ import (
 	"time"
 )
 
-const terminalWriteChunk = 1 << 20
-
 type terminalSet struct {
 	mu         sync.Mutex
 	active     map[uint32]*activeTerminal
@@ -47,7 +45,7 @@ func (s *terminalSet) control(q operation, data []byte) (object, error) {
 func (t *activeTerminal) control(q operation, data []byte) (object, error) {
 	switch q.Op {
 	case "ptyWrite":
-		if len(data) > terminalWriteChunk {
+		if len(data) > inputChunk {
 			return nil, syscall.EINVAL
 		}
 		select {

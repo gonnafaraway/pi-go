@@ -19,6 +19,7 @@ registerHooks({
     },
 });
 const { Connection } = await import(file("env/src/connection.ts"));
+const { openProcess } = await import(file("env/src/process.ts"));
 const { RemoteWatcher } = await import(file("env/src/watch.ts"));
 const { openTerminal, attachTerminal, listTerminals, closeTerminal } = await import(file("env/src/terminal.ts"));
 const connection = new Connection({ command: [resolve(binary)] });
@@ -29,6 +30,42 @@ const after = join(nested, "after.txt");
 let watcher;
 const events = [];
 const paths = () => events.flatMap(e => e.paths ?? []);
+async function checkProcess() {
+    const stdout = [];
+    const stderr = [];
+    const options = {
+        cwd: nested, inheritEnv: false, env: { TEST_RAW: "yes" },
+        onStdout: data => stdout.push(Buffer.from(data)),
+        onStderr: data => stderr.push(Buffer.from(data)),
+        argv: [process.execPath, "-e", `
+            if (process.stdin.isTTY || process.env.TEST_RAW !== "yes") process.exit(83);
+            process.stderr.write(Buffer.from([0, 0xff, 13, 10]));
+            process.exitCode = 23;
+            process.stdin.pipe(process.stdout);
+        `],
+    };
+    const child = await openProcess(connection, options);
+    assert(child.pid > 0);
+    const data = Buffer.alloc(5 * 1024 * 1024 + 19);
+    for (let i = 0; i < data.length; i++) data[i] = i % 256;
+    child.write(data);
+    child.write("π");
+    child.closeStdin();
+    assert.equal(await child.exited, 23);
+    assert.deepEqual(Buffer.concat(stdout), Buffer.concat([data, Buffer.from("π")]));
+    assert.deepEqual(Buffer.concat(stderr), Buffer.from([0, 0xff, 13, 10]));
+    await assert.rejects(openProcess(connection, { ...options, argv: [join(nested, "missing-program")] }),
+        { code: "spawn_error" });
+    const waiting = await openProcess(connection, {
+        ...options, argv: [process.execPath, "-e", "setTimeout(()=>{}, 30000)"],
+    });
+    waiting.write(data);
+    waiting.close();
+    await assert.rejects(waiting.exited, { code: "aborted" });
+    assert.equal((await connection.request("lstat", { path: after })).json.size, 7);
+    console.log("PASS: original Pi RemoteProcess, 5 MiB binary echo, stderr, EOF, spawn error and cancellation");
+}
+
 async function checkKeptTerminal() {
     const scope = "test/" + dir;
     const tag = { branch: "ветка", tab: 5 };
@@ -179,6 +216,7 @@ try {
     await delay(100);
     assert.equal(events.length, count);
     console.log("PASS: original Pi RemoteWatcher, nested Unicode paths, exclusions, rename, stop and lstat");
+    await checkProcess();
     await checkTerminal();
     await checkKeptTerminal();
 } finally {

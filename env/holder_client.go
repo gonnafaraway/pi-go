@@ -61,7 +61,7 @@ func (s *terminalSet) launch(ctx context.Context, folder string, request []byte)
 
 func (s *terminalSet) kept(ctx context.Context, f Frame, q operation, send func(Frame) error) Frame {
 	result, err := s.keptRequest(ctx, f, q, send)
-	return holderReply(f.ID, result, err)
+	return resultFrame(f.ID, result, err)
 }
 
 func (s *terminalSet) keptRequest(ctx context.Context, f Frame, q operation, send func(Frame) error) (object, error) {
@@ -206,7 +206,7 @@ func (l *holderLink) control(q operation, data []byte) (object, error) {
 	var op string
 	switch q.Op {
 	case "ptyWrite":
-		if len(data) > terminalWriteChunk {
+		if len(data) > inputChunk {
 			return nil, syscall.EINVAL
 		}
 		op = "write"

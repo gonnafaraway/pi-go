@@ -100,7 +100,7 @@ func hello() object {
 		"driveCwds": map[string]string{},
 		"pid":       os.Getpid(),
 		"exe":       exe,
-		"features":  []string{"listFiles", "search", "watch", "pty"},
+		"features":  []string{"listFiles", "search", "watch", "pty", "process"},
 	}
 	if platform == "windows" {
 		result["dataHome"] = os.Getenv("LOCALAPPDATA")
@@ -390,6 +390,7 @@ func serve(ctx context.Context, in io.ReadCloser, out io.Writer, token, exe stri
 	}()
 	var jobs sync.WaitGroup
 	var running sync.Map
+	processes := &processSet{inputs: make(map[uint32]*processInput)}
 	terminals := &terminalSet{
 		active:     make(map[uint32]*activeTerminal),
 		links:      make(map[uint32]*holderLink),
@@ -430,8 +431,17 @@ func serve(ctx context.Context, in io.ReadCloser, out io.Writer, token, exe stri
 		if !utf8.Valid(f.JSON) || json.Unmarshal(f.JSON, &q) != nil || !ready && q.Op != "hello" {
 			err = syscall.EINVAL
 		} else {
-			if q.Op == "listFiles" || q.Op == "exec" || q.Op == "scanLines" || q.Op == "searchQuery" ||
-				q.Op == "watch" || q.Op == "pty" || q.Op == "ptyAttach" || q.Op == "ptyList" || q.Op == "ptyClose" {
+			switch q.Op {
+			case "listFiles",
+				"exec",
+				"process",
+				"scanLines",
+				"searchQuery",
+				"watch",
+				"pty",
+				"ptyAttach",
+				"ptyList",
+				"ptyClose":
 				search := fs.searches[q.Handle]
 				file := fs.handles[q.Handle]
 				task, abort := context.WithCancelCause(ctx)
@@ -450,6 +460,8 @@ func serve(ctx context.Context, in io.ReadCloser, out io.Writer, token, exe stri
 						} else {
 							response = terminals.kept(task, f, q, send)
 						}
+					case "process":
+						response = processes.run(task, f.ID, q, send)
 					case "watch":
 						response = watchFrame(task, f.ID, q, send)
 					case "exec":
@@ -466,8 +478,8 @@ func serve(ctx context.Context, in io.ReadCloser, out io.Writer, token, exe stri
 					}
 				})
 				continue
-			}
-			switch q.Op {
+			case "processWrite", "processCloseStdin":
+				result, err = processes.control(q, f.Data)
 			case "ptyWrite", "ptyResize", "ptyForeground":
 				result, err = terminals.control(q, f.Data)
 			default:

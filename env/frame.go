@@ -88,3 +88,13 @@ func WriteFrame(w io.Writer, f Frame) error {
 	}
 	return nil
 }
+
+func resultFrame(id uint32, result any, err error) Frame {
+	kind := Result
+	if err != nil {
+		kind = Failure
+		result = failure(err)
+	}
+	raw, _ := json.Marshal(result)
+	return Frame{Type: kind, ID: id, JSON: raw}
+}

@@ -385,6 +385,12 @@ for change := range watcher.Changes() {
 
 The default directory budget is 10,000. Windows and known network or FUSE file systems on Linux default to polling every two seconds. Edits undone between snapshots can be missed. Other hosts prefer native notifications with snapshot reconciliation. Connection loss, native fallback or a slow consumer can produce `overflow`. Local tests use the original TypeScript watcher against the Go daemon and the Go client against a loopback OpenSSH connection. See [the reproduction steps](port.md#file-watcher-compatibility).
 
+### Process pipes
+
+Use `conn.OpenProcess(ctx, env.ProcessOptions{CWD: dir, Argv: argv, OnStdout: onData, OnStderr: onLog})` on a trusted daemon or `*env.Remote`. Supply an absolute working directory and an argument list. The executable runs directly. Use `Env` for overrides and `InheritEnv` to control inheritance. Each callback receives raw bytes in stream order and should return promptly.
+
+Call `p.WriteInput(ctx, data)` to queue bytes, then `p.CloseStdin(ctx)` to send EOF after the queue drains. Use `p.Wait(ctx)` for the exit code after output delivery. Cancelling just the wait leaves the program running. Calling `p.Close()`, cancelling the opening context or losing the connection ends the process group. A reconnect never repeats an earlier command or replays stdin. Windows requires a working job object for this implementation.
+
 ### Interactive terminals
 
 Use `conn.OpenTerminal(ctx, env.TerminalOptions{CWD: dir, Cols: 100, Rows: 30, OnData: onData})` on a trusted daemon. The same method works on `*env.Remote` over SSH. Omit `Argv` for the user's shell or specify a program and arguments. The callback receives raw terminal bytes and their offset. Return promptly so other requests can progress. Treat terminal control sequences as untrusted output.
