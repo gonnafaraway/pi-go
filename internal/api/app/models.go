@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 	"github.com/gonnafaraway/pi-go/internal/api/env"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/external/llm"
 	"github.com/gonnafaraway/pi-go/internal/api/transport/rpc"
@@ -80,7 +79,7 @@ func (c *controller) appendProvider(models []rpc.Model, name string) []rpc.Model
 		models = append(models, m)
 	}
 	routeByModel := c.modelRoutes(name)
-	for m := range catalog.ProviderChats(name) {
+	for m := range c.registry.ProviderChats(name) {
 		if seen[m.ID] {
 			continue
 		}
@@ -98,7 +97,7 @@ func (c *controller) describe(provider, id, api string) rpc.Model {
 		m.Headers = nil
 		return m
 	}
-	m, _ := catalog.Lookup(provider, id)
+	m, _ := c.registry.LookupChat(provider, id)
 	m.Provider, m.ID, m.API = provider, id, api
 	return m
 }
@@ -153,7 +152,7 @@ func (c *controller) Select(provider, id string) (rpc.Model, error) {
 
 func (c *controller) Levels() []string {
 	if c.client.API == "anthropic-messages" || c.client.API == "mistral-conversations" {
-		return catalog.ThinkingLevels(c.client.Provider, c.client.Model)
+		return c.CurrentModel().ThinkingLevels()
 	}
 	return []string{"off", "minimal", "low", "medium", "high", "xhigh", "max"}
 }

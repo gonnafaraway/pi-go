@@ -78,6 +78,8 @@ func (c *controller) reloadAccount(provider string) error {
 	}
 	r, err := env.LoadRegistry(c.agentDir)
 	c.registry = r
+	c.initial.Lookup = r.LookupChat
+	c.client.Lookup = r.LookupChat
 	if err != nil {
 		return err
 	}

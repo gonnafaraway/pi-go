@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
-	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 )
 
 func (c Client) google(history []agent.Message, tools []agent.Tool) (string, object) {
@@ -90,7 +89,7 @@ func (c Client) google(history []agent.Message, tools []agent.Tool) (string, obj
 		}
 		body["tools"] = []object{{"functionDeclarations": functions}}
 	}
-	meta, _ := catalog.Lookup(c.Provider, c.Model)
+	meta, _ := c.metadata()
 	if thinking := googleThinking(meta, c.Model, c.Thinking); thinking != nil {
 		body["generationConfig"] = object{"thinkingConfig": thinking}
 	}

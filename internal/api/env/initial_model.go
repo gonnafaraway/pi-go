@@ -67,7 +67,7 @@ func (r Registry) initialModel() Selection {
 		if provider == "google-ai-ultra" {
 			id = "gemini-helium"
 		}
-		if _, ok := catalog.Lookup(provider, id); ok {
+		if _, ok := r.LookupChat(provider, id); ok {
 			return Selection{Provider: provider, ID: id}
 		}
 		if fallback.Provider == "" {

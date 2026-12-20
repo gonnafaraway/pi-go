@@ -4,6 +4,8 @@ A native Go coding agent and embeddable agent loop. This is a partial port of [P
 
 [Quick start](#quick-start) · [Measured performance](#what-changed-in-go) · [Model catalog](#model-catalog) · [Go API](#go-api) · [Port status](docs/port.md)
 
+The built-in catalog covers **1,695 chat models across 43 providers**. These counts describe the embedded snapshot. Local overrides and newer cached models may change the picker. [Port status and test coverage](docs/port.md) describe what has been verified.
+
 ## What changed in Go
 
 The CLI builds as a native executable. Basic agent and file operations run without a separate Node.js installation. Go programs can embed the same agent loop and supply their own model, tools and session storage. The port is still incomplete. [Feature coverage](docs/port.md) lists the differences that can affect a comparison.
@@ -75,7 +77,7 @@ pi --mode json -p "Inspect the failing tests"
 
 ## Configuration
 
-- `PI_PROVIDER` and `PI_MODEL` set defaults. Flags override them. `--list-models [search]` filters the pinned offline catalog. A catalog entry does not imply live availability. The last column indicates whether the provider has a configured adapter or only metadata.
+- `PI_PROVIDER` and `PI_MODEL` set defaults. Flags override them. `--list-models [search]` searches the bundled catalog plus newer cached models. For configured built-in accounts it checks the public pi.dev catalog at most once every four hours after a successful check. Full-screen sessions refresh in the background. Use `--offline` to skip network refresh. Print and RPC modes only read the cache. A catalog entry does not imply live availability. The last column indicates whether the provider has a configured adapter or only metadata.
 - With no selected provider, model, key, API or endpoint, pi-go checks configured accounts in [Pi's provider order](internal/api/env/initial_model.go). If several accounts are configured, set `--provider` to choose which service receives your prompts. A bare `--api-key` or `--base-url` keeps the OpenAI-compatible default.
 - For an OpenAI-compatible endpoint use `--provider custom --base-url http://localhost:8000/v1 --model NAME`. Only `PI_API_KEY` or explicit `--api-key` is used for a custom URL. Prefer environment variables over command-line secrets.
 - `--session-dir` or `PI_SESSION_DIR` overrides the default `~/.pi-go/sessions/<project>`. `-c` continues the most recently modified JSONL in that directory. Session files contain prompts, replies and tool results in plaintext. Opening v1 or v2 logs for export leaves them unchanged. Continuing a legacy file writes to a new v3 sibling.

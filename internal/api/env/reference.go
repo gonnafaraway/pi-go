@@ -60,6 +60,22 @@ func (r Registry) modelPool(accept func(string) bool) (modelPool, error) {
 			}
 		}
 	}
+	remote := r.Remote.Snapshot()
+	for _, p := range slices.Sorted(maps.Keys(remote)) {
+		if r.Custom[p].BaseURL != "" || !accept(p) {
+			continue
+		}
+		if _, ok := providerPresets[p]; !ok {
+			continue
+		}
+		for _, m := range remote[p] {
+			key := [2]string{p, m.ID}
+			if m.Type == "chat" && !overrides[key] {
+				models = append(models, reference(p, m.ID, m.Name, m.Rank))
+				overrides[key] = true
+			}
+		}
+	}
 	var provider string
 	var include bool
 	for _, m := range refs {

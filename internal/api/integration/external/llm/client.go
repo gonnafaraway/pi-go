@@ -19,6 +19,7 @@ import (
 )
 
 type Client struct {
+	Lookup                                func(string, string) (catalog.Model, bool)
 	Interactions                          InteractionsOptions
 	Bedrock                               bedrock.Options
 	Mistral                               MistralOptions
@@ -36,18 +37,25 @@ type Client struct {
 	BaseURL, Key, Provider, Model, System string
 }
 
+func (c Client) metadata() (catalog.Model, bool) {
+	if c.Lookup != nil {
+		return c.Lookup(c.Provider, c.Model)
+	}
+	return catalog.Lookup(c.Provider, c.Model)
+}
+
 // SetSessionID updates the routing key when the active journal changes.
 func (c *Client) SetSessionID(id string) { c.SessionID = id }
 
 func (c Client) ModelIdentity() (string, string, string) { return c.Provider, c.Model, c.Thinking }
 
 func (c Client) MaxOutputTokens() int {
-	meta, _ := catalog.Lookup(c.Provider, c.Model)
+	meta, _ := c.metadata()
 	return meta.MaxTokens
 }
 
 func (c Client) ContextSize() int {
-	meta, _ := catalog.Lookup(c.Provider, c.Model)
+	meta, _ := c.metadata()
 	return meta.ContextWindow
 }
 
@@ -62,7 +70,7 @@ func (c Client) complete(
 	if c.HTTP == nil {
 		return agent.Message{}, errors.New("missing HTTP client")
 	}
-	meta, known := catalog.Lookup(c.Provider, c.Model)
+	meta, known := c.metadata()
 	c.API = c.chatAPI(meta)
 	if c.updates != nil {
 		c.updates.partial.API = c.API

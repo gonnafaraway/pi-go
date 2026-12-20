@@ -15,6 +15,7 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/external/azure"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/external/bedrock"
+	"github.com/gonnafaraway/pi-go/internal/api/integration/external/modelstore"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/external/oauth"
 )
 
@@ -40,6 +41,7 @@ type credential struct {
 }
 
 type Registry struct {
+	Remote *modelstore.Store `json:"-"`
 	dir    string
 	Custom map[string]CustomProvider `json:"providers"`
 	keys   map[string]credential
@@ -52,7 +54,7 @@ type Endpoint struct {
 }
 
 func LoadRegistry(dir string) (Registry, error) {
-	r := Registry{dir: dir}
+	r := Registry{dir: dir, Remote: modelstore.Open(dir)}
 	if err := readJSON(filepath.Join(dir, "models.json"), &r); err != nil {
 		return Registry{}, err
 	}

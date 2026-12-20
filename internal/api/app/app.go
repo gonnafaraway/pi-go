@@ -13,7 +13,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 	"github.com/gonnafaraway/pi-go/internal/api/env"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/external/llm"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/local/extensions"
@@ -77,7 +76,20 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 		return nil
 	}
 	if o.List {
-		rows, err := catalog.Search("chat", o.Query)
+		dir, err := packages.AgentDir(o.AgentDir)
+		if err != nil {
+			return err
+		}
+		registry, err := env.LoadRegistry(dir)
+		if err != nil {
+			return err
+		}
+		if !o.Offline {
+			if err := registry.RefreshModels(ctx); err != nil {
+				_, _ = fmt.Fprintln(stderr, "Model catalog:", err)
+			}
+		}
+		rows, err := registry.SearchChats(o.Query)
 		if err != nil {
 			return err
 		}
@@ -138,7 +150,14 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 			len(o.ThemeFiles),
 		)
 	}
+	if fullscreen && !o.Offline && !o.FixedEndpoint {
+		refreshCtx, cancel := context.WithCancel(ctx)
+		done := make(chan struct{})
+		go func() { defer close(done); _ = o.Registry.RefreshModels(refreshCtx) }()
+		defer func() { cancel(); <-done }()
+	}
 	client := llm.Client{
+		Lookup:  o.Registry.LookupChat,
 		Bedrock: o.Bedrock,
 		Token:   o.Token,
 		Headers: o.Headers,

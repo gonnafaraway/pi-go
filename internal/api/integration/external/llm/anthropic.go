@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
-	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 )
 
 func (c Client) anthropic(history []agent.Message, tools []agent.Tool) (string, object) {
@@ -62,7 +61,7 @@ func (c Client) anthropic(history []agent.Message, tools []agent.Tool) (string, 
 		messages = append(messages, object{"role": role, "content": blocks})
 	}
 	body := object{"model": c.Model, "system": c.System, "messages": messages, "stream": true, "max_tokens": 8192}
-	meta, _ := catalog.Lookup(c.Provider, c.Model)
+	meta, _ := c.metadata()
 	if c.Thinking != "" && c.Thinking != "off" {
 		if meta.Compat != nil && meta.Compat.Adaptive {
 			effort := c.Thinking
