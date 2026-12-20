@@ -19,7 +19,7 @@ func TestRepeatedCompactionAfterEdit(t *testing.T) {
 		}
 		ids = append(ids, *log.Leaf())
 	}
-	if _, err = log.SaveSummary("first", 3, 100, nil); err != nil {
+	if _, err = log.SaveCompaction(3, agent.Compaction{Summary: "first", TokensBefore: 100}); err != nil {
 		t.Fatal(err)
 	}
 	if err = log.appendEntry(
@@ -33,7 +33,11 @@ func TestRepeatedCompactionAfterEdit(t *testing.T) {
 	if err = log.Append(agent.Message{Role: "bashExecution", ExcludeFromContext: true}); err != nil {
 		t.Fatal(err)
 	}
-	if id, err := log.SaveSummary("second", 2, 80, nil); err != nil || id != ids[2] {
+	if id, err := log.SaveCompaction(
+		2,
+		agent.Compaction{Summary: "second", TokensBefore: 80},
+	); err != nil ||
+		id != ids[2] {
 		t.Fatal(id, err)
 	}
 	restored, err := Load(log.Path)

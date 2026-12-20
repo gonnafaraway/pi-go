@@ -102,7 +102,7 @@ func review(ctx context.Context, model pi.Model, onEvent func(pi.Event)) error {
 |---|---|
 | [Model catalogs](docs/guide.md#model-catalog) | A provider restored its catalog offline after restart, then read a change made by Pi 1.10.0. Stale writes were rejected. |
 | [Accounts](docs/guide.md) | **10 provider sign-in flows**. Local fixtures cover the ChatGPT callback, client registration, token scope and refresh. |
-| [RPC](docs/port.md#upstream-rpc-client-check) | Pi's original client exercised **33 commands** against both CLIs. |
+| [RPC](docs/port.md#upstream-rpc-client-check) | Pi's original client exercised **33 commands** against both CLIs. Its SDK also checked where the conversation was split and estimated tokens for each journal. |
 | [MCP](docs/guide.md#mcp-tools) | Use `/mcp` to sign in or reconnect one server without restarting the others. **6 HTTP authentication scenarios** match Pi. Pi and Go read each other's saved OAuth credentials in a temporary fixture. Six simultaneous 401 responses triggered one refresh. **7 output fixtures** matched Pi for model content and saved bytes. Hidden redirect input and cancellation passed in Windows and Linux terminals. |
 | [Evaluations](evals/testdata/report.txt) | Text and JSON reports match Pi fixtures for three evaluation sets, including missing and duplicate observations. |
 | [Sessions](benchmarks/README.md#session-interoperability) | A two-way fixture covers **11 entry types**. Extensions can [veto a switch or supply a branch summary](docs/port.md#session-navigation). |

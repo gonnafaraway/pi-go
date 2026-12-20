@@ -47,12 +47,14 @@ type CustomMessage struct {
 
 type Message struct {
 	*SystemFields
-	Custom                *CustomMessage `json:"-"`
-	ErrorMessage          string         `json:"errorMessage,omitempty"`
-	RawStopReason         string         `json:"rawStopReason,omitempty"`
-	ResponseID            string         `json:"responseId,omitempty"`
-	ResponseModel         string         `json:"responseModel,omitempty"`
-	ProviderThinkingLevel string         `json:"providerThinkingLevel,omitempty"`
+	Summary               *ContextSummary `json:"-"`
+	ShellSource           *Message        `json:"-"`
+	Custom                *CustomMessage  `json:"-"`
+	ErrorMessage          string          `json:"errorMessage,omitempty"`
+	RawStopReason         string          `json:"rawStopReason,omitempty"`
+	ResponseID            string          `json:"responseId,omitempty"`
+	ResponseModel         string          `json:"responseModel,omitempty"`
+	ProviderThinkingLevel string          `json:"providerThinkingLevel,omitempty"`
 	*ShellResult
 	Command            string  `json:"command,omitempty"`
 	ExcludeFromContext bool    `json:"excludeFromContext,omitempty"`

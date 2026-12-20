@@ -3,6 +3,12 @@ package agent
 // Wire uses Pi's string representation of system messages while retaining
 // typed blocks for tools and the Go API.
 func (m *Message) Wire() any {
+	if m != nil && m.Summary != nil {
+		return m.Summary
+	}
+	if m != nil && m.ShellSource != nil {
+		return m.ShellSource
+	}
 	if m == nil || m.Role != "system" || len(m.Content) > 1 || len(m.Content) == 1 && m.Content[0].Type != "text" {
 		return m
 	}

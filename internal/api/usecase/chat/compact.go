@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"strings"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 )
@@ -14,7 +13,7 @@ var errTooShort = errors.New("no safe compaction boundary")
 type Compaction = agent.Compaction
 
 type summaryJournal interface {
-	SaveSummary(string, int, int, *agent.Usage) (string, error)
+	SaveCompaction(int, agent.Compaction) (string, error)
 	History() []agent.Message
 }
 
@@ -28,6 +27,8 @@ func (c *Chat) SetCompaction(window int, enabled bool) {
 	}
 	c.autoCompact = enabled
 }
+
+func (c *Chat) AutoCompact() bool { return c.autoCompact }
 
 // ConfigureCompaction follows model changes unless a fixed context window was supplied.
 func (c *Chat) ConfigureCompaction(window, reserve, keep int, enabled bool) {
@@ -72,59 +73,43 @@ func (c *Chat) compactIfNeeded(ctx context.Context, emit func(agent.Event)) erro
 // requested recent history intact. A result always stays with its tool call.
 func thresholdCut(history []agent.Message, keep int) int {
 	first := 0
-	if len(history) > 0 && history[0].Role == "system" {
+	for first < len(history) && (history[first].Role == "system" || isPreviousSummary(history[first])) {
 		first++
 	}
 	recent, candidate := 0, 0
 	for i := len(history) - 1; i > first; i-- {
-		if history[i].Role != "toolResult" {
+		m := &history[i]
+		if m.Role == "assistant" || startsTurn(*m) {
 			candidate = i
 		}
-		recent += estimate(history[i : i+1])
+		n := m.EstimatedTokens()
+		if n == 0 {
+			continue
+		}
+		recent += n
 		if recent < keep {
 			continue
 		}
-		if candidate == 0 {
-			// Even the trailing results alone exceed the budget.
-			candidate = i - 1
-			for candidate > first && history[candidate].Role == "toolResult" {
-				candidate--
+		if candidate != 0 {
+			return candidate
+		}
+		// If only tool results fit, retain the assistant that requested them.
+		for j := i - 1; j > first; j-- {
+			if history[j].Role == "assistant" || startsTurn(history[j]) {
+				return j
 			}
 		}
-		if candidate <= first {
-			return 0
-		}
-		if candidate == first+1 && isPreviousSummary(history[first]) {
-			return 0
-		}
-		return candidate
+		return 0
 	}
 	return 0
 }
 
 func isPreviousSummary(m agent.Message) bool {
-	return m.Role == "user" && m.Timestamp == 0 && len(m.Content) > 0 &&
-		strings.HasPrefix(m.Content[0].Text, "Summary of previous conversation:")
+	return m.Summary != nil && m.Summary.Role == "compactionSummary"
 }
 
-func (c *Chat) AutoCompact() bool { return c.autoCompact }
-
-func estimate(messages []agent.Message) int {
-	total := 0
-	for _, m := range messages {
-		total += 4
-		for _, b := range m.Content {
-			total += (len(b.Text) + len(b.Thinking) + len(b.Arguments) + len(b.Name) + 3) / 4
-			if b.Type == "image" {
-				total += 1600
-			}
-		}
-	}
-	return total
-}
-
-// Compact retains complete tool-call groups, including the latest group in a split turn. A failed model request or journal
-// write leaves the active context untouched.
+// Compact uses the same retention budget for manual and threshold compaction.
+// A failed model request or journal write leaves the active context untouched.
 func (c *Chat) Compact(ctx context.Context, instructions string) (Compaction, error) {
 	before := c.contextTokens()
 	keep := c.keepTokens
@@ -133,33 +118,7 @@ func (c *Chat) Compact(ctx context.Context, instructions string) (Compaction, er
 	} else if keep <= 0 {
 		keep = 20000
 	}
-	target := min(keep, before/2)
-	first := 0
-	if len(c.history) > 0 && c.history[0].Role == "system" {
-		first = 1
-	}
-	cut, recent, split := 0, 0, 0
-	for i := len(c.history) - 1; i > first; i-- {
-		recent += estimate(c.history[i : i+1])
-		if c.history[i].Role != "user" {
-			if c.history[i].Role == "assistant" && c.history[i-1].Role == "toolResult" {
-				if split == 0 || recent <= target {
-					split = i
-				}
-			}
-			continue
-		}
-		if i == first+1 && isPreviousSummary(c.history[first]) {
-			break
-		}
-		cut = i
-		if recent >= target {
-			break
-		}
-	}
-	if cut == 0 {
-		cut = split
-	}
+	cut := thresholdCut(c.history, keep)
 	if cut == 0 {
 		return Compaction{}, errTooShort
 	}
@@ -175,8 +134,17 @@ func (c *Chat) compactAt(ctx context.Context, instructions string, cut, before i
 	if err != nil {
 		return Compaction{}, err
 	}
-	summary := response.Text
-	firstKept, err := log.SaveSummary(summary, len(c.history)-cut, before, response.Usage)
+	if response.Usage == nil {
+		response.Usage = &agent.Usage{Cost: &agent.Cost{}}
+	}
+	files := agent.CompactedFiles(c.history[:cut])
+	result := Compaction{
+		Summary:      response.Text + files.Suffix(),
+		TokensBefore: before,
+		Usage:        response.Usage,
+		Details:      &files,
+	}
+	firstKept, err := log.SaveCompaction(len(c.history)-cut, result)
 	if err != nil {
 		return Compaction{}, err
 	}
@@ -187,14 +155,10 @@ func (c *Chat) compactAt(ctx context.Context, instructions string, cut, before i
 	}
 	c.usageStart = len(c.history)
 	c.awaitingUsage = true
-	return Compaction{
-		Summary:              summary,
-		Kept:                 slices.Clone(c.history[min(start, len(c.history)):]),
-		TokensBefore:         before,
-		EstimatedTokensAfter: estimate(c.history),
-		FirstKeptEntryID:     firstKept,
-		Usage:                response.Usage,
-	}, nil
+	result.FirstKeptEntryID = firstKept
+	result.Kept = slices.Clone(c.history[min(start, len(c.history)):])
+	result.EstimatedTokensAfter = estimate(c.history)
+	return result, nil
 }
 
 func startsTurn(m agent.Message) bool {
@@ -215,19 +179,18 @@ func (c *Chat) summarizeCompaction(ctx context.Context, cut int, instructions st
 	for start >= 0 && !startsTurn(c.history[start]) {
 		start--
 	}
+	// Prompt changes are carried by the checkpoint, never by the summarizer.
+	conversation := func(messages []agent.Message) []agent.Message {
+		return slices.DeleteFunc(slices.Clone(messages), func(m agent.Message) bool { return m.Role == "system" })
+	}
 	if start < 0 || start == cut {
-		return c.summarize(ctx, c.history[:cut], purpose, instructions)
+		return c.summarize(ctx, conversation(c.history[:cut]), purpose, instructions)
 	}
-	previous := c.history[:start]
-	if len(previous) > 0 && previous[0].Role == "system" {
-		previous = previous[1:]
-	}
+	previous := conversation(c.history[:start])
 	history := Summary{Text: "No prior history."}
 	switch {
 	case len(previous) == 1 && isPreviousSummary(previous[0]):
-		history.Text = strings.TrimSpace(
-			strings.TrimPrefix(previous[0].Content[0].Text, "Summary of previous conversation:"),
-		)
+		history.Text = previous[0].Summary.Summary
 	case len(previous) > 0:
 		var err error
 		history, err = c.summarize(ctx, previous, purpose, instructions)
@@ -235,7 +198,7 @@ func (c *Chat) summarizeCompaction(ctx context.Context, cut int, instructions st
 			return Summary{}, err
 		}
 	}
-	prefix, err := c.summarize(ctx, c.history[start:cut], prefixPurpose, instructions)
+	prefix, err := c.summarize(ctx, conversation(c.history[start:cut]), prefixPurpose, instructions)
 	if err != nil {
 		return Summary{}, err
 	}

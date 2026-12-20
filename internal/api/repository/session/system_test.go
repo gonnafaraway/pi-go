@@ -31,14 +31,18 @@ func TestSystemCheckpointAndLaterChanges(t *testing.T) {
 		`{"role":"system","content":"patch","sections":{"z":"updated","a":null},"toolsRemoved":[{"name":"first"}]}`,
 	)
 	appendMessage(`{"role":"assistant","content":"answer"}`)
-	if id, err := l.SaveSummary("summary", 3, 100, nil); err != nil || id != kept {
+	if id, err := l.SaveCompaction(
+		3,
+		agent.Compaction{Summary: "summary", TokensBefore: 100},
+	); err != nil ||
+		id != kept {
 		t.Fatal(err, id)
 	}
 	appendMessage(
 		`{"role":"system","content":"later","sections":{"b":"new"},"toolsAdded":[{"name":"first","metadata":{"id":7}}]}`,
 	)
 	appendMessage(`{"role":"user","content":"again"}`)
-	if _, err = l.SaveSummary("again", 1, 100, nil); err != nil {
+	if _, err = l.SaveCompaction(1, agent.Compaction{Summary: "again", TokensBefore: 100}); err != nil {
 		t.Fatal(err)
 	}
 	restored, err := Load(l.Path)

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"time"
-	"unicode/utf16"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 	"github.com/gonnafaraway/pi-go/telemetry"
@@ -61,16 +60,6 @@ func (r *requestTrace) attributes() telemetry.Attributes {
 	return telemetry.Attributes{"provider": r.provider, "model": r.model}
 }
 
-// Pi counts UTF-16 code units. Count without allocating a second copy of
-// the response or placing any response text in the trace.
-func characters(text string) int {
-	n := 0
-	for _, ch := range text {
-		n += utf16.RuneLen(ch)
-	}
-	return n
-}
-
 func (r *requestTrace) observe(e agent.Update) {
 	if !r.firstSeen {
 		r.firstSeen = true
@@ -89,7 +78,7 @@ func (r *requestTrace) observe(e agent.Update) {
 		if r.toolChars == nil {
 			r.toolChars = make(map[int]int)
 		}
-		r.toolChars[e.ContentIndex] += characters(e.Delta)
+		r.toolChars[e.ContentIndex] += agent.UTF16Len(e.Delta)
 	case "toolcall_end":
 		if e.ToolCall != nil {
 			r.span.AddEvent("pi.ai.block", telemetry.Attributes{
@@ -107,7 +96,7 @@ func (r *requestTrace) observe(e agent.Update) {
 		}
 		r.span.AddEvent(
 			"pi.ai.block",
-			telemetry.Attributes{"type": kind, "index": e.ContentIndex, "chars": characters(e.Content)},
+			telemetry.Attributes{"type": kind, "index": e.ContentIndex, "chars": agent.UTF16Len(e.Content)},
 		)
 	}
 }

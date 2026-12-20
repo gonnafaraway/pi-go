@@ -31,7 +31,7 @@ func (c *Chat) SummarizeBranch(
 	budget := window - reserve
 	start := len(messages)
 	for start > 0 {
-		n := estimate(messages[start-1 : start])
+		n := messages[start-1].EstimatedTokens()
 		if window > reserve && n > budget {
 			break
 		}

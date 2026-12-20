@@ -52,7 +52,7 @@ func TestCompactInsideTurn(t *testing.T) {
 	}
 	model := new(sequence)
 	c := chat.New(model, model, log, nil)
-	c.ConfigureCompaction(0, 20, 80, true)
+	c.ConfigureCompaction(0, 40, 80, true)
 	var all []agent.Message
 	err = c.Prompt(t.Context(), "goal", func(e agent.Event) {
 		if e.Type == "agent_end" {

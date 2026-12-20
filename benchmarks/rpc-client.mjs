@@ -111,8 +111,27 @@ async function checkSessions(client, events, dir) {
     assert.equal((await client.getState()).sessionId, original.sessionId);
     assert.deepEqual(await client.getMessages(), messages);
     const summary = await client.compact("preserve the goal");
-    assert(summary.firstKeptEntryId && summary.tokensBefore > 0);
-    assert(summary.summary.endsWith("hello мир\u2028🌍"));
+    assert.equal(summary.firstKeptEntryId, entries[4].id);
+    assert.equal(summary.summary, "No prior history.\n\n---\n\n**Turn Context (split turn):**\n\nhello мир\u2028🌍");
+    assert.deepEqual(summary.details, { readFiles: [], modifiedFiles: [] });
+    assert.equal(summary.usage.totalTokens, 0);
+    const after = await client.getMessages();
+    assert.equal(after[0].role, "system");
+    assert.equal(after[1].role, "compactionSummary");
+    assert.equal(after[1].summary, summary.summary);
+    assert.equal(after[1].tokensBefore, summary.tokensBefore);
+    assert(after[1].timestamp > 0);
+    assert.deepEqual(after.slice(2), messages.slice(2));
+    if (process.argv[4]) {
+        // Each runtime installs its own system prompt and tool descriptions.
+        // Ask Pi's SDK to calculate both counts for the actual journal in use.
+        const sdk = resolve(process.argv[4], "node_modules/@earendil-works/pi-coding-agent/dist/core/compaction/compaction.js");
+        const { estimateTokens, prepareCompaction } = await import(pathToFileURL(sdk).href);
+        const plan = prepareCompaction(entries, { keepRecentTokens: 8 });
+        assert.equal(summary.firstKeptEntryId, plan.firstKeptEntryId);
+        assert.equal(summary.tokensBefore, plan.tokensBefore);
+        assert.equal(summary.estimatedTokensAfter, after.reduce((n, m) => n + estimateTokens(m), 0));
+    }
     assert(events.some(e => e.type === "compaction_start" && e.reason === "manual"));
     assert(events.some(e => e.type === "compaction_end" && !e.error));
     assert.equal((await client.getState()).isCompacting, false);

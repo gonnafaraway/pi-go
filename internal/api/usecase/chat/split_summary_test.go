@@ -110,7 +110,10 @@ func TestSplitReusesPriorSummary(t *testing.T) {
 		if previous != "" {
 			history = append(
 				history,
-				agent.Message{Role: "user", Content: agent.Text("Summary of previous conversation:\n" + previous)},
+				agent.Message{
+					Role:    "user",
+					Summary: &agent.ContextSummary{Role: "compactionSummary", Summary: previous},
+				},
 			)
 			want = previous
 		}

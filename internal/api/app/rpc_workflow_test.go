@@ -21,6 +21,14 @@ func TestRPCWorkflow(t *testing.T) {
 	t.Chdir(dir)
 	t.Setenv("PI_MODEL", "")
 	t.Setenv("PI_PROVIDER", "")
+	// Keep the second prompt and reply, matching a five-token budget in Pi.
+	if err := os.WriteFile(
+		filepath.Join(dir, "settings.json"),
+		[]byte(`{"compaction":{"keepRecentTokens":5}}`),
+		0o600,
+	); err != nil {
+		t.Fatal(err)
+	}
 	endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/v1/chat/completions" {
 			t.Errorf("path %q", r.URL.Path)
@@ -147,7 +155,9 @@ func TestRPCWorkflow(t *testing.T) {
 		t.Fatal(entries)
 	}
 	send("set_session_name", object{"name": "RPC test"})
-	send("compact")
+	if result := send("compact"); result["firstKeptEntryId"] != fork["entryId"] {
+		t.Fatal(result, fork)
+	}
 	export := filepath.Join(dir, "session.html")
 	send("export_html", object{"outputPath": export})
 	if data, err := os.ReadFile(export); err != nil || !strings.Contains(string(data), "Local reply") {

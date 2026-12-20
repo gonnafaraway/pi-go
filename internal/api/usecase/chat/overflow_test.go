@@ -49,7 +49,7 @@ func TestOverflowRecovery(t *testing.T) {
 		}
 		model := &overflowing{repeat: repeat}
 		c := chat.New(model, model, log, log.History())
-		c.SetCompaction(100000, true)
+		c.ConfigureCompaction(100000, 16384, 3, true)
 		var retries int
 		err = c.Prompt(t.Context(), "recent input", func(e agent.Event) {
 			if e.Type == "compaction_end" && e.Reason == "overflow" && e.WillRetry {

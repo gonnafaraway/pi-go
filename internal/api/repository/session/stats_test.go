@@ -27,7 +27,10 @@ func TestUsageAcrossBranches(t *testing.T) {
 	if err = log.Append(agent.Message{Role: "user"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = log.SaveSummary("summary", 1, 100, usage); err != nil {
+	if _, err = log.SaveCompaction(
+		1,
+		agent.Compaction{Summary: "summary", TokensBefore: 100, Usage: usage},
+	); err != nil {
 		t.Fatal(err)
 	}
 	loaded, err := Load(log.Path)

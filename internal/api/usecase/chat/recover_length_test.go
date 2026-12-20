@@ -75,7 +75,7 @@ func TestEarlyLengthRecovery(t *testing.T) {
 			}
 			m := &earlyStop{output: tc.output, repeated: tc.repeat, wrongModel: tc.wrong}
 			c := chat.New(m, m, log, log.History())
-			c.SetCompaction(100000, !tc.disable)
+			c.ConfigureCompaction(100000, 16384, 2, !tc.disable)
 			err = c.Prompt(t.Context(), "current", func(agent.Event) {})
 			if (err == nil) != (tc.wantErr == "") || err != nil && !strings.Contains(err.Error(), tc.wantErr) ||
 				m.calls != tc.attempts ||

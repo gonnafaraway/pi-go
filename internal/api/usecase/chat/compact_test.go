@@ -47,6 +47,7 @@ func TestCompactAndResume(t *testing.T) {
 	}
 	model := &summarizer{fail: true}
 	c := chat.New(model, nil, log, log.History())
+	c.ConfigureCompaction(1000, 100, 8, true)
 	if _, err = c.Compact(t.Context(), ""); err == nil || len(c.History()) != 6 {
 		t.Fatal("failed compaction changed context")
 	}

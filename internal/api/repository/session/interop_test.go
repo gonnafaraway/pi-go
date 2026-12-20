@@ -63,7 +63,7 @@ func TestPiSessionInterop(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err = log.SaveSummary("Go summary", 2, 70, nil); err != nil {
+	if _, err = log.SaveCompaction(2, agent.Compaction{Summary: "Go summary", TokensBefore: 70}); err != nil {
 		t.Fatal(err)
 	}
 	leaf := run("check", file)

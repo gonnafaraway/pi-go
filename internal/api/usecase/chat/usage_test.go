@@ -47,10 +47,10 @@ func TestContextUsage(t *testing.T) {
 			Content:    agent.Text("test"),
 		},
 	)
-	check(180)
+	check(176)
 	appendMessage(agent.Message{Role: "user", Content: agent.Text("next")})
-	check(185)
-	if _, err = log.SaveSummary("summary", 3, 185, nil); err != nil {
+	check(177)
+	if _, err = log.SaveCompaction(3, agent.Compaction{Summary: "summary", TokensBefore: 177}); err != nil {
 		t.Fatal(err)
 	}
 	log, err = session.Load(log.Path)

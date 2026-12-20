@@ -18,6 +18,9 @@ func TestThresholdCutKeepsGroups(t *testing.T) {
 		{Role: "toolResult"},
 		{Role: "toolResult"},
 	}
+	for i := 1; i < len(history); i++ {
+		history[i].Content = agent.Text("abcdefghijklmnop")
+	}
 	for _, tc := range []struct{ keep, want int }{{0, 4}, {8, 4}, {12, 4}, {14, 4}, {20, 2}, {24, 0}, {500, 0}} {
 		if got := thresholdCut(history, tc.keep); got != tc.want {
 			t.Errorf("keep %d: got index %d, want %d", tc.keep, got, tc.want)
@@ -25,7 +28,7 @@ func TestThresholdCutKeepsGroups(t *testing.T) {
 	}
 	history[1] = agent.Message{
 		Role:    "user",
-		Content: agent.Text("Summary of previous conversation: " + strings.Repeat("x", 100)),
+		Summary: &agent.ContextSummary{Role: "compactionSummary", Summary: strings.Repeat("x", 100)},
 	}
 	if got := thresholdCut(history, 20); got != 0 {
 		t.Fatal("summarized only a prior summary")

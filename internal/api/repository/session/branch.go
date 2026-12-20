@@ -193,19 +193,23 @@ func (l *Log) History() []agent.Message {
 		if m := checkpoint.SystemMessage; m != nil && m.Role == "system" {
 			history = append(history, *m)
 		}
-		summary := "Summary of previous conversation:\n" + checkpoint.Summary
-		history = append(history, agent.Message{Role: "user", Content: agent.Text(summary)})
+		history = append(history, checkpoint.summaryMessage())
 	}
 	for _, e := range path {
 		if e.Type == "branch_summary" {
-			history = append(history, agent.Message{Role: "user", Content: agent.Text(e.Summary)})
+			history = append(history, e.summaryMessage())
 		}
 		if e.Message == nil {
 			continue
 		}
 		m := *e.Message
 		if m.Role == "bashExecution" {
-			m = agent.Message{Role: "user", Timestamp: m.Timestamp, Content: agent.Text(m.Transcript(m.Command))}
+			m = agent.Message{
+				Role:        "user",
+				Timestamp:   m.Timestamp,
+				Content:     agent.Text(m.Transcript(m.Command)),
+				ShellSource: new(m),
+			}
 		}
 		if m.Role == "custom" {
 			m.Role = "user"
@@ -213,6 +217,29 @@ func (l *Log) History() []agent.Message {
 		history = append(history, m)
 	}
 	return history
+}
+
+func (e *Entry) summaryMessage() agent.Message {
+	stamp, _ := time.Parse(time.RFC3339Nano, e.Timestamp)
+	source := &agent.ContextSummary{
+		Role:      "branchSummary",
+		Summary:   e.Summary,
+		Timestamp: stamp.UnixMilli(),
+		FromID:    e.FromID,
+	}
+	text := e.Summary
+	if e.Type == "compaction" {
+		text = "Summary of previous conversation:\n" + text
+		source.Role = "compactionSummary"
+		source.TokensBefore = new(e.TokensBefore)
+		if !e.FromHook && len(e.Details) > 0 {
+			var files agent.CompactionDetails
+			if json.Unmarshal(e.Details, &files) == nil {
+				source.Files = &files
+			}
+		}
+	}
+	return agent.Message{Role: "user", Content: agent.Text(text), Summary: source}
 }
 
 func (l *Log) remember(e Entry) {
@@ -245,7 +272,15 @@ func (l *Log) appendEntry(e Entry) error {
 	return nil
 }
 
-func (l *Log) SaveSummary(summary string, keep, tokens int, usage *agent.Usage) (string, error) {
+func (l *Log) SaveCompaction(keep int, result agent.Compaction) (string, error) {
+	var details json.RawMessage
+	if result.Details != nil {
+		raw, err := json.Marshal(result.Details)
+		if err != nil {
+			return "", err
+		}
+		details = raw
+	}
 	path, checkpoint := l.contextBranch()
 	var state agent.SystemState
 	if checkpoint != nil {
@@ -258,22 +293,19 @@ func (l *Log) SaveSummary(summary string, keep, tokens int, usage *agent.Usage) 
 	if system != nil {
 		system.Timestamp = time.Now().UnixMilli()
 	}
-	for i := len(path) - 1; i >= 0; i-- {
-		keep--
-		if keep == 0 {
-			return path[i].ID, l.appendEntry(
-				Entry{
-					Type:          "compaction",
-					Summary:       summary,
-					FirstKept:     path[i].ID,
-					TokensBefore:  tokens,
-					Usage:         usage,
-					SystemMessage: system,
-				},
-			)
-		}
+	if keep <= 0 || keep > len(path) {
+		return "", errors.New("compaction boundary missing")
 	}
-	return "", errors.New("compaction boundary missing")
+	first := path[len(path)-keep].ID
+	return first, l.appendEntry(Entry{
+		Type:          "compaction",
+		Summary:       result.Summary,
+		FirstKept:     first,
+		TokensBefore:  result.TokensBefore,
+		Usage:         result.Usage,
+		Details:       details,
+		SystemMessage: system,
+	})
 }
 
 func (l *Log) Rename(name string) error {

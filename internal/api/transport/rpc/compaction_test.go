@@ -40,6 +40,7 @@ func TestRPCManualCompaction(t *testing.T) {
 		}
 		model := compactModel{make(chan struct{})}
 		c := chat.New(model, nil, log, log.History())
+		c.ConfigureCompaction(1000, 100, 4, true)
 		in, commands := io.Pipe()
 		events, out := io.Pipe()
 		done := make(chan error, 1)

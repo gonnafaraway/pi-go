@@ -40,11 +40,38 @@ func (c *Chat) measuredTokens() (int, bool) {
 	return 0, false
 }
 
+func estimate(messages []agent.Message) int {
+	var total int
+	for i := range messages {
+		total += messages[i].EstimatedTokens()
+	}
+	return total
+}
+
+// A transcript can contain several patches to the system prompt. Only the
+// live sections and tools count towards a fresh context estimate.
+func estimateContext(messages []agent.Message) int {
+	var total int
+	var state agent.SystemState
+	for i := range messages {
+		m := &messages[i]
+		if m.Role == "system" {
+			state.Apply(m)
+		} else {
+			total += m.EstimatedTokens()
+		}
+	}
+	if current := state.Checkpoint(); current != nil {
+		total += current.EstimatedTokens()
+	}
+	return total
+}
+
 func (c *Chat) contextTokens() int {
 	if n, ok := c.measuredTokens(); ok {
 		return n
 	}
-	return estimate(c.history)
+	return estimateContext(c.history)
 }
 
 // ContextUsage reports the latest trustworthy provider count plus an estimate
@@ -60,7 +87,7 @@ func (c *Chat) ContextUsage() *ContextUsage {
 		if c.awaitingUsage {
 			return result
 		}
-		tokens = estimate(c.history)
+		tokens = estimateContext(c.history)
 	}
 	percent := 100 * float64(tokens) / float64(window)
 	result.Tokens = &tokens
