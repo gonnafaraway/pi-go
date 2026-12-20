@@ -131,7 +131,20 @@ func (s *Set) ExecuteContent(ctx context.Context, name string, args json.RawMess
 		StructuredContent json.RawMessage
 		IsError           bool
 	}
-	if err := b.server.request(ctx, "tools/call", object{"name": b.name, "arguments": args}, &result); err != nil {
+	call := func() error {
+		return b.server.request(ctx, "tools/call", object{"name": b.name, "arguments": args}, &result)
+	}
+	err := call()
+	if b.server.headerMismatch(err) {
+		if err := s.refresh(ctx, b.server); err != nil {
+			return nil, err
+		}
+		if current, ok := s.binding(name); !ok || current != b {
+			return nil, errors.New("MCP tool changed during rediscovery")
+		}
+		err = call()
+	}
+	if err != nil {
 		return nil, err
 	}
 	blocks, err := decodeParts(result.Content)

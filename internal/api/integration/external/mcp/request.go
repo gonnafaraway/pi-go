@@ -14,7 +14,7 @@ import (
 // A progress token belongs to one tool call. Timers never outlive their call
 // or supersede a caller's earlier deadline.
 type request struct {
-	subscription *toolSubscription
+	subscription *listSubscription
 	Version      string `json:"jsonrpc"`
 	ID           int64  `json:"id,omitempty"`
 	Method       string `json:"method"`
@@ -30,7 +30,10 @@ type response struct {
 	Method string
 	Params json.RawMessage
 	Result json.RawMessage
-	Error  *struct{ Message string }
+	Error  *struct {
+		Message string
+		Code    int
+	}
 }
 
 func matchesID(raw json.RawMessage, id int64) bool {
@@ -68,8 +71,8 @@ func (call *request) accept(ctx context.Context, msg response, dst any) (bool, e
 		return call.subscription.receive(msg)
 	}
 	if msg.Method != "" {
-		if msg.ID == nil && msg.Method == "notifications/tools/list_changed" && call.peer != nil {
-			call.peer.invalidate()
+		if msg.ID == nil && call.peer != nil && !call.peer.stateless {
+			call.peer.notify(changeFor(msg.Method))
 		}
 		if msg.ID != nil && call.peer != nil && call.peer.remote != nil && !call.peer.stateless {
 			return false, call.peer.postAnswer(ctx, msg)
@@ -83,7 +86,7 @@ func (call *request) accept(ctx context.Context, msg response, dst any) (bool, e
 		return false, nil
 	}
 	if msg.Error != nil {
-		return false, &rejection{call.Method, msg.Error.Message}
+		return false, &rejection{method: call.Method, message: msg.Error.Message, code: msg.Error.Code}
 	}
 	return true, json.Unmarshal(msg.Result, dst)
 }

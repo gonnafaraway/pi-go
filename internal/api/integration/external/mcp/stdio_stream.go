@@ -13,7 +13,8 @@ import (
 // One reader owns stdout for the process lifetime, including the idle time
 // between calls. stdioSlot still serializes the request/response exchanges.
 type stdioStream struct {
-	subscription atomic.Pointer[toolSubscription]
+	stateless    atomic.Bool
+	subscription atomic.Pointer[listSubscription]
 	out          io.ReadCloser
 	messages     chan response
 	done         chan struct{}
@@ -25,6 +26,7 @@ type stdioStream struct {
 func (p *server) startStream(ctx context.Context, out io.ReadCloser) {
 	ctx, stop := context.WithCancel(ctx)
 	stream := &stdioStream{out: out, messages: make(chan response), done: make(chan struct{}), stop: stop}
+	stream.stateless.Store(p.stateless)
 	p.stream = stream
 	go func() {
 		defer close(stream.done)
@@ -54,8 +56,8 @@ func (p *server) scan(ctx context.Context) error {
 			if err := p.writeMessage(p.answer(msg)); err != nil {
 				return err
 			}
-		case msg.Method == "notifications/tools/list_changed":
-			p.invalidate()
+		case msg.ID == nil && !p.stream.stateless.Load() && changeFor(msg.Method) != (Changes{}):
+			p.notify(changeFor(msg.Method))
 		case msg.ID == nil && msg.Method != "notifications/progress":
 			continue
 		default:

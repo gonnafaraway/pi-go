@@ -11,7 +11,10 @@ import (
 
 const statelessVersion = "2026-07-28"
 
-type rejection struct{ method, message string }
+type rejection struct {
+	method, message string
+	code            int
+}
 
 func (e *rejection) Error() string { return e.method + ": " + e.message }
 
@@ -49,6 +52,9 @@ func (p *server) handshake(ctx context.Context) (handshake, error) {
 			return hello, err
 		}
 		p.stateless = true
+		if p.stream != nil {
+			p.stream.stateless.Store(true)
+		}
 	}
 	if p.remote != nil {
 		p.remote.version = statelessVersion

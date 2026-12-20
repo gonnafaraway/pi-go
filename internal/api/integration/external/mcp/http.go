@@ -48,6 +48,10 @@ func newRemote(c config) (*remote, error) {
 		},
 	}
 	for k, v := range c.Headers {
+		if c.literal {
+			r.headers.Set(k, v)
+			continue
+		}
 		var missing string
 		value := os.Expand(v, func(key string) string {
 			data, ok := os.LookupEnv(key)
@@ -129,7 +133,7 @@ func (r *remote) send(ctx context.Context, call *request, dst any) error {
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if method == "initialize" && (resp.StatusCode == 400 || resp.StatusCode == 405) {
-		return &rejection{method, resp.Status}
+		return &rejection{method: method, message: resp.Status}
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return fmt.Errorf("%s: HTTP %s", method, resp.Status)

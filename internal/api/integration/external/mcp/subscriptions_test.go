@@ -30,7 +30,7 @@ func discoveryReply() object {
 
 func TestSubscriptionAcknowledgement(t *testing.T) {
 	p := &server{changed: make(chan struct{}, 1)}
-	s := toolSubscription{id: 3, peer: p}
+	s := listSubscription{id: 3, peer: p}
 	notify := func(event object) (bool, error) {
 		t.Helper()
 		raw, err := json.Marshal(event)

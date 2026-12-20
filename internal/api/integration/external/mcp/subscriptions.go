@@ -7,11 +7,12 @@ import (
 	"time"
 )
 
-var errSubscriptionDeclined = errors.New("MCP server declined tool list notifications")
+var errSubscriptionDeclined = errors.New("MCP server declined list notifications")
 
 // An acknowledged subscription has no idle deadline. Ordinary requests keep
 // their own timers and never share the long-lived subscription's response.
-type toolSubscription struct {
+type listSubscription struct {
+	accepted     Changes
 	id           int64
 	peer         *server
 	reopened     bool
@@ -19,7 +20,7 @@ type toolSubscription struct {
 	done         chan error
 }
 
-func (p *server) watchTools(ctx context.Context) {
+func (p *server) watchChanges(ctx context.Context) {
 	delays := []time.Duration{time.Second, 5 * time.Second, 30 * time.Second}
 	ends := 0
 	for opened := 0; ctx.Err() == nil; opened++ {
@@ -44,8 +45,8 @@ func (p *server) watchTools(ctx context.Context) {
 }
 
 func (p *server) listen(ctx context.Context, reopened bool) error {
-	call := p.newRequest("subscriptions/listen", object{"notifications": object{"toolsListChanged": true}})
-	sub := &toolSubscription{id: call.ID, peer: p, reopened: reopened, done: make(chan error, 1)}
+	call := p.newRequest("subscriptions/listen", object{"notifications": p.requestedChanges()})
+	sub := &listSubscription{id: call.ID, peer: p, reopened: reopened, done: make(chan error, 1)}
 	call.subscription = sub
 	if p.remote != nil {
 		return p.remote.send(ctx, call, nil)
@@ -71,7 +72,7 @@ func (p *server) listen(ctx context.Context, reopened bool) error {
 
 // receive is called by the one reader of this stream. It distinguishes its
 // own terminal response from unrelated tool results on the same connection.
-func (s *toolSubscription) receive(msg response) (bool, error) {
+func (s *listSubscription) receive(msg response) (bool, error) {
 	if msg.ID != nil {
 		return msg.Method == "" && matchesID(msg.ID, s.id), nil
 	}
@@ -79,7 +80,7 @@ func (s *toolSubscription) receive(msg response) (bool, error) {
 		Meta struct {
 			ID json.RawMessage `json:"io.modelcontextprotocol/subscriptionId"`
 		} `json:"_meta"`
-		Notifications struct{ ToolsListChanged bool }
+		Notifications Changes
 		RequestID     json.RawMessage
 	}
 	if len(msg.Params) > 0 && json.Unmarshal(msg.Params, &params) != nil {
@@ -96,16 +97,17 @@ func (s *toolSubscription) receive(msg response) (bool, error) {
 		if s.acknowledged {
 			return false, nil
 		}
-		if !params.Notifications.ToolsListChanged {
+		s.accepted = s.peer.requestedChanges().intersect(params.Notifications)
+		if s.accepted == (Changes{}) {
 			return true, errSubscriptionDeclined
 		}
 		s.acknowledged = true
 		if s.reopened {
-			s.peer.invalidate()
+			s.peer.notify(s.accepted)
 		}
-	case "notifications/tools/list_changed":
+	default:
 		if s.acknowledged {
-			s.peer.invalidate()
+			s.peer.notify(s.accepted.intersect(changeFor(msg.Method)))
 		}
 	}
 	return false, nil
@@ -121,7 +123,11 @@ func (stream *stdioStream) routeSubscription(msg response) bool {
 	}
 	if msg.ID == nil {
 		switch msg.Method {
-		case "notifications/cancelled", "notifications/subscriptions/acknowledged", "notifications/tools/list_changed":
+		case "notifications/cancelled",
+			"notifications/subscriptions/acknowledged",
+			"notifications/tools/list_changed",
+			"notifications/prompts/list_changed",
+			"notifications/resources/list_changed":
 		default:
 			return false
 		}

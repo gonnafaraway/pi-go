@@ -21,6 +21,7 @@ import (
 )
 
 type config struct {
+	literal               bool
 	source                string
 	Exposure, Description string
 	ToolExposure          rules `json:"toolExposure,omitempty"`
@@ -35,6 +36,7 @@ type config struct {
 	ShareRoots            *bool `json:"shareRoots,omitempty"`
 }
 type server struct {
+	events        *changeQueue
 	listenChanges bool
 	changed       chan struct{}
 	listing       *listing
@@ -151,35 +153,48 @@ func (s *Set) Close() {
 		s.watchers.Wait()
 	}
 	for _, p := range s.servers {
-		if p.remote != nil {
-			p.remote.close()
-			continue
-		}
-		p.stream.stop()
-		_ = p.in.Close()
-		_ = p.cmd.Process.Kill()
-		_ = p.stream.out.Close()
-		<-p.stream.done
-		_ = p.cmd.Wait()
+		p.close()
 	}
 	s.servers = nil
 }
 
+func (p *server) close() {
+	if p.remote != nil {
+		p.remote.close()
+		return
+	}
+	p.stream.stop()
+	_ = p.in.Close()
+	_ = p.cmd.Process.Kill()
+	_ = p.stream.out.Close()
+	<-p.stream.done
+	_ = p.cmd.Wait()
+}
+
 func (s *Set) add(ctx context.Context, name string, c config) error {
+	p, err := openServer(ctx, name, c, nil)
+	if err != nil {
+		return err
+	}
+	return s.initialize(ctx, name, p)
+}
+
+func openServer(ctx context.Context, name string, c config, events *changeQueue) (*server, error) {
 	if c.Protocol != "" && c.Protocol != "auto" && c.Protocol != statelessVersion {
-		return fmt.Errorf("unsupported MCP protocol %q", c.Protocol)
+		return nil, fmt.Errorf("unsupported MCP protocol %q", c.Protocol)
 	}
 	if c.Timeout < 0 || c.Timeout > 86400 {
-		return errors.New("invalid MCP timeout")
+		return nil, errors.New("invalid MCP timeout")
 	}
 	if c.Timeout == 0 {
 		c.Timeout = 60
 	}
 	if !validExposure(c.Exposure) {
-		return fmt.Errorf("unknown exposure %q", c.Exposure)
+		return nil, fmt.Errorf("unknown exposure %q", c.Exposure)
 	}
 	p := &server{
 		changed:     make(chan struct{}, 1),
+		events:      events,
 		name:        name,
 		description: c.Description,
 		rules:       c.ToolExposure,
@@ -190,46 +205,49 @@ func (s *Set) add(ctx context.Context, name string, c config) error {
 	if c.ShareRoots == nil || *c.ShareRoots {
 		dir, err := os.Getwd()
 		if err != nil {
-			return err
+			return nil, err
 		}
 		p.root = localRoot(dir)
 	}
 	if c.URL != "" {
 		if c.Command != "" {
-			return errors.New("choose either command or url")
+			return nil, errors.New("choose either command or url")
 		}
 		remote, err := newRemote(c)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		p.remote = remote
-		return s.initialize(ctx, name, p)
+		return p, nil
 	}
 	if c.Command == "" {
-		return errors.New("expected a stdio command")
+		return nil, errors.New("expected a stdio command")
 	}
 	p.stdioSlot = make(chan struct{}, 1)
 	cmd := exec.CommandContext(ctx, c.Command, c.Args...)
 	cmd.Dir = c.CWD
 	cmd.Env = cmd.Environ()
 	for key, value := range c.Env {
-		cmd.Env = append(cmd.Env, key+"="+os.ExpandEnv(value))
+		if !c.literal {
+			value = os.ExpandEnv(value)
+		}
+		cmd.Env = append(cmd.Env, key+"="+value)
 	}
 	in, err := cmd.StdinPipe()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		_ = in.Close()
-		return err
+		return nil, err
 	}
 	if err = cmd.Start(); err != nil {
-		return err
+		return nil, err
 	}
 	p.cmd, p.in = cmd, in
 	p.startStream(ctx, out)
-	return s.initialize(ctx, name, p)
+	return p, nil
 }
 
 func (s *Set) initialize(ctx context.Context, name string, p *server) error {

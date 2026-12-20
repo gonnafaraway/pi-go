@@ -14,11 +14,12 @@ import (
 // A listing is built away from the active tools. A rejected page, duplicate
 // name or interrupted request leaves the previous complete listing in place.
 type listing struct {
-	tools   []agent.Tool
-	info    []ToolInfo
-	names   map[string]string
-	modes   map[string]string
-	headers map[string][]headerBinding
+	descriptions []ToolDescription
+	tools        []agent.Tool
+	info         []ToolInfo
+	names        map[string]string
+	modes        map[string]string
+	headers      map[string][]headerBinding
 }
 
 var invalidToolChar = regexp.MustCompile(`[^a-zA-Z0-9_]`)
@@ -29,10 +30,7 @@ func (p *server) listTools(ctx context.Context) (*listing, error) {
 	seen := map[string]bool{}
 	for {
 		var page struct {
-			Tools []struct {
-				Name, Description string
-				InputSchema       object
-			}
+			Tools      []ToolDescription
 			NextCursor string
 		}
 		if err := p.request(ctx, "tools/list", params, &page); err != nil {
@@ -53,6 +51,14 @@ func (p *server) listTools(ctx context.Context) (*listing, error) {
 				if len(headers) > 0 {
 					out.headers[t.Name] = headers
 				}
+			}
+			if p.events != nil {
+				if _, exists := out.names[t.Name]; exists {
+					return nil, fmt.Errorf("duplicate MCP tool %q", t.Name)
+				}
+				out.names[t.Name] = t.Name
+				out.descriptions = append(out.descriptions, t)
+				continue
 			}
 			key := invalidToolChar.ReplaceAllString("mcp__"+p.name+"__"+t.Name, "_")
 			if _, ok := out.names[key]; ok {
@@ -112,7 +118,7 @@ func (s *Set) watch(ctx context.Context) {
 			continue
 		}
 		if p.listenChanges {
-			s.watchers.Go(func() { p.watchTools(ctx) })
+			s.watchers.Go(func() { p.watchChanges(ctx) })
 		}
 		s.watchers.Go(func() {
 			for {
