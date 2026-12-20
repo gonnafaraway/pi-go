@@ -44,6 +44,7 @@ type Input struct {
 	RequestID  string
 	WhenBusy   string
 	RejectIdle bool
+	Notify     *SubmissionNotify `json:",omitempty"`
 	// AbandonOnRestart ends this work when a later harness first schedules.
 	// Steering messages already admitted into a turn share that turn's lifetime.
 	AbandonOnRestart bool `json:",omitempty"`
@@ -77,10 +78,12 @@ type checkpoint struct {
 	Trace  telemetry.Carrier
 	Format int
 	View
-	Owned            []childLink                      `json:",omitempty"`
-	Outcome          *Result                          `json:",omitempty"`
-	AbandonOnRestart bool                             `json:",omitempty"`
-	Aborting         bool                             `json:",omitempty"`
+	Owned            []childLink                 `json:",omitempty"`
+	Outcome          *Result                     `json:",omitempty"`
+	AbandonOnRestart bool                        `json:",omitempty"`
+	Aborting         bool                        `json:",omitempty"`
+	Notify           map[string]SubmissionNotify `json:",omitempty"`
+	settlements      []settlement
 	Signals          map[string]map[string]signalMemo `json:",omitempty"`
 	Queue            []request
 	Active           []string
@@ -367,6 +370,9 @@ func (c Conversation) traceSubmission(
 }
 
 func validateInput(input Input) error {
+	if input.Notify != nil && !input.Notify.valid() {
+		return ErrSignalInvalid
+	}
 	if input.Text == "" && len(input.Images) == 0 {
 		return errors.New("empty submission")
 	}

@@ -252,6 +252,11 @@ func (h *Harness) commit(states ...*checkpoint) error {
 	if h.closed {
 		return ErrClosed
 	}
+	var err error
+	states, err = h.withSettlements(states)
+	if err != nil {
+		return err
+	}
 	now := time.Now().UnixMilli()
 	batch := make([]record, len(states))
 	for i, state := range states {

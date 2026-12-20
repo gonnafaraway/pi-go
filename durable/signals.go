@@ -128,23 +128,33 @@ func (s Signal[T]) Deliver(target Submission, key string, value T) (SignalResult
 	case err != nil:
 		return "", err
 	}
-	m := state.Signals[target.id][name]
-	switch {
-	case len(m.Value) > 0:
-		return SignalDuplicate, nil
-	case m.Expired:
-		return SignalClosed, nil
-	case m.due():
-		return SignalClosed, h.saveSignal(state, target.id, name, signalMemo{Expired: true})
-	default:
-		if err := h.saveSignal(state, target.id, name, next); err != nil {
+	result, changed := state.deliver(target.id, name, next)
+	if changed {
+		if err := h.commit(state); err != nil {
 			return "", err
 		}
-		return SignalDelivered, nil
+	}
+	return result, nil
+}
+
+// deliver only edits the supplied checkpoint. Its caller owns the transaction.
+func (s *checkpoint) deliver(id, name string, next signalMemo) (SignalResult, bool) {
+	m := s.Signals[id][name]
+	switch {
+	case len(m.Value) > 0:
+		return SignalDuplicate, false
+	case m.Expired:
+		return SignalClosed, false
+	case m.due():
+		s.putSignal(id, name, signalMemo{Expired: true})
+		return SignalClosed, true
+	default:
+		s.putSignal(id, name, next)
+		return SignalDelivered, true
 	}
 }
 
-// signalTarget and saveSignal run under the harness lock. User-provided
+// signalTarget runs under the harness lock. User-provided
 // decoding, migration and validation always run outside the critical section.
 func (s Submission) signalTarget() (*checkpoint, error) {
 	h := s.conversation.h
@@ -155,17 +165,21 @@ func (s Submission) signalTarget() (*checkpoint, error) {
 	if err != nil {
 		return nil, err
 	}
-	result, ok := state.Results[s.id]
-	if !ok {
-		return nil, ErrNotFound
-	}
-	if result.Status != "pending" || ((state.Aborting || state.Outcome != nil) && slices.Contains(state.Active, s.id)) {
-		return nil, ErrSignalClosed
-	}
-	return state, nil
+	return state, state.checkSignalTarget(s.id)
 }
 
-func (h *Harness) saveSignal(state *checkpoint, id, name string, m signalMemo) error {
+func (state *checkpoint) checkSignalTarget(id string) error {
+	result, ok := state.Results[id]
+	if !ok {
+		return ErrNotFound
+	}
+	if result.Status != "pending" || ((state.Aborting || state.Outcome != nil) && slices.Contains(state.Active, id)) {
+		return ErrSignalClosed
+	}
+	return nil
+}
+
+func (state *checkpoint) putSignal(id, name string, m signalMemo) {
 	if state.Signals == nil {
 		state.Signals = make(map[string]map[string]signalMemo)
 	}
@@ -173,7 +187,6 @@ func (h *Harness) saveSignal(state *checkpoint, id, name string, m signalMemo) e
 		state.Signals[id] = make(map[string]signalMemo)
 	}
 	state.Signals[id][name] = m
-	return h.commit(state)
 }
 
 func (m signalMemo) due() bool {
@@ -199,7 +212,8 @@ func (s Submission) observeSignal(name string, deadline time.Time) (signalMemo, 
 		m = signalMemo{Expired: true}
 	}
 	if !ok || m.Expired {
-		if err := h.saveSignal(state, s.id, name, m); err != nil {
+		state.putSignal(s.id, name, m)
+		if err := h.commit(state); err != nil {
 			return signalMemo{}, nil, err
 		}
 	}

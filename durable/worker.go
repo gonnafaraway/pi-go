@@ -29,6 +29,12 @@ func (s *checkpoint) admit(req request) {
 		s.Trace = req.Input.Carrier
 		s.AbandonOnRestart = req.Input.AbandonOnRestart
 	}
+	if req.Input.Notify != nil {
+		if s.Notify == nil {
+			s.Notify = make(map[string]SubmissionNotify)
+		}
+		s.Notify[req.ID] = *req.Input.Notify
+	}
 	s.Active = append(s.Active, req.ID)
 }
 
@@ -51,6 +57,10 @@ func (s *checkpoint) settle(answer *pi.Message, reason string) {
 	}
 	for _, id := range s.Active {
 		s.Results[id] = Result{ID: id, Status: status, Answer: answer, Reason: reason}
+		if target, ok := s.Notify[id]; ok {
+			s.settlements = append(s.settlements, settlement{target: target, result: s.Results[id]})
+			delete(s.Notify, id)
+		}
 		delete(s.Signals, id)
 	}
 	s.Aborting = false
