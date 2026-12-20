@@ -17,12 +17,15 @@ type branchFiles struct {
 
 // BranchMove captures both ends of a navigation without changing the selected leaf.
 type BranchMove struct {
-	Messages     []agent.Message
-	Draft        string
-	log          *Log
-	from, target *string
-	revision     int
-	files        branchFiles
+	TargetID         string
+	CommonAncestorID *string
+	Entries          []*Entry
+	messages         []agent.Message
+	Draft            string
+	log              *Log
+	from, target     *string
+	revision         int
+	files            branchFiles
 }
 
 func (l *Log) PlanMove(id string) (*BranchMove, error) {
@@ -31,14 +34,34 @@ func (l *Log) PlanMove(id string) (*BranchMove, error) {
 	if err != nil {
 		return nil, err
 	}
-	move := &BranchMove{log: l, from: l.parent, target: next.parent, Draft: draft, revision: len(l.entries)}
+	move := &BranchMove{
+		TargetID: id,
+		log:      l,
+		from:     l.parent,
+		target:   next.parent,
+		Draft:    draft,
+		revision: len(l.entries),
+	}
 	left, right := l.branchRefs(l.parent), l.branchRefs(next.parent)
 	for len(left) > 0 && len(right) > 0 && left[0] == right[0] {
+		move.CommonAncestorID = &left[0].ID
 		left, right = left[1:], right[1:]
 	}
-	path := projectEntries(left, contextEdits(left), true)
-	move.collect(path)
+	move.Entries = left
+	if move.Entries == nil {
+		move.Entries = []*Entry{}
+	}
 	return move, nil
+}
+
+// Messages projects the outgoing branch only if the caller needs a model
+// summary. A cancelled move or a supplied summary needs no transcript copy.
+func (m *BranchMove) Messages() []agent.Message {
+	if m.messages == nil {
+		m.messages = []agent.Message{}
+		m.collect(projectEntries(m.Entries, contextEdits(m.Entries), true))
+	}
+	return m.messages
 }
 
 func (m *BranchMove) collect(path []*Entry) {
@@ -46,7 +69,7 @@ func (m *BranchMove) collect(path []*Entry) {
 	for _, entry := range path {
 		switch entry.Type {
 		case "compaction", "branch_summary":
-			m.Messages = append(m.Messages, agent.Message{Role: "user", Content: agent.Text(entry.Summary)})
+			m.messages = append(m.messages, agent.Message{Role: "user", Content: agent.Text(entry.Summary)})
 			var prior branchFiles
 			if entry.Type == "branch_summary" && !entry.FromHook && json.Unmarshal(entry.Details, &prior) == nil {
 				for _, p := range prior.Read {
@@ -68,7 +91,7 @@ func (m *BranchMove) collect(path []*Entry) {
 			case "assistant":
 				collectPaths(msg.Content, read, modified)
 			}
-			m.Messages = append(m.Messages, msg)
+			m.messages = append(m.messages, msg)
 		}
 	}
 	for path := range modified {
@@ -101,26 +124,47 @@ func collectPaths(blocks []agent.Block, read, modified map[string]bool) {
 	}
 }
 
+// SameLeaf excludes a user message that restores a draft at its parent.
+func (m *BranchMove) SameLeaf() bool {
+	return m.from != nil && m.target != nil && *m.from == m.TargetID && *m.target == m.TargetID
+}
+
+// Select activates the planned destination without adding a checkpoint.
+func (m *BranchMove) Select() error {
+	if len(m.log.entries) != m.revision || m.log.parent != m.from {
+		return errors.New("session changed during navigation")
+	}
+	m.log.parent = m.target
+	return nil
+}
+
 // Commit appends the summary at the destination. A failed write leaves the
 // source active. Reject stale plans if another operation changed this log.
 func (m *BranchMove) Commit(summary string, usage *agent.Usage) error {
-	l := m.log
-	if len(l.entries) != m.revision || l.parent != m.from {
-		return errors.New("session changed during navigation")
-	}
-	if strings.TrimSpace(summary) == "" || m.from == nil {
-		return errors.New("missing branch summary or source")
-	}
+	m.Messages()
 	details, err := json.Marshal(m.files)
 	if err != nil {
 		return err
 	}
-	l.parent = m.target
-	err = l.appendEntry(
-		Entry{Type: "branch_summary", FromID: *m.from, Summary: summary, Details: details, Usage: usage},
-	)
-	if err != nil {
-		l.parent = m.from
+	return m.commit(Entry{Summary: summary, Details: details, Usage: usage})
+}
+
+func (m *BranchMove) CommitExtension(summary string, details json.RawMessage, usage *agent.Usage) error {
+	return m.commit(Entry{Summary: summary, Details: details, Usage: usage, FromHook: true})
+}
+
+func (m *BranchMove) commit(entry Entry) error {
+	if strings.TrimSpace(entry.Summary) == "" || m.from == nil {
+		return errors.New("missing branch summary or source")
 	}
-	return err
+	if err := m.Select(); err != nil {
+		return err
+	}
+	entry.Type = "branch_summary"
+	entry.FromID = *m.from
+	if err := m.log.appendEntry(entry); err != nil {
+		m.log.parent = m.from
+		return err
+	}
+	return nil
 }

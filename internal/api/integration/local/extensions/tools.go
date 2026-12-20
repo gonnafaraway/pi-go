@@ -120,9 +120,6 @@ func (s *Set) Observe(ctx context.Context, event agent.Event) []string {
 			if event.Type == "agent_settled" {
 				data["aborted"] = event.Aborted
 			}
-			if event.Type == "session_start" {
-				data["reason"] = "startup"
-			}
 		}
 		lines, err := rt.call(ctx, data, new(any))
 		if err != nil {

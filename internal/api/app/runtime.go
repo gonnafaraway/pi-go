@@ -45,18 +45,24 @@ func (r *sessionRuntime) commandNames() []string {
 	return names
 }
 
-func (r *sessionRuntime) notify(kind string) {
+func (r *sessionRuntime) sessionEvent(ctx context.Context, event chat.SessionEvent) chat.SessionDecision {
 	if r.current == nil || r.current.hooks == nil {
-		return
+		return chat.SessionDecision{}
 	}
-	for _, note := range r.current.hooks.Observe(r.ctx, agent.Event{Type: kind}) {
+	decision, notes := r.current.hooks.SessionEvent(ctx, event)
+	for _, note := range notes {
 		_, _ = fmt.Fprintln(r.stderr, note)
 	}
+	return decision
 }
 
 func (r *sessionRuntime) close() {
+	r.shutdown("quit")
+}
+
+func (r *sessionRuntime) shutdown(reason string) {
 	if r.current != nil {
-		r.notify("session_shutdown")
+		r.sessionEvent(r.ctx, chat.SessionEvent{Type: "session_shutdown", Reason: reason})
 		r.current.servers.Close()
 		r.current = nil
 	}
@@ -81,17 +87,25 @@ func (r *sessionRuntime) loadPrepared(o env.Options, loader extensions.Loader) e
 	if err != nil {
 		return err
 	}
-	r.close()
+	r.shutdown("reload")
 	r.current = next
 	return nil
 }
 
 func (r *sessionRuntime) bind(c *chat.Chat, control *controller) {
+	r.bindSession(c, control, "startup")
+}
+
+func (r *sessionRuntime) bindSession(c *chat.Chat, control *controller, reason string) {
 	control.setPrompt(r.current.prompt, control.CurrentModel())
+	c.SetSessionHandler(nil)
 	c.SetObserver(nil)
 	if r.current.hooks != nil {
 		c.SetObserver(r.current.hooks.Observe)
-		r.notify("session_start")
+		if r.current.hooks.HasSessionEvents() {
+			c.SetSessionHandler(r.sessionEvent)
+			c.StartSession(r.ctx, reason, "")
+		}
 	}
 	c.SetExpander(r.current.library.Expand)
 	c.SetReload(func() ([]string, error) {
@@ -102,7 +116,7 @@ func (r *sessionRuntime) bind(c *chat.Chat, control *controller) {
 		control.client.Lookup = control.registry.LookupChat
 		control.initial.Lookup = control.registry.LookupChat
 		c.SetTools(r.current.active)
-		r.bind(c, control)
+		r.bindSession(c, control, "reload")
 		return append([]string{}, r.current.options.ThemeFiles...), nil
 	})
 }

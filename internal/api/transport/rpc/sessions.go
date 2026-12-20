@@ -1,6 +1,7 @@
 package rpc
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -10,7 +11,7 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/api/usecase/chat"
 )
 
-func (s *server) sessionCommand(r request) (any, error) {
+func (s *server) sessionCommand(ctx context.Context, r request) (any, error) {
 	log := s.state.Log
 	if log == nil {
 		return nil, fmt.Errorf("unsupported command %q", r.Type)
@@ -21,6 +22,7 @@ func (s *server) sessionCommand(r request) (any, error) {
 	var next *session.Log
 	var err error
 	response := object{"cancelled": false}
+	var reason string
 	switch r.Type {
 	case "set_session_name":
 		return nil, log.Rename(r.Name)
@@ -48,10 +50,22 @@ func (s *server) sessionCommand(r request) (any, error) {
 		}
 		return object{"path": path}, nil
 	case "new_session":
+		reason = "new"
+		if s.chat.BeforeSwitch(ctx, reason, "") {
+			return object{"cancelled": true}, nil
+		}
 		next, err = log.New(r.ParentSession)
 	case "switch_session":
+		reason = "resume"
+		if s.chat.BeforeSwitch(ctx, reason, r.SessionPath) {
+			return object{"cancelled": true}, nil
+		}
 		next, err = session.Load(r.SessionPath)
 	case "clone", "fork":
+		reason = "fork"
+		if s.chat.BeforeFork(ctx, r.EntryID, r.Type == "clone", log.Leaf()) {
+			return object{"cancelled": true}, nil
+		}
 		var text string
 		next, text, err = log.Fork(r.EntryID, r.Type == "clone")
 		if r.Type == "fork" {
@@ -80,10 +94,12 @@ func (s *server) sessionCommand(r request) (any, error) {
 	if len(removed.Steering)+len(removed.FollowUp) > 0 {
 		s.publishQueue()
 	}
+	s.chat.ShutdownSession(ctx, reason, next.Path)
 	s.state.Log = next
 	s.state.ID = next.ID
 	s.state.Path = next.Path
 	s.history = append([]agent.Message{}, next.History()...)
 	s.chat.Switch(next, next.History())
+	s.chat.StartSession(ctx, reason, log.Path)
 	return response, nil
 }

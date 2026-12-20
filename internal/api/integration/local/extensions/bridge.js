@@ -22,6 +22,10 @@
     "tool_execution_update",
     "session_start",
     "session_shutdown",
+    "session_before_switch",
+    "session_before_fork",
+    "session_before_tree",
+    "session_tree",
   ])
     hooks[name] = [];
   const primitive =
@@ -258,6 +262,18 @@
           }
         } catch (error) {
           notes.push("project_trust error: " + String(error));
+        }
+      }
+    } else if (e.type.startsWith("session_")) {
+      for (const hook of [...hooks[e.type]]) {
+        try {
+          const decision = await hook(e, ctx);
+          if (decision && e.type.startsWith("session_before_")) {
+            result = decision;
+            if (decision.cancel === true) break;
+          }
+        } catch (error) {
+          notes.push(e.type + " error: " + String(error));
         }
       }
     } else if (e.type === "command") {

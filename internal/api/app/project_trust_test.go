@@ -9,6 +9,7 @@ import (
 
 	"github.com/gonnafaraway/pi-go/internal/api/env"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/local/extensions"
+	"github.com/gonnafaraway/pi-go/internal/api/usecase/chat"
 )
 
 func trustFixture(t *testing.T, source string) string {
@@ -69,14 +70,14 @@ func TestStartupTrust(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer r.close()
-	r.notify("session_start")
+	r.sessionEvent(t.Context(), chat.SessionEvent{Type: "session_start", Reason: "startup"})
 	if !strings.Contains(notes.String(), "policy calls 1") {
 		t.Fatal(notes.String())
 	}
 	if err = r.load(); err != nil {
 		t.Fatal(err)
 	}
-	r.notify("session_start")
+	r.sessionEvent(t.Context(), chat.SessionEvent{Type: "session_start", Reason: "startup"})
 	if !strings.Contains(notes.String(), "policy calls 0") {
 		t.Fatal(notes.String(), err)
 	}

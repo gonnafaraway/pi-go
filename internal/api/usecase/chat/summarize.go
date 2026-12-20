@@ -22,6 +22,7 @@ func (c *Chat) SummarizeBranch(
 	messages []agent.Message,
 	reserve int,
 	instructions string,
+	replaceInstructions bool,
 ) (Summary, error) {
 	window := c.window()
 	if window <= 0 {
@@ -41,6 +42,9 @@ func (c *Chat) SummarizeBranch(
 		return Summary{Text: "No content to summarize"}, nil
 	}
 	purpose := "Summarize work on a conversation branch for another coding agent. Preserve the goal, constraints, decisions, changes, file paths, test results and outstanding work. Do not continue the conversation."
+	if replaceInstructions && strings.TrimSpace(instructions) != "" {
+		purpose, instructions = instructions, ""
+	}
 	return c.summarize(ctx, messages[start:], purpose, instructions)
 }
 

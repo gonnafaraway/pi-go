@@ -204,33 +204,52 @@ func (s *screen) note(text string) {
 }
 
 func (s *screen) navigate(cmd, arg string) error {
+	if cmd == "/tree" {
+		return s.navigateTree(arg)
+	}
+	previous := s.log.Path
 	var log *session.Log
 	var err error
+	var reason string
 	switch cmd {
-	case "/import":
-		log, err = session.Import(s.ctx, s.options.Dir, arg, s.options.NoSession)
-	case "/new":
-		log, err = s.log.New("")
-	case "/resume":
-		log, err = session.Load(arg)
-	case "/tree":
-		draft, moveErr := s.log.Navigate(arg)
-		if moveErr != nil {
-			return moveErr
+	case "/import", "/resume":
+		reason = "resume"
+		if s.chat.BeforeSwitch(s.ctx, reason, arg) {
+			s.status = "Session switch cancelled"
+			return nil
 		}
-		s.editor.SetValue(draft)
-		log = s.log
+		if cmd == "/import" {
+			log, err = session.Import(s.ctx, s.options.Dir, arg, s.options.NoSession)
+		} else {
+			log, err = session.Load(arg)
+		}
+	case "/new":
+		reason = "new"
+		if s.chat.BeforeSwitch(s.ctx, reason, "") {
+			s.status = "Session switch cancelled"
+			return nil
+		}
+		log, err = s.log.New("")
 	case "/fork", "/clone":
+		reason = "fork"
+		if s.chat.BeforeFork(s.ctx, arg, cmd == "/clone", s.log.Leaf()) {
+			s.status = "Session fork cancelled"
+			return nil
+		}
 		var draft string
 		log, draft, err = s.log.Fork(arg, cmd == "/clone")
 		if err == nil {
 			s.editor.SetValue(draft)
 		}
+	default:
+		return fmt.Errorf("unknown session command %q", cmd)
 	}
 	if err != nil {
 		return err
 	}
+	s.chat.ShutdownSession(s.ctx, reason, log.Path)
 	s.selectLog(log)
+	s.chat.StartSession(s.ctx, reason, previous)
 	return nil
 }
 

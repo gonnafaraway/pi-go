@@ -292,7 +292,7 @@ func (s *server) handle(ctx context.Context, r request) (any, error) {
 		s.publishQueue()
 		return object{"disposition": "queued"}, nil
 	default:
-		return s.sessionCommand(r)
+		return s.sessionCommand(ctx, r)
 	}
 }
 

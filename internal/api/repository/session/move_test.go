@@ -44,9 +44,9 @@ func TestBranchSummarySwitch(t *testing.T) {
 		Entry{Type: "message", Message: &agent.Message{Role: "toolResult", Content: agent.Text("private output")}},
 	)
 	move, err := log.PlanMove(target)
-	if err != nil || len(move.Messages) != 5 || Text(move.Messages[1]) != "replacement" ||
-		Text(move.Messages[2]) != "prior" ||
-		Text(move.Messages[3]) != "boundary" ||
+	if err != nil || len(move.Messages()) != 5 || Text(move.Messages()[1]) != "replacement" ||
+		Text(move.Messages()[2]) != "prior" ||
+		Text(move.Messages()[3]) != "boundary" ||
 		*log.Leaf() != from {
 		t.Fatal(move, err)
 	}
@@ -77,7 +77,7 @@ func TestBranchSummaryRollback(t *testing.T) {
 	}
 	current := *log.Leaf()
 	move, err := log.PlanMove(current)
-	if err != nil || move.Draft != "restore" || len(move.Messages) != 1 {
+	if err != nil || move.Draft != "restore" || len(move.Messages()) != 1 {
 		t.Fatal(move, err)
 	}
 	log.Path = filepath.Join(t.TempDir(), "missing", "target")
