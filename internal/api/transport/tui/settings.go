@@ -14,6 +14,22 @@ import (
 
 const settingsHelp = "↑↓ select   Enter change and save   Type to filter   Esc back"
 
+type networkSettings interface {
+	SetTransport(string)
+	SetHTTPIdleTimeout(time.Duration)
+}
+
+func httpIdleLabel(d time.Duration) string {
+	switch d {
+	case 0:
+		return "disabled"
+	case time.Minute, 2 * time.Minute, 5 * time.Minute:
+		return fmt.Sprintf("%d min", d/time.Minute)
+	default:
+		return fmt.Sprintf("%g sec", d.Seconds())
+	}
+}
+
 func (s *screen) openSettings() {
 	p := &treePicker{command: "/settings", hint: settingsHelp}
 	steer, follow, _ := s.queue.State()
@@ -31,6 +47,15 @@ func (s *screen) openSettings() {
 	if s.model != nil {
 		toggle("retry.enabled", "Auto retry", !s.options.NoRetry)
 	}
+	if _, ok := s.model.(networkSettings); ok {
+		add("transport", "Transport", s.options.Transport)
+		add("httpIdleTimeoutMs", "HTTP idle timeout", httpIdleLabel(s.options.HTTPIdleTimeout))
+	}
+	destination := s.options.SessionShareDestination
+	if destination == "" {
+		destination = "auto"
+	}
+	add("sessionShareDestination", "Share destination", destination)
 	toggle("hideThinkingBlock", "Show thinking", s.showThinking)
 	toggle("collapseChangelog", "Collapse changelog", s.options.CollapseChangelog)
 	add("steeringMode", "Steering", steer)
@@ -90,6 +115,28 @@ func (s *screen) updateSetting(key string) {
 		enabled := s.options.NoRetry
 		value = enabled
 		apply = func() { s.model.SetRetry(enabled); s.options.NoRetry = !enabled }
+	case "transport", "httpIdleTimeoutMs":
+		model, ok := s.model.(networkSettings)
+		if !ok {
+			return
+		}
+		if key == "transport" {
+			next := cycle(s.options.Transport, "sse", "websocket", "websocket-cached", "auto")
+			value = next
+			apply = func() { s.options.Transport = next; model.SetTransport(next) }
+		} else {
+			next := cycle(s.options.HTTPIdleTimeout, 30*time.Second, time.Minute, 2*time.Minute, 5*time.Minute, 0)
+			value = next.Milliseconds()
+			apply = func() { s.options.HTTPIdleTimeout = next; model.SetHTTPIdleTimeout(next) }
+		}
+	case "sessionShareDestination":
+		current := s.options.SessionShareDestination
+		if current == "" {
+			current = "auto"
+		}
+		next := cycle(current, "auto", "gist", "radius")
+		value = next
+		apply = func() { s.options.SessionShareDestination = next }
 	case "collapseChangelog":
 		next := !s.options.CollapseChangelog
 		value = next

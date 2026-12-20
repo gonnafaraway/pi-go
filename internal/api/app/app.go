@@ -270,6 +270,7 @@ func (r *sessionRuntime) run(in *os.File, out io.Writer, fullscreen bool) error 
 func newClient(o env.Options) *llm.Client {
 	return &llm.Client{
 		Socket: new(llm.CodexSession), Transport: o.Transport,
+		HTTPIdleTimeout: o.HTTPIdleTimeout, WebSocketConnectTimeout: o.WebSocketConnectTimeout,
 		Lookup:  o.Registry.LookupChat,
 		Bedrock: o.Bedrock,
 		Token:   o.Token,

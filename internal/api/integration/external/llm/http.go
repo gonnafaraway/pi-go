@@ -88,7 +88,7 @@ func (c Client) setHeaders(req *http.Request, history []agent.Message) {
 func (c Client) do(req *http.Request) (*http.Response, error) {
 	client := *c.HTTP
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	return client.Do(req)
+	return doWithIdleTimeout(&client, req, c.HTTPIdleTimeout)
 }
 
 // Only retry before handing the first byte to the stream decoder.

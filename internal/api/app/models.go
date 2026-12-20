@@ -4,6 +4,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
@@ -136,4 +137,17 @@ func (c *controller) Levels() []string {
 	return []string{"off", "minimal", "low", "medium", "high", "xhigh", "max"}
 }
 func (c *controller) SetLevel(level string) { c.client.Thinking = level }
+func (c *controller) SetTransport(transport string) {
+	if c.client.Socket != nil && c.client.Transport != transport {
+		c.client.Socket.Reset()
+	}
+	c.client.Transport = transport
+	c.initial.Transport = transport
+}
+
+func (c *controller) SetHTTPIdleTimeout(d time.Duration) {
+	c.client.HTTPIdleTimeout = d
+	c.initial.HTTPIdleTimeout = d
+}
+
 func (c *controller) SetRetry(enabled bool) { c.client.DisableRetry = !enabled }

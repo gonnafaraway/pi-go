@@ -11,6 +11,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
@@ -21,6 +22,8 @@ import (
 
 // Options holds the merged command line, profile and trusted project settings.
 type Options struct {
+	HTTPIdleTimeout         time.Duration
+	WebSocketConnectTimeout *time.Duration
 	Display                 DisplayOptions
 	ImagePolicy             *attachment.Policy
 	BlockImages             bool

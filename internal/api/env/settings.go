@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/gonnafaraway/pi-go/internal/api/service/attachment"
 )
@@ -19,6 +20,8 @@ type BranchSummarySettings struct {
 }
 
 type settings struct {
+	HTTPIdleTimeoutMS          json.RawMessage
+	WebSocketConnectTimeoutMS  json.RawMessage
 	EditorPaddingX             int
 	OutputPad                  *int
 	FullscreenWheelScrollLines json.RawMessage
@@ -220,9 +223,25 @@ func (o *Options) configure(f *flag.FlagSet, trust *TrustPolicy) error {
 	default:
 		return errors.New("transport must be auto, websocket, websocket-cached or sse")
 	}
+	o.HTTPIdleTimeout, err = timeoutSetting("httpIdleTimeoutMs", cfg.HTTPIdleTimeoutMS, 5*time.Minute)
+	if err != nil {
+		return err
+	}
+	if len(cfg.WebSocketConnectTimeoutMS) > 0 {
+		timeout, err := timeoutSetting("websocketConnectTimeoutMs", cfg.WebSocketConnectTimeoutMS, 0)
+		if err != nil {
+			return err
+		}
+		o.WebSocketConnectTimeout = &timeout
+	}
 	o.ResourceDirs = dirs
 	o.ExternalEditor = cfg.ExternalEditor
-	o.SessionShareDestination = cfg.SessionShareDestination
+	switch cfg.SessionShareDestination {
+	case "radius", "gist":
+		o.SessionShareDestination = cfg.SessionShareDestination
+	default:
+		o.SessionShareDestination = "auto"
+	}
 	o.HideThinkingBlock = cfg.HideThinkingBlock
 	o.CollapseChangelog = cfg.CollapseChangelog
 	o.Display = cfg.display()

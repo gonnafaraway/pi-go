@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
@@ -19,6 +20,8 @@ import (
 )
 
 type Client struct {
+	HTTPIdleTimeout                       time.Duration
+	WebSocketConnectTimeout               *time.Duration
 	Instructions                          agent.PromptSections
 	Socket                                *CodexSession
 	Transport                             string

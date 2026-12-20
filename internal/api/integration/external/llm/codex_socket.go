@@ -39,6 +39,15 @@ type codexSocket struct {
 	previous continuation
 }
 
+// Reset drops idle state and a remembered HTTP fallback when the user
+// explicitly changes the preferred transport between turns.
+func (s *CodexSession) Reset() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.evict()
+	s.fallback = [sha256.Size]byte{}
+}
+
 func (s *CodexSession) evict() {
 	if s.idle != nil {
 		s.timer.Stop()
@@ -141,7 +150,11 @@ func (c Client) socketRequest(ctx context.Context, endpoint string, data []byte)
 		return request, err
 	}
 	request.key = sha256.Sum256(identity)
-	request.dialer = websocket.Dialer{HandshakeTimeout: 15 * time.Second, Proxy: http.ProxyFromEnvironment}
+	timeout := 15 * time.Second
+	if c.WebSocketConnectTimeout != nil {
+		timeout = *c.WebSocketConnectTimeout
+	}
+	request.dialer = websocket.Dialer{HandshakeTimeout: timeout, Proxy: http.ProxyFromEnvironment}
 	if transport, ok := c.HTTP.Transport.(*http.Transport); ok {
 		request.dialer.Proxy = transport.Proxy
 		request.dialer.NetDialContext = transport.DialContext

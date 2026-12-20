@@ -15,6 +15,51 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/api/usecase/chat"
 )
 
+type networkPicker struct {
+	pickerModels
+	transport string
+	idle      time.Duration
+}
+
+func (m *networkPicker) SetTransport(value string)              { m.transport = value }
+func (m *networkPicker) SetHTTPIdleTimeout(value time.Duration) { m.idle = value }
+
+func TestNetworkSettings(t *testing.T) {
+	dir := t.TempDir()
+	log := new(session.Log)
+	opts := env.Options{AgentDir: dir, HTTPIdleTimeout: 5 * time.Minute, Transport: "auto"}
+	model := new(networkPicker)
+	s := newScreen(t.Context(), opts, chat.New(echo{}, echo{}, log, nil), log, model)
+	s.openSettings()
+	for _, tc := range []struct {
+		d     time.Duration
+		label string
+	}{
+		{0, "disabled"}, {30 * time.Second, "30 sec"}, {time.Minute, "1 min"}, {2 * time.Minute, "2 min"}, {5 * time.Minute, "5 min"},
+	} {
+		s.updateSetting("httpIdleTimeoutMs")
+		if model.idle != tc.d || httpIdleLabel(model.idle) != tc.label {
+			t.Fatal(model.idle, tc)
+		}
+	}
+	s.updateSetting("httpIdleTimeoutMs")
+	for _, want := range []string{"sse", "websocket", "websocket-cached", "auto", "sse"} {
+		s.updateSetting("transport")
+		if model.transport != want {
+			t.Fatal(model.transport)
+		}
+	}
+	s.updateSetting("sessionShareDestination")
+	if s.options.SessionShareDestination != "gist" {
+		t.Fatal(s.options.SessionShareDestination)
+	}
+	s.updateSetting("sessionShareDestination")
+	cfg, err := env.Parse([]string{"--agent-dir", dir, "--no-approve", "--provider", "ollama"}, io.Discard)
+	if err != nil || cfg.SessionShareDestination != "radius" || cfg.Transport != "sse" || cfg.HTTPIdleTimeout != 0 {
+		t.Fatal(err, cfg.SessionShareDestination, cfg.Transport, cfg.HTTPIdleTimeout)
+	}
+}
+
 func TestSettingsRoundTrip(t *testing.T) {
 	dir := t.TempDir()
 	log := new(session.Log)

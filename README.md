@@ -109,6 +109,7 @@ These checks cover the `main` branch. For the features in the latest tagged buil
 | [Strict tool calls](benchmarks/strict-schema.mjs) | Pi AI and Go agreed on **38 schemas**. Local Anthropic and Bedrock fixtures verified that retries preserve required constraints. |
 | [MCP](docs/guide.md#mcp-tools) | **44 server configuration decisions**, **6 authentication scenarios** and **7 output fixtures** matched Pi. Six simultaneous HTTP 401 responses triggered one refresh. A running chat picked up a sign-in from a separate Pi process on its next turn. |
 | [Live write previews](benchmarks/README.md#streaming-markdown) | The terminal matched Pi's path and file content at **264 points** in four streamed calls, including incomplete escapes and Unicode. |
+| [Long responses](docs/guide.md#responses-and-attachments) | A simulated response with four-minute gaps passed the five-minute idle limit across **12 minutes of network time**. The same test suite catches stalled headers and bodies. |
 | [Evaluations](evals/testdata/report.txt) | Text and JSON reports match Pi fixtures for three evaluation sets, including missing and duplicate observations. |
 | [Sessions](benchmarks/README.md#session-interoperability) | A two-way fixture covers **11 entry types**. Extensions can [veto a switch or supply a branch summary](docs/port.md#session-navigation). |
 | [Process pipes](docs/guide.md#process-pipes) | Pi's original client round-tripped **5 MiB** of binary input on Windows and Linux with separate stderr, ordered EOF and cancellation. |

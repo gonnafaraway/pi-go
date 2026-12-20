@@ -9,7 +9,6 @@ type RetrySettings struct {
 func defaultRetry() RetrySettings {
 	cfg := RetrySettings{MaxRetries: 3, BaseDelayMS: 2000, MaxAgentDelayMS: 60000}
 	cfg.Provider.MaxRetryDelayMS = 60000
-	cfg.Provider.TimeoutMS = 300000
 	return cfg
 }
 
