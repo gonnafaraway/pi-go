@@ -23,6 +23,11 @@ func (files Files) Login(ctx context.Context, name string, local bool, prompt fu
 	if err != nil {
 		return 0, err
 	}
+	return a.login(ctx, spec, prompt)
+}
+
+func (a account) login(ctx context.Context, spec config, prompt func(string) error) (int, error) {
+	name := a.name
 	if _, err := oauthURL(a.server); err != nil {
 		return 0, err
 	}

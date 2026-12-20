@@ -89,7 +89,7 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 		}
 		o.Token = loginRequired
 	}
-	runtime := &sessionRuntime{ctx: ctx, base: o, stderr: stderr}
+	runtime := &sessionRuntime{ctx: ctx, base: o, stderr: stderr, interactive: fullscreen}
 	runtime.base.Extensions, runtime.base.Prompts, runtime.base.Skills = inputs.extensions, inputs.prompts, inputs.skills
 	if err = runtime.loadPrepared(o, startup); err != nil {
 		return err

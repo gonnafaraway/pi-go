@@ -44,8 +44,8 @@ func (s *screen) submit(text string, follow bool) tea.Cmd {
 	s.editor.Reset()
 	if isAccountCommand(text) {
 		name, _, _ := strings.Cut(text, " ")
-		if name != "/login" && name != "/logout" {
-			s.status = "Use /login or /logout and choose a provider"
+		if name != "/login" && name != "/logout" && name != "/mcp" {
+			s.status = "Use /login, /logout or /mcp with a space before the argument"
 			return nil
 		}
 	}

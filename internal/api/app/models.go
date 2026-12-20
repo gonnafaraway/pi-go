@@ -15,6 +15,7 @@ import (
 var _ chat.ModelControl = (*controller)(nil)
 
 type controller struct {
+	mcpControl
 	agentDir       string
 	explicitAccess bool
 	fixedEndpoint  bool

@@ -87,13 +87,17 @@ type Files struct {
 	AgentDir string
 }
 
-func (files Files) Connect(ctx context.Context, local chat.Tools) (*Set, error) {
-	set := &Set{
+func newToolSet(local chat.Tools) *Set {
+	return &Set{
 		resources: map[string]*server{},
 		local:     local,
 		defs:      slices.Clone(local.Definitions()),
 		bindings:  map[string]binding{},
 	}
+}
+
+func (files Files) Connect(ctx context.Context, local chat.Tools) (*Set, error) {
+	set := newToolSet(local)
 	if files.Paths == "" {
 		return set, nil
 	}
@@ -101,7 +105,7 @@ func (files Files) Connect(ctx context.Context, local chat.Tools) (*Set, error) 
 	if err != nil {
 		return nil, err
 	}
-	return set.connect(ctx, servers)
+	return set.connect(ctx, servers, nil)
 }
 
 func (set *Set) load(files Files) (map[string]config, error) {
@@ -148,13 +152,17 @@ func (set *Set) load(files Files) (map[string]config, error) {
 	return servers, nil
 }
 
-func (set *Set) connect(ctx context.Context, servers map[string]config) (*Set, error) {
+func (set *Set) connect(ctx context.Context, servers map[string]config, failures map[string]string) (*Set, error) {
 	for _, name := range slices.Sorted(maps.Keys(servers)) {
 		spec := servers[name]
 		if spec.Enabled != nil && !*spec.Enabled {
 			continue
 		}
 		if err := set.add(ctx, name, spec); err != nil {
+			if failures != nil && ctx.Err() == nil {
+				failures[name] = connectionState(err)
+				continue
+			}
 			set.Close()
 			return nil, fmt.Errorf("MCP server %q: %w", name, err)
 		}
@@ -195,7 +203,13 @@ func (s *Set) add(ctx context.Context, name string, c config) error {
 	if err != nil {
 		return err
 	}
-	return s.initialize(ctx, name, p)
+	if err := s.initialize(ctx, name, p); err != nil {
+		delete(s.resources, name)
+		p.close()
+		return err
+	}
+	s.servers = append(s.servers, p)
+	return nil
 }
 
 func openServer(ctx context.Context, name string, c config, events *changeQueue) (*server, error) {
@@ -274,7 +288,6 @@ func openServer(ctx context.Context, name string, c config, events *changeQueue)
 }
 
 func (s *Set) initialize(ctx context.Context, name string, p *server) error {
-	s.servers = append(s.servers, p)
 	ctx, cancel := context.WithTimeout(ctx, p.timeout)
 	defer cancel()
 	hello, err := p.handshake(ctx)

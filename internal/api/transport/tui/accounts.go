@@ -45,7 +45,7 @@ func isAccountCommand(text string) bool {
 	if i := strings.IndexFunc(name, unicode.IsSpace); i >= 0 {
 		name = name[:i]
 	}
-	return strings.EqualFold(name, "/login") || strings.EqualFold(name, "/logout")
+	return strings.EqualFold(name, "/login") || strings.EqualFold(name, "/logout") || strings.EqualFold(name, "/mcp")
 }
 
 func (s *screen) account(action, arg string) tea.Cmd {

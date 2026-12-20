@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"slices"
 	"time"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
@@ -92,10 +91,12 @@ func (s *Set) merge(p *server, data *listing) error {
 		s.exposure = map[string]string{}
 	}
 	for _, tool := range data.tools {
-		key := tool.Name
-		if _, ok := s.bindings[key]; ok {
-			return fmt.Errorf("duplicate tool %q", key)
+		if _, ok := s.bindings[tool.Name]; ok {
+			return fmt.Errorf("duplicate tool %q", tool.Name)
 		}
+	}
+	for _, tool := range data.tools {
+		key := tool.Name
 		s.exposure[key] = data.modes[key]
 		s.bindings[key] = binding{p, data.names[key]}
 	}
@@ -155,26 +156,33 @@ func (s *Set) refresh(ctx context.Context, p *server) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	next := &Set{defs: slices.Clone(s.local.Definitions()), bindings: map[string]binding{}}
-	for _, peer := range s.servers {
-		part := peer.listing
-		if peer == p {
-			part = data
-		}
-		if part != nil {
-			if err := next.merge(peer, part); err != nil {
+	previous := p.listing
+	p.listing = data
+	if err := s.rebuild(s.servers, len(s.resources) > 0); err != nil {
+		p.listing = previous
+		return err
+	}
+	if p.remote != nil {
+		p.remote.setToolHeaders(data.headers)
+	}
+	return nil
+}
+
+// Reapply the original tool policy after a list change or reconnect.
+// The caller holds s.mu. Publish the entire catalog only after validation.
+func (s *Set) rebuild(servers []*server, resources bool) error {
+	next := newToolSet(s.local)
+	for _, peer := range servers {
+		if peer.listing != nil {
+			if err := next.merge(peer, peer.listing); err != nil {
 				return err
 			}
 		}
 	}
-	if len(s.resources) > 0 {
+	if resources {
 		next.addResources()
 	}
 	next.filter(s.include, s.exclude)
-	p.listing = data
-	if p.remote != nil {
-		p.remote.setToolHeaders(data.headers)
-	}
 	s.inventory, s.defs = next.inventory, next.defs
 	s.bindings, s.exposure = next.bindings, next.exposure
 	return nil

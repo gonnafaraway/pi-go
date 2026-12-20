@@ -20,6 +20,8 @@ import (
 	"time"
 
 	"golang.org/x/oauth2"
+
+	"github.com/gonnafaraway/pi-go/internal/api/integration/local/tools"
 )
 
 func TestOAuthSignInRefreshAndLogout(t *testing.T) {
@@ -152,11 +154,32 @@ func TestOAuthSignInRefreshAndLogout(t *testing.T) {
 		testCallback(t, ctx, q.Get("redirect_uri"), q.Get("state"), srv.URL+"/tenant", 200)
 		return nil
 	}
-	count, err := files.Login(ctx, "my-docs", false, show)
-	if err != nil || count != 1 || grants.Load() != 1 {
-		t.Fatal(count, err, grants.Load())
+	local, err := tools.New("read", "")
+	if err != nil {
+		t.Fatal(err)
 	}
-	count, err = files.Login(ctx, "my-docs", false, func(string) error { return errors.New("redundant prompt") })
+	session, err := files.OpenSession(ctx, local)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Set.Close()
+	check := func(want string, present bool) {
+		t.Helper()
+		rows := session.Servers()
+		if len(rows) != 1 || rows[0].State != want || !rows[0].OAuth || (rows[0].Tools == 1) != present {
+			t.Fatal(rows)
+		}
+		defs := session.Set.Definitions()
+		if hasTool(defs, "mcp__my_docs__lookup") != present || !hasTool(defs, "read") {
+			t.Fatal(defs)
+		}
+	}
+	check("needs-auth", false)
+	if err = session.Manage(ctx, "login", "my-docs", show); err != nil || grants.Load() != 1 {
+		t.Fatal(err, grants.Load())
+	}
+	check("connected", true)
+	count, err := files.Login(ctx, "my-docs", false, func(string) error { return errors.New("redundant prompt") })
 	if err != nil || count != 1 {
 		t.Fatal(count, err)
 	}
@@ -202,6 +225,10 @@ func TestOAuthSignInRefreshAndLogout(t *testing.T) {
 			t.Fatal("did not observe Pi's update", err)
 		}
 	}
+	if err := session.Manage(ctx, "logout", "my-docs", nil); err != nil {
+		t.Fatal(err)
+	}
+	check("needs-auth", false)
 	if err := files.Logout(ctx, "my-docs", false); err != nil {
 		t.Fatal(err)
 	}

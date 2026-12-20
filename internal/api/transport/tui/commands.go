@@ -28,6 +28,8 @@ func (s *screen) command(text string) (tea.Cmd, bool) {
 		if err == nil {
 			s.note(result)
 		}
+	case "/mcp":
+		return s.mcp(arg), true
 	case "/login", "/logout":
 		return s.account(cmd, arg), true
 	case "/share":

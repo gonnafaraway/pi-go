@@ -351,6 +351,9 @@ func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case editorResult:
 		s.editorDone(v)
 		return s, nil
+	case mcpResult:
+		s.mcpDone(v)
+		return s, nil
 	case accountResult:
 		s.accountDone(v)
 		return s, nil

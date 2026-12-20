@@ -21,20 +21,23 @@ import (
 )
 
 type runtimeResources struct {
-	prompt   agent.PromptSections
-	options  env.Options
-	local    tools.Set
-	servers  *mcp.Set
-	hooks    *extensions.Set
-	active   chat.Tools
-	commands []resources.Command
-	library  *resources.Index
+	mcpSession   *mcp.Session
+	refreshTools func()
+	prompt       agent.PromptSections
+	options      env.Options
+	local        tools.Set
+	servers      *mcp.Set
+	hooks        *extensions.Set
+	active       chat.Tools
+	commands     []resources.Command
+	library      *resources.Index
 }
 type sessionRuntime struct {
-	ctx     context.Context
-	base    env.Options
-	stderr  io.Writer
-	current *runtimeResources
+	interactive bool
+	ctx         context.Context
+	base        env.Options
+	stderr      io.Writer
+	current     *runtimeResources
 }
 
 func (r *sessionRuntime) commandNames() []string {
@@ -83,7 +86,7 @@ func (r *sessionRuntime) load() error {
 }
 
 func (r *sessionRuntime) loadPrepared(o env.Options, loader extensions.Loader) error {
-	next, err := prepareRuntime(r.ctx, o, loader)
+	next, err := prepareRuntime(r.ctx, o, loader, r.interactive)
 	if err != nil {
 		return err
 	}
@@ -97,6 +100,11 @@ func (r *sessionRuntime) bind(c *chat.Chat, control *controller) {
 }
 
 func (r *sessionRuntime) bindSession(c *chat.Chat, control *controller, reason string) {
+	control.mcpControl = mcpControl{session: r.current.mcpSession, refresh: func() {
+		r.current.refreshTools()
+		c.SetTools(r.current.active)
+		control.setPrompt(r.current.prompt, control.CurrentModel())
+	}}
 	control.setPrompt(r.current.prompt, control.CurrentModel())
 	c.SetSessionHandler(nil)
 	c.SetObserver(nil)
@@ -125,6 +133,7 @@ func prepareRuntime(
 	ctx context.Context,
 	o env.Options,
 	loader extensions.Loader,
+	interactive bool,
 ) (*runtimeResources, error) {
 	names, exclude := strings.Split(o.Tools, ","), strings.Split(o.Exclude, ",")
 	enabled, disabled := agent.MatchTool(names, "codemode"), agent.MatchTool(exclude, "codemode")
@@ -165,7 +174,17 @@ func prepareRuntime(
 		}
 		o.MCP = strings.Join(paths, string(os.PathListSeparator))
 	}
-	set, err := (mcp.Files{Paths: o.MCP, AgentDir: o.AgentDir}).Connect(ctx, local)
+	files := mcp.Files{Paths: o.MCP, AgentDir: o.AgentDir}
+	var set *mcp.Set
+	var session *mcp.Session
+	if interactive && o.MCP != "" {
+		session, err = files.OpenSession(ctx, local)
+		if err == nil {
+			set = session.Set
+		}
+	} else {
+		set, err = files.Connect(ctx, local)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -176,10 +195,7 @@ func prepareRuntime(
 		}
 	}()
 	indirect, auto, _ := set.Select(include, exclude)
-	var discovery, instructions string
-	if len(indirect) > 0 {
-		discovery = set.DiscoveryPrompt()
-	}
+	var instructions string
 	cwd, err := os.Getwd()
 	if err != nil {
 		return nil, err
@@ -195,7 +211,7 @@ func prepareRuntime(
 	if err != nil {
 		return nil, err
 	}
-	var active chat.Tools = set
+	var base chat.Tools = set
 	var hooks *extensions.Set
 	commands := lib.Commands()
 	if len(o.Extensions) > 0 {
@@ -203,27 +219,34 @@ func prepareRuntime(
 		if err != nil {
 			return nil, err
 		}
-		active = ext
+		base = ext
 		hooks = ext
 		commands = append(ext.Commands(), commands...)
 	}
-	if (enabled || auto) && !disabled && !o.NoTools {
-		active = codemode.New(active)
+	loaded := &runtimeResources{
+		options: o, servers: set, hooks: hooks, local: local, commands: commands, library: lib, mcpSession: session,
 	}
-	if o.MCP != "" || search {
-		allowSearch := !noSearch && !o.NoTools
-		active = toolsearch.NewLive(active, set, search && allowSearch, allowSearch)
+	bindTools := func(indirect map[string]string, auto bool) {
+		active := base
+		var discovery string
+		if len(indirect) > 0 {
+			discovery = set.DiscoveryPrompt()
+		}
+		if (enabled || auto) && !disabled && !o.NoTools {
+			active = codemode.New(active)
+		}
+		if o.MCP != "" || search {
+			allowSearch := !noSearch && !o.NoTools
+			active = toolsearch.NewLive(active, set, search && allowSearch, allowSearch)
+		}
+		loaded.active = active
+		loaded.prompt = buildPrompt(o, active.Definitions(), cwd, instructions, lib.SkillPrompt(), discovery)
 	}
-
+	bindTools(indirect, auto)
+	loaded.refreshTools = func() {
+		indirect, auto, _ := set.Select(include, exclude)
+		bindTools(indirect, auto)
+	}
 	ready = true
-	return &runtimeResources{
-		prompt:   buildPrompt(o, active.Definitions(), cwd, instructions, lib.SkillPrompt(), discovery),
-		options:  o,
-		servers:  set,
-		hooks:    hooks,
-		active:   active,
-		local:    local,
-		commands: commands,
-		library:  lib,
-	}, nil
+	return loaded, nil
 }
