@@ -47,7 +47,7 @@ func (c Conversation) spawn(input Input, owner string, background bool) (Submiss
 	if h.options.ReadOnly {
 		return Submission{}, ErrReadOnly
 	}
-	parent, err := h.read(c.id)
+	parent, err := h.scheduledRead(c.id)
 	if err != nil {
 		return Submission{}, err
 	}
@@ -59,6 +59,7 @@ func (c Conversation) spawn(input Input, owner string, background bool) (Submiss
 		id = fmt.Sprintf("owned-%x", sha256.Sum256(key))
 	}
 	sub := h.Conversation(id).Submission(input.RequestID)
+	link := childLink{ID: id, Owner: owner, Background: background, RequestID: sub.id}
 	state, err := h.read(id)
 	switch {
 	case errors.Is(err, ErrNotFound):
@@ -70,7 +71,7 @@ func (c Conversation) spawn(input Input, owner string, background bool) (Submiss
 		state.Queue = []request{{ID: sub.id, Input: input}}
 		batch := []*checkpoint{state}
 		if owner != "" {
-			parent.Owned = append(parent.Owned, childLink{ID: id, Owner: owner, Background: background})
+			parent.Owned = append(parent.Owned, link)
 			batch = append(batch, parent)
 		}
 		if err = h.commit(batch...); err != nil {
@@ -79,7 +80,7 @@ func (c Conversation) spawn(input Input, owner string, background bool) (Submiss
 	case err != nil:
 		return Submission{}, err
 	default:
-		if owner != "" && !parent.owns(childLink{ID: id, Owner: owner, Background: background}) {
+		if owner != "" && !parent.owns(link) {
 			return Submission{}, errors.New("mismatched ownership of child checkpoint")
 		}
 		if _, ok := state.Results[sub.id]; !ok || state.Parent != c.id {
@@ -154,7 +155,7 @@ func (h *Harness) groupResults(subs []Submission) ([]Result, int, int, error) {
 	for i, sub := range subs {
 		id := sub.conversation.id
 		if states[id] == nil {
-			s, err := h.read(id)
+			s, err := h.scheduledRead(id)
 			if err != nil {
 				return nil, -1, 0, err
 			}

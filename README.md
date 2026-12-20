@@ -301,6 +301,8 @@ Use `parent.Spawn(durable.Input{Text: prompt, RequestID: id})` for an independen
 
 Use `durable.DefineSignal[T]` to define a named, versioned JSON reply. Call `signal.Deliver(sub, key, value)` to send it, even before a worker starts waiting. A model or tool can call `sub, ok := durable.CurrentSubmission(ctx)` and then `signal.Wait(ctx, sub, key, deadline)`. The first valid reply wins. The reply or expiry survives a restart. Cancelling a wait leaves the key open. Call `conversation.AbortAndWait(ctx)` to withdraw queued inputs in order and wait for active work to stop. Signal values are absent from views and task graphs but may remain in historical checkpoints on disk.
 
+Set `Input.AbandonOnRestart` for work whose caller cannot resume. The first scheduling operation in a later harness ends the active turn as `unanswered` and withdraws flagged queued inputs with reason `restart`. This also ends the turn's foreground children. Other queued inputs and independent or background tasks keep their own policies. Steering already merged into a turn shares its lifetime. Opening the store to inspect it does not trigger cancellation.
+
 Use `sub.SpawnOwned(input, false)` during a model or tool call when the answer must wait for a child. Pass `true` for background work. A parent in `completing` resumes without repeating its model call. `conversation.AbortTree(ctx, true)` also cancels background descendants. Forks and children created with `conversation.Spawn` remain independent. SQLite stores each group in one transaction. JSONL uses one array line for a group, so older readers that only accept one object per line cannot open such journals.
 
 ## Authentication

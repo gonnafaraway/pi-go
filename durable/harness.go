@@ -44,6 +44,9 @@ type Input struct {
 	RequestID  string
 	WhenBusy   string
 	RejectIdle bool
+	// AbandonOnRestart ends this work when a later harness first schedules.
+	// Steering messages already admitted into a turn share that turn's lifetime.
+	AbandonOnRestart bool `json:",omitempty"`
 }
 
 type Result struct {
@@ -74,32 +77,34 @@ type checkpoint struct {
 	Trace  telemetry.Carrier
 	Format int
 	View
-	Owned    []childLink                      `json:",omitempty"`
-	Outcome  *Result                          `json:",omitempty"`
-	Aborting bool                             `json:",omitempty"`
-	Signals  map[string]map[string]signalMemo `json:",omitempty"`
-	Queue    []request
-	Active   []string
-	Pending  []pi.Block
-	Phase    string
-	Attempts int
-	Turns    int
+	Owned            []childLink                      `json:",omitempty"`
+	Outcome          *Result                          `json:",omitempty"`
+	AbandonOnRestart bool                             `json:",omitempty"`
+	Aborting         bool                             `json:",omitempty"`
+	Signals          map[string]map[string]signalMemo `json:",omitempty"`
+	Queue            []request
+	Active           []string
+	Pending          []pi.Block
+	Phase            string
+	Attempts         int
+	Turns            int
 }
 
 type Harness struct {
-	validators validator.Calls
-	mu         sync.Mutex
-	storage    backend
-	lock       *flock.Flock
-	options    Options
-	rows       map[string][]byte
-	running    map[string]context.CancelFunc
-	changed    chan struct{}
-	ctx        context.Context
-	cancel     context.CancelFunc
-	wg         sync.WaitGroup
-	failed     error
-	closed     bool
+	validators      validator.Calls
+	mu              sync.Mutex
+	storage         backend
+	lock            *flock.Flock
+	options         Options
+	rows            map[string][]byte
+	running         map[string]context.CancelFunc
+	changed         chan struct{}
+	ctx             context.Context
+	cancel          context.CancelFunc
+	wg              sync.WaitGroup
+	failed          error
+	closed          bool
+	recoveryPending bool
 }
 
 type Conversation struct {
@@ -142,6 +147,7 @@ func Open(path string, opts Options) (*Harness, error) {
 		_ = h.Close()
 		return nil, err
 	}
+	h.recoveryPending = len(h.rows) != 0 && !opts.ReadOnly
 	if _, exists := h.rows["root"]; !exists && !opts.ReadOnly {
 		if err = h.create("root", "", nil, 0); err != nil {
 			_ = h.Close()
@@ -378,7 +384,7 @@ func (c Conversation) submit(input Input) (Submission, error) {
 	if h.options.ReadOnly {
 		return Submission{}, ErrReadOnly
 	}
-	state, err := h.read(c.id)
+	state, err := h.scheduledRead(c.id)
 	if err != nil {
 		return Submission{}, err
 	}
@@ -417,7 +423,7 @@ func (s Submission) Wait(ctx context.Context) (Result, error) {
 		h.mu.Unlock()
 		return Result{}, ErrReadOnly
 	}
-	state, err := h.read(s.conversation.id)
+	state, err := h.scheduledRead(s.conversation.id)
 	if err == nil {
 		h.start(state)
 	}
@@ -449,6 +455,9 @@ func (h *Harness) Resume() error {
 	}
 	if h.options.ReadOnly {
 		return ErrReadOnly
+	}
+	if err := h.prepareScheduling(); err != nil {
+		return err
 	}
 	for id := range h.rows {
 		state, err := h.read(id)

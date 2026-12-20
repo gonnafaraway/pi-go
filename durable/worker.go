@@ -27,6 +27,7 @@ func (s *checkpoint) admit(req request) {
 	s.Messages = append(s.Messages, pi.Message{Role: "user", Content: blocks, Timestamp: time.Now().UnixMilli()})
 	if len(s.Active) == 0 {
 		s.Trace = req.Input.Carrier
+		s.AbandonOnRestart = req.Input.AbandonOnRestart
 	}
 	s.Active = append(s.Active, req.ID)
 }
@@ -53,6 +54,7 @@ func (s *checkpoint) settle(answer *pi.Message, reason string) {
 		delete(s.Signals, id)
 	}
 	s.Aborting = false
+	s.AbandonOnRestart = false
 	s.Active = nil
 	s.Trace = nil
 	s.Pending = nil

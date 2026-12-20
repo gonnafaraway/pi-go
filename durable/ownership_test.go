@@ -14,9 +14,10 @@ import (
 )
 
 type familyModel struct {
-	parents  atomic.Int32
-	children chan durable.Submission
-	signal   durable.Signal[string]
+	abandonBranch bool
+	parents       atomic.Int32
+	children      chan durable.Submission
+	signal        durable.Signal[string]
 }
 
 func (m *familyModel) Complete(
@@ -37,7 +38,12 @@ func (m *familyModel) Complete(
 		if name == "parent" {
 			childName = "branch"
 		}
-		child, err := sub.SpawnOwned(durable.Input{Text: childName, RequestID: childName}, false)
+		input := durable.Input{
+			Text:             childName,
+			RequestID:        childName,
+			AbandonOnRestart: m.abandonBranch && childName == "branch",
+		}
+		child, err := sub.SpawnOwned(input, false)
 		if err != nil {
 			return pi.Message{}, err
 		}

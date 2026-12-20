@@ -10,10 +10,15 @@ type childLink struct {
 	ID         string
 	Owner      string
 	Background bool
+	RequestID  string `json:",omitempty"`
 }
 
 func (s *checkpoint) owns(link childLink) bool {
-	return slices.Contains(s.Owned, link)
+	return slices.ContainsFunc(s.Owned, func(ref childLink) bool {
+		// Checkpoints written before restart policies did not store the child request ID.
+		return ref.ID == link.ID && ref.Owner == link.Owner && ref.Background == link.Background &&
+			(ref.RequestID == "" || ref.RequestID == link.RequestID)
+	})
 }
 
 // The owner holds its result while its foreground children drain. Reopening
@@ -117,6 +122,9 @@ func (c Conversation) abort(background bool) ([]WithdrawnInput, []Submission, er
 	defer h.mu.Unlock()
 	if h.options.ReadOnly {
 		return nil, nil, ErrReadOnly
+	}
+	if err := h.prepareScheduling(); err != nil {
+		return nil, nil, err
 	}
 	nodes, err := c.scope(background)
 	if err != nil {
