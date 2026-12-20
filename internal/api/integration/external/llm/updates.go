@@ -55,7 +55,19 @@ func (c Client) Stream(
 	if emit == nil {
 		return c.Complete(ctx, h, tools, nil)
 	}
-	c.updates = &updates{
+	c.updates = c.newUpdates(emit)
+	m, err := c.Complete(ctx, h, tools, nil)
+	if err != nil && ctx.Err() != nil {
+		// Keep the latest text snapshot for the journal without finalizing any tool.
+		partial := c.updates.partial
+		partial.Usage = m.Usage
+		m = partial
+	}
+	return m, err
+}
+
+func (c Client) newUpdates(emit func(agent.Update)) *updates {
+	return &updates{
 		emit:    emit,
 		indices: map[streamKey]int{},
 		closed:  map[int]bool{},
@@ -67,16 +79,6 @@ func (c Client) Stream(
 			Timestamp: time.Now().UnixMilli(),
 		},
 	}
-	m, err := c.Complete(ctx, h, tools, nil)
-	if err == nil {
-		c.updates.finish(m)
-	} else if ctx.Err() != nil {
-		// Keep the latest text snapshot for the journal without finalizing any tool.
-		partial := c.updates.partial
-		partial.Usage = m.Usage
-		m = partial
-	}
-	return m, err
 }
 
 func (u *updates) send(i int, kind, suffix, text string) {

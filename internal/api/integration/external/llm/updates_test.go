@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
+	"github.com/gonnafaraway/pi-go/telemetry"
 )
 
 func TestLiveToolUpdates(t *testing.T) {
@@ -38,13 +39,17 @@ func TestLiveToolUpdates(t *testing.T) {
 	defer server.Close()
 	client := Client{HTTP: server.Client(), Provider: "openai", BaseURL: server.URL, Model: "test"}
 	var events []agent.Update
+	recorder := new(telemetry.Memory)
 	m, err := client.Stream(
-		t.Context(),
+		telemetry.WithAdapter(t.Context(), recorder),
 		[]agent.Message{{Role: "user", Content: agent.Text("demo")}},
 		nil,
 		func(e agent.Update) {
 			events = append(events, e)
 			if e.Type == "toolcall_delta" && e.Delta == `{"path":` {
+				if len(recorder.Measurements("pi.ai.first_chunk.duration")) != 1 {
+					t.Error("first chunk timing missing on live call")
+				}
 				close(received)
 			}
 		},
@@ -59,6 +64,14 @@ func TestLiveToolUpdates(t *testing.T) {
 	if string(events[0].Partial.Content[0].Arguments) != "{}" ||
 		string(events[2].Partial.Content[0].Arguments) != `{"path":"a"}` {
 		t.Fatal("invalid snapshot")
+	}
+	spans := recorder.Spans()
+	if len(spans) != 1 || len(spans[0].Events) != 2 {
+		t.Fatal(spans)
+	}
+	attrs := spans[0].Events[1].Attributes
+	if attrs["type"] != "tool_call" || attrs["tool"] != "read" || attrs["chars"] != 12 {
+		t.Fatal(attrs)
 	}
 }
 

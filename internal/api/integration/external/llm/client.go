@@ -109,6 +109,9 @@ func (c Client) complete(
 		cost := meta.Estimate(*m.Usage)
 		m.Usage.Cost = &cost
 	}
+	if err == nil && c.updates != nil {
+		c.updates.finish(m)
+	}
 	return m, err
 }
 
