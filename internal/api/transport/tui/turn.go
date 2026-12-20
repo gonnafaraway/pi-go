@@ -17,6 +17,10 @@ func (s *screen) submit(text string, follow bool) tea.Cmd {
 	if text == "" {
 		return nil
 	}
+	if s.cancel != nil && s.hasPastedImage(text) {
+		s.status = "Wait for this turn to finish before sending an image"
+		return nil
+	}
 	if s.cancel != nil {
 		name, _, _ := strings.Cut(text, " ")
 		if isAccountCommand(text) || name == "/share" || name == "/bug" {
@@ -46,6 +50,7 @@ func (s *screen) submit(text string, follow bool) tea.Cmd {
 		}
 	}
 	if cmd, handled := s.command(text); handled {
+		s.clearPaste()
 		return cmd
 	}
 	s.history = append(s.history, text)
@@ -59,7 +64,7 @@ func (s *screen) startPrompt(text string) tea.Cmd {
 	s.cancel = cancel
 	s.status = "Working…"
 	s.view.GotoBottom()
-	images := s.options.Images
+	text, images := s.promptImages(text)
 	s.options.Images = nil
 	return func() tea.Msg {
 		stream := terminalStream{send: s.send}

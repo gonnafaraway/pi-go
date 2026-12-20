@@ -17,6 +17,7 @@ type (
 	treePicker struct {
 		command, query string
 		hint           string
+		browser        *treeBrowser
 		branch         *branchPicker
 		scope          *modelScope
 		sessions       *sessionPicker
@@ -30,16 +31,46 @@ type (
 
 func (s *screen) openTree(command string) {
 	p := &treePicker{command: command}
+	if command == "/tree" {
+		p.browser = &treeBrowser{mode: treeMode(s.options.TreeFilterMode)}
+	}
+	s.buildTree(p)
+	if len(p.rows) == 0 && (p.browser == nil || s.log.EntryCount() == 0) {
+		s.status = "No matching session entries"
+		return
+	}
+	if command == "/fork" {
+		p.cursor = len(p.rows) - 1
+	}
+	s.picker = p
+}
+
+func (s *screen) buildTree(p *treePicker) {
+	command := p.command
+	b := p.browser
 	labels := s.log.Labels()
+	var times map[string]string
+	if b != nil && b.timestamps {
+		times = labelTimes(s.log)
+	}
+	var hidden map[string]bool
+	if b != nil && len(b.folded) > 0 {
+		hidden = make(map[string]bool)
+	}
+	p.cursor = 0
 	leaf := s.log.Leaf()
 	p.rows = make([]treeRow, 0, s.log.EntryCount())
 	s.log.WalkTree(func(e *session.Entry, depth int) {
+		if hidden != nil && e.Parent != nil && (hidden[*e.Parent] || b.folded[*e.Parent]) {
+			hidden[e.ID] = true
+			return
+		}
 		head, description := e.Type, e.Summary
 		if e.Message != nil {
 			head = e.Message.Role
 			description = session.Text(*e.Message)
 		}
-		if e.Type == "label" || command == "/fork" && head != "user" {
+		if b != nil && !b.include(e, labels[e.ID]) || command == "/fork" && head != "user" {
 			return
 		}
 		mark := " "
@@ -49,20 +80,21 @@ func (s *screen) openTree(command string) {
 		}
 		label := labels[e.ID]
 		if label != "" {
-			label = "[" + label + "] "
+			label = "[" + label + "] " + times[e.ID]
+		}
+		if b != nil && b.folded[e.ID] {
+			mark = "▸"
 		}
 		text := treeLine(mark, depth, label, head, description, e.ID)
 		p.rows = append(p.rows, treeRow{e.ID, text})
 	})
-	if len(p.rows) == 0 {
-		s.status = "No matching session entries"
-		return
-	}
 	p.visible = p.rows
-	if command == "/fork" {
-		p.cursor = len(p.rows) - 1
+	if p.query != "" {
+		p.filter()
 	}
-	s.picker = p
+	if len(p.visible) > 0 && p.cursor == 0 && leaf != nil && *leaf != p.visible[0].id {
+		p.cursor = len(p.visible) - 1
+	}
 }
 
 func treeLine(mark string, depth int, label, head, description, id string) string {
@@ -97,6 +129,9 @@ func treeLine(mark string, depth int, label, head, description, id string) strin
 
 func (s *screen) treeKey(key tea.KeyPressMsg) tea.Cmd {
 	p := s.picker
+	if p.browser != nil && s.browserKey(key) {
+		return nil
+	}
 	if p.branch != nil {
 		return s.branchKey(key)
 	}
@@ -171,7 +206,11 @@ func (s *screen) treeKey(key tea.KeyPressMsg) tea.Cmd {
 			"home":   -len(p.visible),
 			"end":    len(p.visible),
 		}
-		p.cursor = max(0, min(len(p.visible)-1, p.cursor+step[action]))
+		if p.browser != nil && len(p.visible) > 0 && (action == "up" || action == "down") {
+			p.cursor = (p.cursor + step[action] + len(p.visible)) % len(p.visible)
+		} else {
+			p.cursor = max(0, min(len(p.visible)-1, p.cursor+step[action]))
+		}
 		return nil
 	case "backspace":
 		_, size := utf8.DecodeLastRuneInString(p.query)
@@ -193,8 +232,10 @@ func (p *treePicker) filter() {
 		p.filterSessions()
 		return
 	}
+	terms := strings.Fields(strings.ToLower(p.query))
 	for _, row := range p.rows {
-		if strings.Contains(strings.ToLower(row.text), strings.ToLower(p.query)) {
+		label := strings.ToLower(row.text)
+		if !slices.ContainsFunc(terms, func(term string) bool { return !strings.Contains(label, term) }) {
 			p.visible = append(p.visible, row)
 		}
 	}
@@ -205,6 +246,14 @@ func (s *screen) treeView() tea.View {
 	height := s.view.Height() + 4
 	first := max(0, min(len(p.visible)-height, p.cursor-height/2))
 	title := fmt.Sprintf("%s  ·  %d matches  ·  %s", p.command, len(p.visible), p.query)
+	if b := p.browser; b != nil {
+		if b.mode != "default" {
+			title += "  [" + b.mode + "]"
+		}
+		if b.editID != "" {
+			title = "Edit label · " + b.label + "▏"
+		}
+	}
 	if p.allProjects {
 		title = "All projects   " + title
 	}

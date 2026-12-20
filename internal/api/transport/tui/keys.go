@@ -57,6 +57,21 @@ func loadKeys(dir string) (bindings, error) {
 		"tui.editor.deleteWordForward":  {"alt+d", "alt+delete"},
 		"tui.editor.deleteToLineStart":  {"ctrl+u"}, "tui.editor.deleteToLineEnd": {"ctrl+k"},
 		"tui.editor.yank": {"ctrl+y"}, "tui.editor.yankPop": {"alt+y"}, "tui.editor.undo": {"ctrl+-"},
+		"app.suspend":                   {"ctrl+z"},
+		"app.clipboard.pasteImage":      {"ctrl+v"},
+		"tui.altScreen.previousPrompt":  {"ctrl+shift+up", "ctrl+up"},
+		"tui.altScreen.nextPrompt":      {"ctrl+shift+down", "ctrl+down"},
+		"app.tree.foldOrUp":             {"ctrl+left", "alt+left"},
+		"app.tree.unfoldOrDown":         {"ctrl+right", "alt+right"},
+		"app.tree.editLabel":            {"shift+l"},
+		"app.tree.toggleLabelTimestamp": {"shift+t"},
+		"app.tree.filter.default":       {"ctrl+d"},
+		"app.tree.filter.noTools":       {"ctrl+t"},
+		"app.tree.filter.userOnly":      {"ctrl+u"},
+		"app.tree.filter.labeledOnly":   {"ctrl+l"},
+		"app.tree.filter.all":           {"ctrl+a"},
+		"app.tree.filter.cycleForward":  {"ctrl+o"},
+		"app.tree.filter.cycleBackward": {"ctrl+shift+o"},
 		"app.models.save":               {"ctrl+s"},
 		"app.models.enableAll":          {"ctrl+a"},
 		"app.models.clearAll":           {"ctrl+x"},
@@ -110,7 +125,13 @@ func loadKeys(dir string) (bindings, error) {
 		},
 		"tui.altScreen.searchPrevious": {"shift+enter", "ctrl+shift+g"},
 	}
+	if runtime.GOOS == "windows" {
+		b["app.suspend"] = nil
+	}
 	if runtime.GOOS == "windows" || os.Getenv("WSL_DISTRO_NAME") != "" {
+		b["app.clipboard.pasteImage"] = []string{"alt+v", "ctrl+v"}
+		b["tui.altScreen.previousPrompt"] = []string{"ctrl+up"}
+		b["tui.altScreen.nextPrompt"] = []string{"ctrl+down"}
 		b["app.message.dequeue"] = append(b["app.message.dequeue"], "alt+q")
 		b["app.message.followUp"] = append(b["app.message.followUp"], "ctrl+q")
 		b["app.model.cycleBackward"] = append(b["app.model.cycleBackward"], "alt+p")
@@ -163,6 +184,7 @@ func (b bindings) action(key string, search bool) string {
 	var selected string
 	for id, keys := range b {
 		if strings.HasPrefix(id, "tui.select.") || strings.HasPrefix(id, "app.models.") ||
+			strings.HasPrefix(id, "app.tree.") ||
 			strings.HasPrefix(id, "app.session.toggle") ||
 			id == "app.thinking.save" ||
 			!slices.Contains(keys, key) {

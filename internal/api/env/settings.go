@@ -17,6 +17,7 @@ type BranchSummarySettings struct {
 }
 
 type settings struct {
+	TreeFilterMode          string
 	BranchSummary           BranchSummarySettings
 	SessionShareDestination string
 	ExternalEditor          string
@@ -185,6 +186,7 @@ func (o *Options) configure(f *flag.FlagSet, trust *TrustPolicy) error {
 		return errors.New("branchSummary.reserveTokens cannot be negative")
 	}
 	o.BranchSummary = cfg.BranchSummary
+	o.TreeFilterMode = cfg.TreeFilterMode
 	o.ResourceDirs = dirs
 	o.ExternalEditor = cfg.ExternalEditor
 	o.SessionShareDestination = cfg.SessionShareDestination

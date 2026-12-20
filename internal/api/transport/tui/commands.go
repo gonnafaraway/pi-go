@@ -235,6 +235,7 @@ func (s *screen) navigate(cmd, arg string) error {
 }
 
 func (s *screen) selectLog(log *session.Log) {
+	s.clearPaste()
 	o := &s.options
 	choice := rpc.RestoreSelection(
 		s.model,

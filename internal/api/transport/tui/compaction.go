@@ -10,6 +10,7 @@ import (
 // already be followed by the next model request on the worker goroutine.
 func (s *screen) redrawCompaction(result *agent.Compaction) {
 	s.stream.Reset()
+	s.prompts = nil
 	s.transcript.Reset()
 	s.tokens = 0
 	for _, m := range result.Kept {
@@ -23,6 +24,9 @@ func (s *screen) redrawCompaction(result *agent.Compaction) {
 			result.TokensBefore,
 		)
 		s.transcript.WriteString(s.colors.style("muted").Render(notice) + "\n")
+		for i := range s.prompts {
+			s.prompts[i] += s.transcript.Len()
+		}
 		s.transcript.WriteString(kept)
 	}
 	s.transcript.WriteString("\n" + s.colors.style("accent").Bold(true).Render("Compaction summary") + "\n")

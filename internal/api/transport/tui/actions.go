@@ -82,6 +82,8 @@ func (s *screen) handleKey(v tea.KeyPressMsg) (tea.Cmd, bool) {
 
 func (s *screen) scroll(action string) bool {
 	switch action {
+	case "tui.altScreen.previousPrompt", "tui.altScreen.nextPrompt":
+		s.jumpPrompt(action == "tui.altScreen.nextPrompt")
 	case "tui.altScreen.top":
 		s.view.GotoTop()
 	case "tui.altScreen.bottom":
@@ -106,6 +108,10 @@ func (s *screen) scroll(action string) bool {
 
 func (s *screen) applyAction(action string) (tea.Cmd, bool) {
 	switch action {
+	case "app.suspend":
+		return tea.Suspend, true
+	case "app.clipboard.pasteImage":
+		return s.pasteClipboard(), true
 	case "tui.altScreen.search":
 		s.searching = true
 		s.query = ""
@@ -145,6 +151,7 @@ func (s *screen) applyAction(action string) (tea.Cmd, bool) {
 			s.status = "Cancelling…"
 			return nil, true
 		}
+		s.clearPaste()
 		if action == "app.interrupt" && s.editor.Value() == "" {
 			s.emptyEscape(time.Now())
 			return nil, true

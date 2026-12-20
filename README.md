@@ -16,16 +16,16 @@ The [session interoperability test](benchmarks/README.md#session-interoperabilit
 
 | Scenario | Pi on Node.js | pi-go | Speedup |
 |---|---:|---:|---:|
-| Start a CLI, read a real file through a tool and exit | 354.84 ms | 39.86 ms | **8.90×** |
-| Run a failing Go test, inspect and edit the file, then pass the test | 2,320.23 ms | 1,963.18 ms | **1.18×** |
+| Start a CLI, read a real file through a tool and exit | 357.98 ms | 40.31 ms | **8.88×** |
+| Run a failing Go test, inspect and edit the file, then pass the test | 2,315.81 ms | 1,970.68 ms | **1.18×** |
 | Run one in-memory agent turn with a scripted reply | 2.505 µs | 1.333 µs | 1.88× |
 | Apply 256 appends to a 64 KiB string with immutable Chord replay | 74.456 µs | 10.727 µs | 6.94× |
 
-For a file read, the Go CLI saved **315 ms per invocation** (89% less elapsed time) on this machine. Across seven paired runs on successive Go revisions, the ratios ranged from 8.90× to 9.55×. Both clients sent two requests to the same loopback server, which verified the contents of the file before replying. This matters most for scripts that launch a fresh process for each task. If both clients spent another five seconds waiting for a model, the same saving would cut total time by about 5.9%.
+For a file read, the Go CLI saved **318 ms per invocation** (89% less elapsed time) on this machine. Across eight paired runs on successive Go revisions, the ratios ranged from 8.88× to 9.55×. Both clients sent two requests to the same loopback server, which verified the contents of the file before replying. This matters most for scripts that launch a fresh process for each task. If both clients spent another five seconds waiting for a model, the same saving would cut total time by about 5.9%.
 
-In the [repair test](benchmarks/README.md#cli-project-repair), pi-go saved **357 ms per task** (15.4% less elapsed time). Both agents ran the real Go toolchain twice through PowerShell. A local server scripted the same four tool calls and checked their results, including the initial failure and final pass. The runner verified the corrected file on disk. This measures the cost of executing a known fix. It does not evaluate whether a model can find that fix.
+In the [repair test](benchmarks/README.md#cli-project-repair), pi-go saved **345 ms per task** (14.9% less elapsed time). Both agents ran the real Go toolchain twice through PowerShell. A local server scripted the same four tool calls and checked their results, including the initial failure and final pass. The runner verified the corrected file on disk. This measures the cost of executing a known fix. It does not evaluate whether a model can find that fix.
 
-Medians on Windows amd64 with a Ryzen 9 7900X, Node.js 22.23.2 and Go 1.26.2. We compared pi-go `c4072b7` with the Pi 1.10.0 npm CLI, and pi-go `7de2f38` with the Pi 1.10.0 SDK and Chord `b26feb7`. Both CLI tests used 11 fresh processes per client after warm-up. The other tests used three timed samples each. These local measurements exclude hosted model latency, model quality and terminal rendering. [Reproduce the measurements and inspect the samples](benchmarks/README.md).
+Medians on Windows amd64 with a Ryzen 9 7900X, Node.js 22.23.2 and Go 1.26.2. We compared pi-go `a7765fc` with the Pi 1.10.0 npm CLI, and pi-go `7de2f38` with the Pi 1.10.0 SDK and Chord `b26feb7`. Both CLI tests used 11 fresh processes per client after warm-up. The other tests used three timed samples each. These local measurements exclude hosted model latency, model quality and terminal rendering. [Reproduce the measurements and inspect the samples](benchmarks/README.md).
 
 ### Improvements within the Go port
 
@@ -95,6 +95,12 @@ Use `--models 'openai/gpt-*:low,google/gemini-*:high'` or the `enabledModels` se
 The full-screen editor supports `Ctrl+-` to undo, `Ctrl+Y` to insert the latest cut and `Alt+Y` to rotate through earlier cuts. Use `Ctrl+]` or `Ctrl+Alt+]` followed by a character to jump forward or backward. Editor and picker shortcuts are configurable separately with `tui.editor.*` and `tui.select.*` in `keybindings.json`. Use `/reload` to apply changes.
 
 In full-screen mode use `--use-theme dark`, `--use-theme light/dark` or `/theme my-theme`. Custom JSON files belong under `<agent-dir>/themes`. Start with [the full dark palette](internal/api/transport/tui/dark.json). The active custom file reloads after a valid save. Five colors have fallbacks, including scrollbar, search and maximum thinking colors. Other roles are required. The `theme` setting sets the default. The system theme uses ANSI colors. Automatic pairs use the terminal background when available and fall back to `COLORFGBG` or dark.
+
+The Go key map recognizes **all 90 action names** in the pinned Pi source. The optional `TestUpstreamBindingNames` test checks the names against both original key maps when `PI_TEST_PI_SOURCE` points to that checkout. Terminal key reporting and platform behavior still vary.
+
+In `/tree` use Ctrl+O to cycle through five filters, Ctrl+Left or Ctrl+Right to fold or navigate branches, Shift+L to edit a label and Shift+T to toggle its timestamp. Save the initial `treeFilterMode` in `/settings`. Ctrl+Up and Ctrl+Down jump between user prompts.
+
+Ctrl+V pastes a clipboard image or text. On Windows, Alt+V also works. The image reader uses Windows PowerShell, `pngpaste` on macOS, `wl-paste` on Wayland or `xclip` on X11. Delete the image marker before submitting to omit that attachment. Clipboard images are limited to 32 MiB before resizing.
 
 Use `/hotkeys` to inspect active full-screen shortcuts and `/reload` to reread the theme and `<agent-dir>/keybindings.json`. Supported action names accept a key, a list of alternatives or an empty list to disable the shortcut. Ctrl+Shift+F (also Ctrl+F on Windows and WSL) searches the transcript. Enter and Shift+Enter move through matches. Escape returns to the draft.
 

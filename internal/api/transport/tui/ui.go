@@ -37,6 +37,9 @@ type finished struct {
 }
 
 type screen struct {
+	prompts                 []int
+	pasteID                 uint64
+	pasted                  []pastedImage
 	extensions              extensionState
 	height                  int
 	edits                   editHistory
@@ -144,6 +147,7 @@ func newScreen(ctx context.Context, o env.Options, c *chat.Chat, log *session.Lo
 
 func (s *screen) restore() {
 	s.transcript.Reset()
+	s.prompts = nil
 	s.history = nil
 	s.tokens = 0
 	for _, m := range s.chat.History() {
@@ -200,6 +204,7 @@ func (s *screen) message(m agent.Message) {
 	}
 	switch m.Role {
 	case "user":
+		s.prompts = append(s.prompts, s.transcript.Len()+1)
 		s.transcript.WriteString(
 			"\n" + s.colors.style("userMessageText").Bold(true).Render("You") + "  " + safe(session.Text(m)) + "\n",
 		)
@@ -344,6 +349,8 @@ func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case accountResult:
 		s.accountDone(v)
 		return s, nil
+	case pasteResult:
+		return s, s.acceptPaste(v)
 	case clipboardResult:
 		if v.err != nil {
 			s.status = "Clipboard unavailable: " + safe(v.err.Error())
@@ -380,6 +387,10 @@ func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return s, nil
 		}
 		if s.picker != nil {
+			if b := s.picker.browser; b != nil && b.editID != "" {
+				b.label += oneLine(v.Content)
+				return s, nil
+			}
 			if branch := s.picker.branch; branch != nil {
 				if branch.editing && !s.picker.loading {
 					branch.insert(v.Content)

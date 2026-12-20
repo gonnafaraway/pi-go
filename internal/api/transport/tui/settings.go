@@ -40,6 +40,7 @@ func (s *screen) openSettings() {
 		theme = "system"
 	}
 	add("theme", "Theme", safe(theme))
+	add("treeFilterMode", "Tree filter", treeMode(s.options.TreeFilterMode))
 	toggle("terminal.showImages", "Show images", !s.options.HideImages)
 	add("terminal.imageWidthCells", "Image width", strconv.Itoa(s.imageWidth()))
 	p.visible = p.rows
@@ -79,6 +80,10 @@ func (s *screen) updateSetting(key string) {
 		hidden := s.showThinking
 		value = hidden
 		apply = func() { s.options.HideThinkingBlock = hidden; s.showThinking = !hidden; s.restore() }
+	case "treeFilterMode":
+		mode := cycle(treeMode(s.options.TreeFilterMode), treeModes[:]...)
+		value = mode
+		apply = func() { s.options.TreeFilterMode = mode }
 	case "terminal.showImages":
 		show := s.options.HideImages
 		value = show

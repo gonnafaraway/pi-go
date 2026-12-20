@@ -48,6 +48,7 @@ func (s *screen) setKeys(keys bindings) {
 	k.DeleteBeforeCursor = bind("deleteToLineStart")
 	k.DeleteAfterCursor = bind("deleteToLineEnd")
 	// The application handles submission, inserting newlines and copying.
+	k.Paste = key.Binding{}
 	k.InsertNewline = key.Binding{}
 	k.CopySelection = key.Binding{}
 }
