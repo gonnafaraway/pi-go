@@ -273,7 +273,7 @@ func (s *Set) initialize(ctx context.Context, name string, p *server) error {
 		return nil
 	}
 	var capability struct{ ListChanged bool }
-	if raw := hello.Capabilities["tools"]; p.stateless && json.Unmarshal(raw, &capability) == nil {
+	if raw := hello.Capabilities["tools"]; (p.stateless || p.remote != nil) && json.Unmarshal(raw, &capability) == nil {
 		p.listenChanges = capability.ListChanged
 	}
 	data, err := p.listTools(ctx)

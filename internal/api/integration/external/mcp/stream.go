@@ -17,8 +17,9 @@ import (
 const maxEventBytes = 16 << 20
 
 type streamCursor struct {
-	id    string
-	retry *time.Duration
+	received, reopened bool
+	id                 string
+	retry              *time.Duration
 }
 
 func isStream(resp *http.Response) bool {
@@ -62,12 +63,10 @@ func (r *remote) readStream(ctx context.Context, resp *http.Response, call *requ
 		if next.StatusCode != http.StatusOK {
 			_ = next.Body.Close()
 			failure = fmt.Errorf("MCP resume: HTTP %s", next.Status)
-			switch next.StatusCode {
-			case 408, 429, 500, 502, 503, 504:
-				continue
-			default:
+			if !retryableStatus(next.StatusCode) {
 				return failure
 			}
+			continue
 		}
 		if !isStream(next) {
 			_ = next.Body.Close()
@@ -103,6 +102,7 @@ func (c *streamCursor) consume(ctx context.Context, body io.Reader, call *reques
 			if data.Len() > 0 && (event == "" || event == "message") {
 				var msg response
 				if err := json.Unmarshal([]byte(data.String()), &msg); err == nil {
+					c.received = true
 					if matched, err := call.accept(ctx, msg, dst); matched || err != nil {
 						return matched, err
 					}

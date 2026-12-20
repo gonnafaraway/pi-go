@@ -75,11 +75,7 @@ func (call *request) accept(ctx context.Context, msg response, dst any) (bool, e
 	}
 	if msg.Method != "" {
 		if msg.ID == nil && call.peer != nil && !call.peer.stateless {
-			if msg.Method == "notifications/cancelled" {
-				call.peer.incoming.cancel(msg.Params)
-				return false, nil
-			}
-			call.peer.notify(changeFor(msg.Method))
+			call.peer.statefulNotification(msg)
 		}
 		if msg.ID != nil && call.peer != nil && call.peer.remote != nil && !call.peer.stateless {
 			if call.handlers != nil && call.peer.callbacks.requests[msg.Method] != nil {
@@ -92,7 +88,7 @@ func (call *request) accept(ctx context.Context, msg response, dst any) (bool, e
 		}
 		return false, nil
 	}
-	if !matchesID(msg.ID, call.ID) {
+	if call.ID == 0 || !matchesID(msg.ID, call.ID) {
 		return false, nil
 	}
 	if msg.Error != nil {

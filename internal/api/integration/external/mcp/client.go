@@ -24,7 +24,7 @@ type Options struct {
 	TimeoutSeconds int
 	ShareRoots     bool
 	Watch          Changes
-	// ResourceSubscriptions names exact resource URIs on a stateless server.
+	// ResourceSubscriptions names exact resource URIs to monitor.
 	ResourceSubscriptions []string
 	RequestHandlers       map[string]RequestHandler
 	ExtensionResults      map[string]ExtensionResultHandler
@@ -70,18 +70,17 @@ func Dial(ctx context.Context, opts Options) (*Client, error) {
 	}
 	startup, cancel := context.WithTimeout(life, p.timeout)
 	defer cancel()
-	if _, err := p.handshake(startup); err != nil {
+	hello, err := p.handshake(startup)
+	if err == nil {
+		err = p.subscribeResources(startup, hello, uris)
+	}
+	if err != nil {
 		stop()
 		p.close()
 		return nil, err
 	}
-	if !p.stateless && len(uris) > 0 {
-		stop()
-		p.close()
-		return nil, errors.New("resource subscriptions require a stateless MCP server")
-	}
 	c := &Client{ctx: life, stop: stop, peer: p}
-	if p.stateless && (opts.Watch != (Changes{}) || len(uris) > 0) {
+	if opts.Watch != (Changes{}) || len(uris) > 0 {
 		c.watchers.Go(func() { p.watchChanges(life) })
 	}
 	context.AfterFunc(life, c.Close)

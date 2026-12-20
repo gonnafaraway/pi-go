@@ -129,6 +129,10 @@ func TestCatalogChangeAcrossSSEAndExtensionLayers(t *testing.T) {
 	var generation atomic.Int32
 	var calls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
 		var req struct {
 			ID     int
 			Method string

@@ -22,6 +22,12 @@ type listSubscription struct {
 }
 
 func (p *server) watchChanges(ctx context.Context) {
+	if !p.stateless {
+		if p.remote != nil {
+			p.watchHTTP(ctx)
+		}
+		return
+	}
 	delays := []time.Duration{time.Second, 5 * time.Second, 30 * time.Second}
 	ends := 0
 	for opened := 0; ctx.Err() == nil; opened++ {

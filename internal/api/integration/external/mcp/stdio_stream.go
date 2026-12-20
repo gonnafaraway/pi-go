@@ -70,8 +70,8 @@ func (p *server) scan(ctx context.Context) error {
 			if err := p.writeMessage(p.answer(ctx, msg)); err != nil {
 				return err
 			}
-		case msg.ID == nil && !p.stream.stateless.Load() && changeFor(msg.Method) != (Changes{}):
-			p.notify(changeFor(msg.Method))
+		case msg.ID == nil && !p.stream.stateless.Load() && msg.Method != "notifications/progress":
+			p.statefulNotification(msg)
 		case msg.ID == nil && msg.Method != "notifications/progress":
 			continue
 		default:

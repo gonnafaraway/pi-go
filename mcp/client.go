@@ -24,5 +24,5 @@ type (
 
 // Dial opens one connection. Call Close when finished. ShareRoots is off by
 // default. Set Watch for catalog changes or ResourceSubscriptions for
-// content changes to specific URIs on a stateless server.
+// content changes to specific URIs on servers that support subscriptions.
 func Dial(ctx context.Context, options Options) (*Client, error) { return transport.Dial(ctx, options) }
