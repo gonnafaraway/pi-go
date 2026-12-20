@@ -45,20 +45,66 @@ func (c *Chat) compactIfNeeded(ctx context.Context, emit func(agent.Event)) erro
 		return nil
 	}
 	window := c.window()
-	reserve := c.reserveTokens
+	reserve, keep := c.reserveTokens, c.keepTokens
 	if c.tokenLimits != nil {
-		reserve, _ = c.tokenLimits()
+		reserve, keep = c.tokenLimits()
 	} else if reserve <= 0 {
 		reserve = min(16384, window/4)
 	}
-	if c.contextTokens() <= window-min(reserve, window-1) {
+	before := c.contextTokens()
+	if before <= window-min(reserve, window-1) {
 		return nil
 	}
-	err := c.autoCompactHistory(ctx, "threshold", false, emit)
-	if errors.Is(err, errTooShort) {
+	if c.tokenLimits == nil && keep <= 0 {
+		keep = 20000
+	}
+	cut := thresholdCut(c.history, keep)
+	if cut == 0 {
 		return nil
 	}
+	emit(agent.Event{Type: "compaction_start", Reason: "threshold"})
+	result, err := c.compactAt(ctx, "", cut, before)
+	emit(compactionEnd(result, "threshold", false, err))
 	return err
+}
+
+// thresholdCut counts back from the end of the transcript, keeping the
+// requested recent history intact. A result always stays with its tool call.
+func thresholdCut(history []agent.Message, keep int) int {
+	first := 0
+	if len(history) > 0 && history[0].Role == "system" {
+		first++
+	}
+	recent, candidate := 0, 0
+	for i := len(history) - 1; i > first; i-- {
+		if history[i].Role != "toolResult" {
+			candidate = i
+		}
+		recent += estimate(history[i : i+1])
+		if recent < keep {
+			continue
+		}
+		if candidate == 0 {
+			// Even the trailing results alone exceed the budget.
+			candidate = i - 1
+			for candidate > first && history[candidate].Role == "toolResult" {
+				candidate--
+			}
+		}
+		if candidate <= first {
+			return 0
+		}
+		if candidate == first+1 && isPreviousSummary(history[first]) {
+			return 0
+		}
+		return candidate
+	}
+	return 0
+}
+
+func isPreviousSummary(m agent.Message) bool {
+	return m.Role == "user" && m.Timestamp == 0 && len(m.Content) > 0 &&
+		strings.HasPrefix(m.Content[0].Text, "Summary of previous conversation:")
 }
 
 func (c *Chat) AutoCompact() bool { return c.autoCompact }
@@ -80,10 +126,6 @@ func estimate(messages []agent.Message) int {
 // Compact retains complete tool-call groups, including the latest group in a split turn. A failed model request or journal
 // write leaves the active context untouched.
 func (c *Chat) Compact(ctx context.Context, instructions string) (Compaction, error) {
-	log, ok := c.log.(summaryJournal)
-	if !ok {
-		return Compaction{}, errors.New("journal does not support compaction")
-	}
 	before := c.contextTokens()
 	keep := c.keepTokens
 	if c.tokenLimits != nil {
@@ -107,9 +149,7 @@ func (c *Chat) Compact(ctx context.Context, instructions string) (Compaction, er
 			}
 			continue
 		}
-		if i == first+1 && c.history[first].Role == "user" && c.history[first].Timestamp == 0 &&
-			len(c.history[first].Content) > 0 &&
-			strings.HasPrefix(c.history[first].Content[0].Text, "Summary of previous conversation:") {
+		if i == first+1 && isPreviousSummary(c.history[first]) {
 			break
 		}
 		cut = i
@@ -122,6 +162,14 @@ func (c *Chat) Compact(ctx context.Context, instructions string) (Compaction, er
 	}
 	if cut == 0 {
 		return Compaction{}, errTooShort
+	}
+	return c.compactAt(ctx, instructions, cut, before)
+}
+
+func (c *Chat) compactAt(ctx context.Context, instructions string, cut, before int) (Compaction, error) {
+	log, ok := c.log.(summaryJournal)
+	if !ok {
+		return Compaction{}, errors.New("journal does not support compaction")
 	}
 	purpose := "Summarize this conversation for a coding agent resuming work. Preserve the goal, constraints, decisions, changed paths, tests and remaining tasks."
 	response, err := c.summarize(ctx, c.history[:cut], purpose, instructions)
