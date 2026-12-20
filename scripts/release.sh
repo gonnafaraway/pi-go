@@ -31,7 +31,8 @@ for os in linux windows darwin; do
         build pi-env
         build pi-evals
         cp LICENSE README.md CONTRIBUTING.md "$dir/"
-        mkdir -p "$dir/docs/assets" "$dir/benchmarks"
+        mkdir -p "$dir/docs/assets" "$dir/benchmarks" "$dir/evals/testdata"
+        cp evals/testdata/report.txt "$dir/evals/testdata/"
         cp docs/{guide,parity-ru,port}.md "$dir/docs/"
         cp docs/assets/hero.svg "$dir/docs/assets/"
         cp benchmarks/README.md "$dir/benchmarks/"

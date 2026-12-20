@@ -20,7 +20,7 @@ This is an independent Go port of [Pi](https://github.com/earendil-works/pi). Se
 
 ## Quick start
 
-Download a [release archive](https://github.com/gonnafaraway/pi-go/releases/latest) for Windows, Linux or macOS on x64 (`amd64`) or ARM64. Extract it and put `pi` or `pi.exe` on your `PATH`. To build from a checkout with Go 1.26+, run `go install ./cmd/pi`.
+Download a [release archive](https://github.com/gonnafaraway/pi-go/releases/latest) for Windows, Linux or macOS on x64 (`amd64`) or ARM64. Extract it and put `pi` or `pi.exe` on your `PATH`. To build from a checkout with Go 1.26+, run `go install ./cmd/pi`. Builds after v0.1.0 support [verified CLI updates](docs/guide.md) with `pi update --release`.
 
 Try these commands without a model key. The second reads the local catalog.
 

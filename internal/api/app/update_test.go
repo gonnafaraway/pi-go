@@ -11,12 +11,12 @@ import (
 
 func TestUpdateTargets(t *testing.T) {
 	t.Setenv("PI_OFFLINE", "")
-	for _, args := range [][]string{{"--models", "--all"}, {"--self", "--models"}, {"--extension"}, {"--local", "--all"}, {"--models", "--offline"}, {"--extensions", "--force"}, {"--extension", "--self"}} {
+	for _, args := range [][]string{{"--release", "--offline"}, {"--local", "--release"}, {"--release", "--self"}, {"--models", "--all"}, {"--self", "--models"}, {"--extension"}, {"--local", "--all"}, {"--models", "--offline"}, {"--extensions", "--force"}, {"--extension", "--self"}} {
 		if _, err := parseUpdates(args); err == nil {
 			t.Error("accepted", args)
 		}
 	}
-	for arg, target := range map[string]string{"": "self", "pi": "self", "--self": "self", "--models": "models", "--all": "all", "--extensions": "extensions", "--extension test": "extensions"} {
+	for arg, target := range map[string]string{"": "self", "pi": "self", "--self": "self", "--release": "release", "--release --force": "release", "--models": "models", "--all": "all", "--extensions": "extensions", "--extension test": "extensions"} {
 		o, err := parseUpdates(strings.Fields(arg))
 		if err != nil || o.target != target {
 			t.Fatal(o, err)

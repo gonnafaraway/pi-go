@@ -45,7 +45,7 @@ func parseUpdates(args []string) (updates, error) {
 			switch arg {
 			case "--self", "self", "pi":
 				o.target = "self"
-			case "--models", "--all", "--extensions":
+			case "--models", "--all", "--extensions", "--release":
 				o.target = strings.TrimPrefix(arg, "--")
 			default:
 				if arg == "--extension" {
@@ -69,8 +69,8 @@ func parseUpdates(args []string) (updates, error) {
 	if o.local && o.target != "extensions" {
 		return o, errors.New("--local requires an extension update")
 	}
-	if o.force && o.target != "self" && o.target != "all" {
-		return o, errors.New("--force requires --self or --all")
+	if o.force && o.target != "self" && o.target != "all" && o.target != "release" {
+		return o, errors.New("--force requires --self, --release or --all")
 	}
 	if o.offline && o.target != "extensions" {
 		return o, errors.New("updating pi or model catalogs requires network access")
@@ -82,6 +82,9 @@ func updateCommand(ctx context.Context, args []string, out, stderr io.Writer) er
 	o, err := parseUpdates(args)
 	if err != nil {
 		return err
+	}
+	if o.target == "release" {
+		return packages.UpdateRelease(ctx, o.force, out, stderr)
 	}
 	dir, err := packages.AgentDir(o.dir)
 	if err != nil {
