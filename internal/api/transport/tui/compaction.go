@@ -11,6 +11,7 @@ import (
 func (s *screen) redrawCompaction(result *agent.Compaction) {
 	s.stream.Reset()
 	s.prompts = nil
+	s.pictures = nil
 	s.transcript.Reset()
 	s.tokens = 0
 	for _, m := range result.Kept {
@@ -26,6 +27,9 @@ func (s *screen) redrawCompaction(result *agent.Compaction) {
 		s.transcript.WriteString(s.colors.style("muted").Render(notice) + "\n")
 		for i := range s.prompts {
 			s.prompts[i] += s.transcript.Len()
+		}
+		for i := range s.pictures {
+			s.pictures[i].offset += s.transcript.Len()
 		}
 		s.transcript.WriteString(kept)
 	}

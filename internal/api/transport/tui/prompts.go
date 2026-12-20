@@ -12,11 +12,16 @@ func (s *screen) jumpPrompt(forward bool) {
 	current := s.view.YOffset()
 	line, offset, target := 0, 0, 0
 	text := s.transcript.String()
+	pictures := s.pictures
 	for _, end := range s.prompts {
 		if end > len(text) {
 			break
 		}
 		line += strings.Count(ansi.Hardwrap(text[offset:end], s.width, true), "\n")
+		for len(pictures) > 0 && pictures[0].offset < end {
+			line += pictures[0].height - 1
+			pictures = pictures[1:]
+		}
 		offset = end
 		if forward && line > current {
 			s.view.SetYOffset(line)

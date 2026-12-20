@@ -74,6 +74,7 @@ type screen struct {
 	editor                  textarea.Model
 	view                    viewport.Model
 	transcript              strings.Builder
+	pictures                []picture
 	history                 []string
 	index, width            int
 	status, draft           string
@@ -147,6 +148,7 @@ func newScreen(ctx context.Context, o env.Options, c *chat.Chat, log *session.Lo
 
 func (s *screen) restore() {
 	s.transcript.Reset()
+	s.pictures = nil
 	s.prompts = nil
 	s.history = nil
 	s.tokens = 0
@@ -253,7 +255,7 @@ func (s *screen) refresh(bottom bool) {
 	// each visible row. Keep the original text for search and resizing.
 	s.view.SoftWrap = false
 	text := s.transcript.String() + s.stream.String()
-	s.view.SetContent(ansi.Hardwrap(text, s.width, true))
+	s.view.SetContent(s.wrapTranscript(text))
 	if bottom {
 		s.view.GotoBottom()
 	}

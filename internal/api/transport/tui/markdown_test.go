@@ -67,11 +67,14 @@ func TestImagePreview(t *testing.T) {
 		t.Fatal(err)
 	}
 	b := agent.Block{Type: "image", MIMEType: "image/png", Data: base64.StdEncoding.EncodeToString(buf.Bytes())}
-	if got := imagePreview(b, 4, true); ansi.Strip(got) != "▀▀▀▀" || !strings.Contains(got, "255;0;0;48;2;0;0;0") {
-		t.Fatal(got)
+	size, ok := pictureSize(b)
+	if !ok || size != image.Pt(4, 2) {
+		t.Fatal(size, ok)
 	}
-	if got := imagePreview(b, 2, false); ansi.Strip(got) != "▀▀" {
-		t.Fatal(got)
+	p := picture{data: b.Data, size: size}
+	p.layout(0, 2)
+	if p.width != 2 || p.height != 1 || p.decode().At(0, 0) != (color.RGBA{R: 255, A: 255}) {
+		t.Fatal("invalid image placement")
 	}
 	s := screen{width: 80}
 	s.options.HideImages = true
@@ -80,11 +83,11 @@ func TestImagePreview(t *testing.T) {
 		t.Fatal(got)
 	}
 	b.MIMEType = "image/jpeg"
-	if imagePreview(b, 4, false) != "[image unavailable]" {
+	if _, ok := pictureSize(b); ok {
 		t.Error("MIME mismatch not rejected")
 	}
 	b.Data = "malformed"
-	if imagePreview(b, 4, false) != "[image unavailable]" {
+	if _, ok := pictureSize(b); ok {
 		t.Error("invalid data accepted")
 	}
 }

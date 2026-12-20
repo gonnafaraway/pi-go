@@ -175,6 +175,7 @@ func (s *screen) conversationView(bar, line, footer string) tea.View {
 	parts = append(parts, e.below...)
 	parts = append(parts, line, footer)
 	v := tea.NewView(strings.Join(parts, "\n"))
+	v.Images = s.visiblePictures()
 	v.WindowTitle = e.title
 	v.AltScreen = true
 	v.MouseMode = tea.MouseModeCellMotion
