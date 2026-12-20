@@ -2,8 +2,10 @@ package tui
 
 import (
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gonnafaraway/pi-go/internal/api/repository/preferences"
@@ -46,6 +48,18 @@ func cycle[T comparable](value T, choices ...T) T {
 	return choices[(slices.Index(choices, value)+1)%len(choices)]
 }
 
+func (s *screen) themeChoices() []string {
+	choices := []string{"system", "dark", "light", "light/dark"}
+	for _, file := range s.options.ThemeFiles {
+		name, ok := strings.CutSuffix(filepath.Base(file), ".json")
+		if ok && name != "" && !slices.Contains(choices, name) {
+			choices = append(choices, name)
+		}
+	}
+	slices.Sort(choices[4:])
+	return choices
+}
+
 func (s *screen) updateSetting(key string) {
 	p := s.picker
 	var value any
@@ -85,7 +99,11 @@ func (s *screen) updateSetting(key string) {
 		if theme == "" {
 			theme = "system"
 		}
-		next := cycle(theme, "system", "dark", "light", "light/dark")
+		next := cycle(theme, s.themeChoices()...)
+		if _, err := loadPalette(themeDir(s.options), next, s.dark, s.options.ThemeFiles...); err != nil {
+			p.hint = safe(err.Error())
+			return
+		}
 		value = next
 		apply = func() { s.changeTheme(next) }
 	case "doubleEscapeAction":

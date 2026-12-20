@@ -1,9 +1,7 @@
 package tui
 
 import (
-	"bytes"
 	"embed"
-	"encoding/json"
 	"fmt"
 	"math"
 	"os"
@@ -41,6 +39,7 @@ func (s *screen) changeTheme(selection string) {
 	}
 	s.options.Theme = selection
 	s.colors = colors
+	s.monitorTheme()
 	if s.cancel == nil {
 		s.restore()
 	}
@@ -63,7 +62,10 @@ type themeFile struct {
 	Vars, Colors, Export map[string]any
 }
 
-var colorHex = regexp.MustCompile(`^#(?:[\da-fA-F]{3}|[\da-fA-F]{6})$`)
+var (
+	colorNumber = regexp.MustCompile(`^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$`)
+	colorHex    = regexp.MustCompile(`^#(?:[\da-fA-F]{3}|[\da-fA-F]{6})$`)
+)
 
 func colorValue(value any, vars map[string]any) (string, error) {
 	for depth := 0; depth <= len(vars); depth++ {
@@ -81,6 +83,7 @@ func colorValue(value any, vars map[string]any) (string, error) {
 			value = next
 			continue
 		}
+		str = strings.ToLower(str)
 		if !strings.HasSuffix(str, ")") {
 			break
 		}
@@ -97,7 +100,16 @@ func colorValue(value any, vars map[string]any) (string, error) {
 		}
 		var numbers [3]float64
 		for i, f := range fields {
+			if i == 0 {
+				f = strings.TrimSuffix(f, "deg")
+			}
 			raw, pct := strings.CutSuffix(f, "%")
+			if pct && (i == 0 || (!hsl && i == 1)) {
+				return "", fmt.Errorf("invalid percentage %q", f)
+			}
+			if !colorNumber.MatchString(raw) {
+				return "", fmt.Errorf("invalid channel %q", f)
+			}
 			n, err := strconv.ParseFloat(raw, 64)
 			if err != nil || math.IsNaN(n) || math.IsInf(n, 0) {
 				return "", fmt.Errorf("invalid channel %q", f)
@@ -111,7 +123,7 @@ func colorValue(value any, vars map[string]any) (string, error) {
 		if l < 0 || l > 1 || s < 0 || hsl && s > 1 {
 			break
 		}
-		return perceptual(math.Mod(h, 360), s, l, hsl), nil
+		return perceptual(math.Mod(math.Mod(h, 360)+360, 360), s, l, hsl), nil
 	}
 	return "", fmt.Errorf("invalid color or cyclic reference %v", value)
 }
@@ -138,41 +150,29 @@ func loadPalette(dir, selection string, dark bool, files ...string) (palette, er
 	if !filepath.IsLocal(name) || strings.ContainsAny(name, "/\\:") {
 		return nil, fmt.Errorf("invalid theme name %q", name)
 	}
-	var data []byte
-	var err error
 	if name == "dark" || name == "light" {
-		data, err = builtins.ReadFile(name + ".json")
-	} else {
-		err = os.ErrNotExist
-		for i := len(files) - 1; i >= 0; i-- {
-			if filepath.Base(files[i]) == name+".json" {
-				data, err = os.ReadFile(files[i])
-				break
-			}
+		data, err := builtins.ReadFile(name + ".json")
+		if err != nil {
+			return nil, err
 		}
-		if os.IsNotExist(err) && dir != "" {
-			data, err = os.ReadFile(filepath.Join(dir, "themes", name+".json"))
-		}
+		return parsePalette(name, data)
 	}
+	path := themePath(dir, name, files)
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
-	var theme themeFile
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
-	if err = decoder.Decode(&theme); err != nil {
-		return nil, err
-	}
-	if theme.Name != name || len(theme.Colors) == 0 || !json.Valid(data) {
-		return nil, fmt.Errorf("invalid theme %q", name)
-	}
-	p := palette{}
-	for role, v := range theme.Colors {
-		color, err := colorValue(v, theme.Vars)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", role, err)
+	return parsePalette(name, data)
+}
+
+func themePath(dir, name string, files []string) string {
+	for i := len(files) - 1; i >= 0; i-- {
+		if filepath.Base(files[i]) == name+".json" {
+			return files[i]
 		}
-		p[role] = color
 	}
-	return p, nil
+	if dir == "" {
+		return ""
+	}
+	return filepath.Join(dir, "themes", name+".json")
 }

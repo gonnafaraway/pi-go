@@ -37,6 +37,8 @@ type finished struct {
 }
 
 type screen struct {
+	watcher                 *themeWatcher
+	paletteChanged          bool
 	pendingShare            *sharing.Destination
 	shareCancel             context.CancelFunc
 	lastEscape              time.Time
@@ -96,6 +98,7 @@ func Run(
 	}
 	p := tea.NewProgram(s, tea.WithContext(run), tea.WithInput(in), tea.WithOutput(out))
 	s.send = p.Send
+	s.monitorTheme()
 	_, err := p.Run()
 	return errors.Join(err, s.startupErr)
 }
@@ -292,6 +295,16 @@ func (s *screen) activity(e agent.Event) {
 
 func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch v := msg.(type) {
+	case themeUpdate:
+		if v.source != nil && s.watcher == v.source {
+			s.colors = v.colors
+			if s.cancel == nil {
+				s.restore()
+			} else {
+				s.paletteChanged = true
+			}
+		}
+		return s, nil
 	case branchResult:
 		s.completeBranch(v)
 		return s, nil

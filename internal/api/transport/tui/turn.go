@@ -99,6 +99,10 @@ func (s *screen) finishTurn(v finished) tea.Cmd {
 	s.cancel()
 	s.cancel = nil
 	s.compacting = false
+	if s.paletteChanged {
+		s.paletteChanged = false
+		s.restore()
+	}
 	s.status = ""
 	if v.err != nil {
 		s.restoreQueued()

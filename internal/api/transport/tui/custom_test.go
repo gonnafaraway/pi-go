@@ -1,11 +1,39 @@
 package tui
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
+
+func customTheme(t *testing.T, transform func(*themeFile)) []byte {
+	t.Helper()
+	data, err := builtins.ReadFile("dark.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var theme themeFile
+	if err = json.Unmarshal(data, &theme); err != nil {
+		t.Fatal(err)
+	}
+	theme.Name = "mine"
+	transform(&theme)
+	raw, err := json.Marshal(
+		map[string]any{
+			"name":       theme.Name,
+			"appearance": theme.Appearance,
+			"vars":       theme.Vars,
+			"colors":     theme.Colors,
+			"export":     theme.Export,
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
+}
 
 func TestUserTheme(t *testing.T) {
 	dir := t.TempDir()
@@ -14,7 +42,10 @@ func TestUserTheme(t *testing.T) {
 	}
 	if err := os.WriteFile(
 		filepath.Join(dir, "themes", "mine.json"),
-		[]byte(`{"name":"mine","vars":{"a":42},"colors":{"accent":"a","text":""}}`),
+		customTheme(
+			t,
+			func(theme *themeFile) { theme.Vars["a"] = 42; theme.Colors["accent"] = "a"; theme.Colors["text"] = "" },
+		),
 		0o600,
 	); err != nil {
 		t.Fatal(err)
