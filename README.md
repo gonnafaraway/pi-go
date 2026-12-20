@@ -67,7 +67,7 @@ Medians for `01011b9`, with **11 fresh processes per CLI** after warm-up on one 
 | [Build a 41-model picker](benchmarks/README.md#provider-list-refresh) | 64.88 µs | 45.24 µs | 45% fewer bytes allocated |
 | [Filter 4,096 rows by 512 keys](benchmarks/README.md#chord-list-filter) | 8.54 ms | 86.99 µs | 27 KB more per scan for the index |
 
-These microbenchmarks compare revisions of pi-go.
+These microbenchmarks compare revisions of pi-go. In a separate [streaming Markdown test](benchmarks/README.md#streaming-markdown), reusing highlights for an unchanged Go block cut rendering time for 12 frames from **9.93 ms to 0.99 ms**.
 
 ## Go API
 

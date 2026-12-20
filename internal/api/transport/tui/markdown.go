@@ -20,16 +20,21 @@ var markdownParser = goldmark.New(goldmark.WithExtensions(
 
 type markdownRenderer struct {
 	palette
+	frame               *codeFrame
 	source              []byte
 	links, showLinkURLs bool
 	codeIndent          string
 }
 
 func (s *screen) markdown(value string) string {
+	return s.renderer().render(value)
+}
+
+func (s *screen) renderer() markdownRenderer {
 	display := s.options.Display
 	return markdownRenderer{
 		palette: s.colors, links: s.links, showLinkURLs: display.ShowLinkURLs, codeIndent: display.CodeIndent,
-	}.render(value)
+	}
 }
 
 func (r markdownRenderer) render(value string) string {
@@ -102,7 +107,7 @@ func prefixLines(value, first, continuation string) string {
 func (r markdownRenderer) code(n ast.Node, lang string) string {
 	const marker = "```"
 	body := strings.TrimSuffix(string(n.Lines().Value(r.source)), "\n")
-	body = prefixLines(r.highlight(body, lang), r.codeIndent, r.codeIndent)
+	body = prefixLines(r.highlighted(body, lang), r.codeIndent, r.codeIndent)
 	border := r.style("mdCodeBlockBorder")
 	return border.Render(marker+lang) + "\n" + body + "\n" + border.Render(marker)
 }

@@ -9,7 +9,7 @@ import (
 // Redraw from the immutable event snapshot. An automatic compaction may
 // already be followed by the next model request on the worker goroutine.
 func (s *screen) redrawCompaction(result *agent.Compaction) {
-	s.stream.Reset()
+	s.stream = replyStream{}
 	s.prompts = nil
 	s.pictures = nil
 	s.transcript.Reset()

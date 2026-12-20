@@ -64,7 +64,7 @@ type screen struct {
 	links                   bool
 	colors                  palette
 	dark                    bool
-	stream                  strings.Builder
+	stream                  replyStream
 	ctx                     context.Context
 	options                 env.Options
 	chat                    *chat.Chat
@@ -226,14 +226,7 @@ func (s *screen) message(m agent.Message) {
 				}
 			}
 		}
-		s.transcript.WriteString(
-			"\n" + s.colors.style("accent").
-				Bold(true).
-				Render("Pi") +
-				"   " + s.markdown(
-				safe(session.Text(m)),
-			) + "\n",
-		)
+		s.transcript.WriteString(s.finalReply(safe(session.Text(m))) + "\n")
 		if m.Usage != nil {
 			s.tokens += m.Usage.TotalTokens
 		}
@@ -251,7 +244,7 @@ func (s *screen) refresh(bottom bool) {
 	// Wrapping once avoids repeatedly cutting an entire long line for
 	// each visible row. Keep the original text for search and resizing.
 	s.view.SoftWrap = false
-	text := s.transcript.String() + s.stream.String()
+	text := s.transcript.String() + s.stream.preview
 	s.view.SetContent(s.wrapTranscript(text))
 	if bottom {
 		s.view.GotoBottom()
@@ -262,21 +255,21 @@ func (s *screen) event(e agent.Event) {
 	bottom := s.view.AtBottom()
 	switch e.Type {
 	case "message_update":
-		s.stream.WriteString(safe(e.Delta))
+		s.appendReply(e.Delta)
 	case "message_start":
 		if e.Message == nil || e.Message.Role != "assistant" {
 			return
 		}
-		s.stream.Reset()
-		s.stream.WriteString("\n" + s.colors.style("accent").Bold(true).Render("Pi") + "   ")
+		s.stream = replyStream{}
+		s.appendReply("")
 	case "message_end":
 		if e.Message == nil {
 			return
 		}
-		if e.Message.Role == "assistant" {
-			s.stream.Reset()
-		}
 		s.message(*e.Message)
+		if e.Message.Role == "assistant" {
+			s.stream = replyStream{}
+		}
 	default:
 		s.activity(e)
 		return
@@ -328,7 +321,7 @@ func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return s, nil
 	case themeUpdate:
 		if v.source != nil && s.watcher == v.source {
-			s.colors = v.colors
+			s.applyPalette(v.colors)
 			if s.cancel == nil {
 				s.restore()
 			} else {

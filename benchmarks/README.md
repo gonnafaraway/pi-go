@@ -236,6 +236,17 @@ Run `go test -run '^$' -bench '^BenchmarkModelScope$' -benchmem -count=5 -bencht
 
 The change avoids cloning provider-specific maps and pricing data for each model, reuses normalized model names and checks provider availability outside the pattern loop. The 21.4× ratio applies to this operation within pi-go.
 
+## Streaming Markdown
+
+A 12-frame response starts with 48 lines of Go code, then adds a sentence fragment per frame. The first frame always colors all tokens. Later frames can reuse the unchanged block from the previous frame. Both paths use the same Go parser and renderer. The test excludes provider time, terminal I/O and line wrapping.
+
+Run `go test ./internal/api/transport/tui -run '^$' -bench '^BenchmarkReplyFrames$' -benchmem -count=5 -benchtime=350ms`. On Windows amd64 with Go 1.26.12 and a Ryzen 9 7900X, the median fell from 9.934 ms to 0.990 ms per 12 frames. Changing the code on every frame removes this reuse opportunity.
+
+| Renderer | Five runs in µs per 12 frames | Median allocated bytes |
+|---|---|---:|
+| Recompute every block | 9948.652, 9934.457, 9938.071, 9895.979, 9932.379 | 756,655 |
+| Reuse unchanged blocks | 972.700, 990.238, 987.473, 1031.443, 1016.469 | 319,213 |
+
 ## Full-screen streaming
 
 Run `go test -timeout 240s -run '^$' -bench '^BenchmarkTerminalStream$' -benchmem -count=5 -benchtime=500ms ./internal/api/transport/tui`. Compare `74f787e` with `8caf4a4` plus the same test file. Each iteration creates a 100 × 30 screen, sends a prompt to a scripted Go model, processes 1,024 immediately available 16-byte fragments and renders the final view. The test checks the whole transcript and a visible portion of the reply. It includes the agent loop and Go viewport layout, excluding network, model latency and output to a physical terminal.

@@ -38,10 +38,19 @@ func (s *screen) changeTheme(selection string) {
 		return
 	}
 	s.options.Theme = selection
-	s.colors = colors
+	s.applyPalette(colors)
 	s.monitorTheme()
 	if s.cancel == nil {
 		s.restore()
+	}
+}
+
+func (s *screen) applyPalette(colors palette) {
+	s.colors = colors
+	if s.stream.preview != "" {
+		s.stream.blocks = nil
+		s.appendReply("")
+		s.refresh(s.view.AtBottom())
 	}
 }
 
