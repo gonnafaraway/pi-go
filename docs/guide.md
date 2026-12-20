@@ -485,7 +485,11 @@ pi mcp list
 pi mcp logout docs
 ```
 
-In full-screen chat, `/mcp` shows the status and tool count for each server without starting another copy. Use `/mcp login docs`, `/mcp logout docs` or `/mcp reconnect docs` between turns. Omit the name to choose a server. An unavailable server leaves the other servers usable. Reconnecting refreshes the tool list and prompt using the configuration trusted at startup. Use `/reload` to pick up configuration changes. Scripts and print mode still report startup errors immediately.
+In full-screen chat, `/mcp` opens a searchable server menu. Select a connected server to inspect tool names, descriptions and exposure. Esc returns to the previous selection and filter. Use `/mcp list` for text output. Neither view starts another copy.
+
+A server waiting for authentication reconnects at the start of the next turn if another process saved new tokens for that server. This works with `pi mcp login` from another terminal. It uses the original trusted connection settings. Other servers stay connected.
+
+ Use `/mcp login docs`, `/mcp logout docs` or `/mcp reconnect docs` between turns. Omit the name to choose a server. An unavailable server leaves the other servers usable. Reconnecting refreshes the tool list and prompt using the configuration trusted at startup. Use `/reload` to pick up configuration changes. Scripts and print mode still report startup errors immediately.
 
 An explicit login prints the authorization URL. An interactive terminal also tries to open HTTPS authorization links in the default browser. Use `pi mcp login docs --no-browser` to skip automatic launch. The callback listens on loopback only. If the browser runs on another machine, paste the complete redirect URL into the hidden prompt and press Enter. Avoid sharing the redirect URL or putting it in your shell history. When stdin is redirected, only the loopback callback is available. Sign-in uses S256 PKCE, checks the callback state and issuer, and reconnects to count available tools. Ordinary tool calls never prompt. They can reuse a saved token and refresh it once on a 401. Use `-l` to require a server from a trusted project. Credentials always stay in the user agent directory's `mcp-auth.json`, keyed by server name and URL. Logout removes the local entry. Revoke any grants at the provider separately.
 

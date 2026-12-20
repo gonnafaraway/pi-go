@@ -12,8 +12,9 @@ import (
 )
 
 type ToolInfo struct {
-	Name     string `json:"name"`
-	Exposure string `json:"exposure"`
+	Description string `json:"-"`
+	Name        string `json:"name"`
+	Exposure    string `json:"exposure"`
 }
 
 type Status struct {

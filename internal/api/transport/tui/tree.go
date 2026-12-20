@@ -19,6 +19,8 @@ type (
 		hint           string
 		browser        *treeBrowser
 		branch         *branchPicker
+		previous       *treePicker
+		selectRow      func(string) tea.Cmd
 		scope          *modelScope
 		sessions       *sessionPicker
 		loading        bool
@@ -171,12 +173,18 @@ func (s *screen) treeKey(key tea.KeyPressMsg) tea.Cmd {
 			p.cancel()
 		}
 		s.picker = nil
+		if action == "esc" {
+			s.picker = p.previous
+		}
 		return nil
 	case "enter":
 		if len(p.visible) == 0 {
 			return nil
 		}
 		id := p.visible[p.cursor].id
+		if p.selectRow != nil {
+			return p.selectRow(id)
+		}
 		if p.command == "/tree" && !s.options.BranchSummary.SkipPrompt {
 			s.chooseSummary(p, id)
 			return nil

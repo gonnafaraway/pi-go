@@ -67,7 +67,7 @@ func (p *server) listTools(ctx context.Context) (*listing, error) {
 			if mode == "direct" && !declarable(t.InputSchema) {
 				mode = "codemode"
 			}
-			out.info = append(out.info, ToolInfo{Name: t.Name, Exposure: mode})
+			out.info = append(out.info, ToolInfo{Name: t.Name, Exposure: mode, Description: t.Description})
 			if mode == "hidden" {
 				continue
 			}

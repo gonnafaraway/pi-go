@@ -3,6 +3,8 @@ package mcp
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -20,13 +22,17 @@ type Session struct {
 	dir      string
 	specs    map[string]config
 	failures map[string]string
+	pending  map[string][sha256.Size]byte
 }
 
 type ServerState struct {
-	Name  string
-	State string
-	Tools int
-	OAuth bool
+	Name      string
+	State     string
+	Tools     int
+	Inventory []ToolInfo
+	Transport string
+	Exposure  string
+	OAuth     bool
 }
 
 func connectionState(err error) string {
@@ -49,17 +55,84 @@ func (files Files) OpenSession(ctx context.Context, local chat.Tools) (*Session,
 	if _, err := set.connect(ctx, specs, s.failures); err != nil {
 		return nil, err
 	}
+	for name := range s.failures {
+		s.rememberSignIn(name)
+	}
 	return s, nil
+}
+
+// tokenStamp reads only the server's tokens. Inspecting a legacy URL entry
+// must not claim it, refresh it or rewrite the store.
+func (s *Session) tokenStamp(name string) ([sha256.Size]byte, error) {
+	var zero [sha256.Size]byte
+	a, err := newAccount(s.dir, name, s.specs[name])
+	if err != nil {
+		return zero, err
+	}
+	entries, err := a.read()
+	if err != nil {
+		return zero, err
+	}
+	raw := entries[a.key]
+	if raw == nil {
+		raw = entries[a.server]
+	}
+	if raw == nil {
+		return zero, nil
+	}
+	state, err := a.decode(raw)
+	if err != nil {
+		return zero, err
+	}
+	if state.Tokens.Access == "" {
+		return zero, nil
+	}
+	data, err := json.Marshal(state.Tokens)
+	if err != nil {
+		return zero, err
+	}
+	return sha256.Sum256(data), nil
+}
+
+func (s *Session) rememberSignIn(name string) {
+	delete(s.pending, name)
+	if s.failures[name] != "needs-auth" || !s.specs[name].canSignIn() {
+		return
+	}
+	if s.pending == nil {
+		s.pending = make(map[string][sha256.Size]byte)
+	}
+	s.pending[name], _ = s.tokenStamp(name)
+}
+
+// ReconnectSignedIn runs between turns. It never prompts for credentials
+// and keeps unrelated servers and the trusted startup configuration intact.
+func (s *Session) ReconnectSignedIn(ctx context.Context) bool {
+	changed := false
+	for _, name := range slices.Sorted(maps.Keys(s.pending)) {
+		if ctx.Err() != nil {
+			break
+		}
+		stamp, err := s.tokenStamp(name)
+		if err != nil || stamp == s.pending[name] {
+			continue
+		}
+		// Only a successful connection can add previously unavailable tools.
+		if err := s.reconnect(ctx, name, s.specs[name]); err == nil {
+			changed = true
+		}
+	}
+	return changed
 }
 
 // Servers reports the live inventory without starting additional processes.
 func (s *Session) Servers() []ServerState {
 	s.Set.mu.RLock()
 	defer s.Set.mu.RUnlock()
-	counts := make(map[string]int)
+	inventory := make(map[string][]ToolInfo)
 	for _, p := range s.Set.servers {
 		if p.listing != nil {
-			counts[p.name] = len(p.listing.info)
+			inventory[p.name] = slices.Clone(p.listing.info)
 		}
 	}
 	var rows []ServerState
@@ -72,7 +145,14 @@ func (s *Session) Servers() []ServerState {
 		case state == "":
 			state = "connected"
 		}
-		rows = append(rows, ServerState{Name: name, State: state, Tools: counts[name], OAuth: c.canSignIn()})
+		transport := "stdio"
+		if c.URL != "" {
+			transport = "HTTP"
+		}
+		rows = append(rows, ServerState{
+			Name: name, State: state, Tools: len(inventory[name]), Inventory: inventory[name],
+			Transport: transport, Exposure: rules(nil).mode("", c.Exposure), OAuth: c.canSignIn(),
+		})
 	}
 	return rows
 }
@@ -103,7 +183,7 @@ func (s *Session) Manage(ctx context.Context, action, name string, prompt LoginP
 		return fmt.Errorf("unknown MCP action %q", action)
 	}
 
-	err := s.reconnect(name, c)
+	err := s.reconnect(s.ctx, name, c)
 	if action == "logout" && s.failures[name] == "needs-auth" {
 		return nil
 	}
@@ -112,10 +192,14 @@ func (s *Session) Manage(ctx context.Context, action, name string, prompt LoginP
 
 // Replace only the named transport. Keep the Set identity used by extensions
 // and rebuild its filtered catalog before resuming list-change subscriptions.
-func (s *Session) reconnect(name string, c config) error {
+func (s *Session) reconnect(ctx context.Context, name string, c config) error {
 	current := s.Set
 	next := newToolSet(current.local)
-	err := next.add(s.ctx, name, c)
+	err := next.add(ctx, name, c)
+	if ctx.Err() != nil {
+		next.Close()
+		return ctx.Err()
+	}
 	current.stop()
 	current.watchers.Wait()
 	defer current.watch(s.ctx)
@@ -144,6 +228,7 @@ func (s *Session) reconnect(name string, c config) error {
 		s.failures[name] = connectionState(err)
 	}
 	current.mu.Unlock()
+	s.rememberSignIn(name)
 	if old != nil {
 		old.close()
 	}

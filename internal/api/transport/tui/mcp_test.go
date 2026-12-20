@@ -23,7 +23,10 @@ func (m *testMCP) MCPServers() []MCPServer {
 	return []MCPServer{
 		{Name: "docs", State: "needs-auth", OAuth: true},
 		{Name: "notes", State: "connected", Tools: 3, OAuth: true},
-		{Name: "local", State: "connected", Tools: 1},
+		{
+			Name: "local", State: "connected", Tools: 1, Transport: "stdio", Exposure: "codemode",
+			Inventory: []MCPTool{{Name: "inspect", Exposure: "direct", Description: "Read files\x1b[2J\nsecond line"}},
+		},
 		{Name: "disabled", State: "disabled", OAuth: true},
 	}
 }
@@ -37,7 +40,7 @@ func TestMCPCommands(t *testing.T) {
 	log := new(session.Log)
 	control := new(testMCP)
 	s := newScreen(t.Context(), env.Options{}, chat.New(echo{}, echo{}, log, nil), log, control)
-	s.submit("/mcp", false)
+	s.submit("/mcp list", false)
 	if !strings.Contains(s.transcript.String(), "/mcp login docs") ||
 		!strings.Contains(s.transcript.String(), "3 tools") {
 		t.Fatal(s.transcript.String())
@@ -74,5 +77,55 @@ func TestMCPCommands(t *testing.T) {
 	s.submit("/mcp login docs", false)
 	if len(s.history) != 0 || len(s.queue.Next(false)) != 0 || len(s.chat.History()) != 0 {
 		t.Fatal("MCP control leaked into model input")
+	}
+}
+
+func TestMCPServerAndToolPicker(t *testing.T) {
+	log := new(session.Log)
+	control := new(testMCP)
+	s := newScreen(t.Context(), env.Options{}, chat.New(echo{}, echo{}, log, nil), log, control)
+	key := func(k rune) tea.Cmd {
+		_, cmd := s.Update(tea.KeyPressMsg{Code: k})
+		return cmd
+	}
+	s.submit("/mcp", false)
+	list := s.picker
+	if list == nil || len(list.visible) != 4 {
+		t.Fatal(list)
+	}
+	s.Update(tea.PasteMsg{Content: "local"})
+	key(tea.KeyEnter)
+	server := s.picker
+	if server == nil || len(server.visible) != 2 || server.visible[0].id != "tools" ||
+		!strings.Contains(server.command, "stdio") {
+		t.Fatal(server)
+	}
+	key(tea.KeyEnter)
+	if p := s.picker; p == nil || len(p.visible) != 1 || !strings.Contains(p.visible[0].text, "inspect") ||
+		!strings.Contains(
+			p.visible[0].text,
+			"direct",
+		) || strings.ContainsAny(p.visible[0].text, "\n\x1b") || strings.Contains(p.visible[0].text, "second line") {
+		t.Fatal(p)
+	}
+	key(tea.KeyEsc)
+	if s.picker != server {
+		t.Fatal("lost server selection")
+	}
+	key(tea.KeyEsc)
+	if s.picker != list || len(list.visible) != 1 || list.query != "local" {
+		t.Fatal("lost server filter")
+	}
+	key(tea.KeyEsc)
+	if s.picker != nil || len(s.history) != 0 || len(s.chat.History()) != 0 || control.called != "" {
+		t.Fatal("menu caused an action")
+	}
+	s.submit("/mcp", false)
+	key(tea.KeyEnter)
+	if s.picker == nil || s.picker.visible[0].id != "login" {
+		t.Fatal("missing sign-in")
+	}
+	if cmd := key(tea.KeyEnter); cmd == nil || s.picker != nil || control.called != "" {
+		t.Fatal("expected deferred sign-in")
 	}
 }

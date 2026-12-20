@@ -108,12 +108,21 @@ func (r *sessionRuntime) bindSession(c *chat.Chat, control *controller, reason s
 	control.setPrompt(r.current.prompt, control.CurrentModel())
 	c.SetSessionHandler(nil)
 	c.SetObserver(nil)
-	if r.current.hooks != nil {
-		c.SetObserver(r.current.hooks.Observe)
-		if r.current.hooks.HasSessionEvents() {
-			c.SetSessionHandler(r.sessionEvent)
-			c.StartSession(r.ctx, reason, "")
-		}
+	if r.current.hooks != nil || r.current.mcpSession != nil {
+		c.SetObserver(func(ctx context.Context, event agent.Event) []string {
+			if event.Type == "turn_start" && r.current.mcpSession != nil &&
+				r.current.mcpSession.ReconnectSignedIn(ctx) {
+				control.refresh()
+			}
+			if r.current.hooks != nil {
+				return r.current.hooks.Observe(ctx, event)
+			}
+			return nil
+		})
+	}
+	if r.current.hooks != nil && r.current.hooks.HasSessionEvents() {
+		c.SetSessionHandler(r.sessionEvent)
+		c.StartSession(r.ctx, reason, "")
 	}
 	c.SetExpander(r.current.library.Expand)
 	c.SetReload(func() ([]string, error) {

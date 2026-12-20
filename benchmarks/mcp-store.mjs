@@ -1,4 +1,4 @@
-// Run only with the temporary fixture created by TestOAuthSignInRefreshAndLogout.
+// Run only with temporary credential files created by Go integration tests.
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -15,6 +15,15 @@ const store = new McpOAuthCredentialStore({
         return result;
     },
 });
+if (process.argv[5] === "sign-in") {
+    assert.equal(JSON.parse(readFileSync(path, "utf8")).fixture.test, true);
+    assert.equal(new URL(server).hostname, "127.0.0.1");
+    await store.forServer("docs", server).save({
+        serverUrl: server,
+        tokens: { access_token: "external-login", token_type: "Bearer" },
+    });
+    process.exit(0);
+}
 const account = store.forServer("my-docs", server);
 const state = await account.load();
 assert.equal(state.serverUrl, server);

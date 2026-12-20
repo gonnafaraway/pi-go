@@ -11,11 +11,17 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
+type MCPTool struct {
+	Name, Exposure, Description string
+}
+
 type MCPServer struct {
-	Name  string
-	State string
-	Tools int
-	OAuth bool
+	Transport, Exposure string
+	Inventory           []MCPTool
+	Name                string
+	State               string
+	Tools               int
+	OAuth               bool
 }
 
 type mcpControl interface {
@@ -65,12 +71,13 @@ func (s *screen) mcp(arg string) tea.Cmd {
 	action, name, _ := strings.Cut(arg, " ")
 	name = strings.TrimSpace(name)
 	switch action {
-	case "", "login", "logout", "reconnect":
+	case "", "list", "login", "logout", "reconnect":
 	default:
-		s.status = "Use /mcp [login|logout|reconnect] [server]"
+		s.status = "Use /mcp [list|login|logout|reconnect] [server]"
 		return nil
 	}
 	var lines []string
+	var servers []MCPServer
 	var rows []treeRow
 	var preferred []string
 	for _, server := range control.MCPServers() {
@@ -79,6 +86,7 @@ func (s *screen) mcp(arg string) tea.Cmd {
 		}
 		label := safe(server.label())
 		lines = append(lines, label)
+		servers = append(servers, server)
 		if server.State == "disabled" || action != "reconnect" && !server.OAuth {
 			continue
 		}
@@ -95,6 +103,9 @@ func (s *screen) mcp(arg string) tea.Cmd {
 		s.status = "No MCP servers configured"
 		return nil
 	case action == "":
+		s.openMCP(servers)
+		return nil
+	case action == "list":
 		s.note(strings.Join(lines, "\n"))
 		return nil
 	case len(rows) == 0:
@@ -115,6 +126,78 @@ func (s *screen) mcp(arg string) tea.Cmd {
 	}
 	cmd := &mcpCommand{control: control, ctx: s.ctx, action: action, name: name}
 	return tea.Exec(cmd, func(err error) tea.Msg { return mcpResult{name, action, err} })
+}
+
+func (s *screen) openMCP(servers []MCPServer) {
+	rows := make([]treeRow, 0, len(servers))
+	for _, server := range servers {
+		rows = append(rows, treeRow{server.Name, oneLine(server.label())})
+	}
+	p := &treePicker{command: "MCP servers", rows: rows, visible: rows}
+	p.selectRow = func(name string) tea.Cmd {
+		for _, server := range servers {
+			if server.Name == name {
+				s.openMCPServer(p, server)
+				break
+			}
+		}
+		return nil
+	}
+	s.picker = p
+}
+
+func (s *screen) openMCPServer(parent *treePicker, server MCPServer) {
+	title := oneLine(server.Name + "  ·  " + server.Transport + "  ·  " + server.State + "  ·  " + server.Exposure)
+	var rows []treeRow
+	if server.State == "disabled" {
+		rows = append(rows, treeRow{"back", "Disabled in the current configuration. Return to servers"})
+	} else {
+		if server.OAuth && server.State == "needs-auth" {
+			rows = append(rows, treeRow{"login", "Sign in"})
+		}
+		if server.State == "connected" {
+			rows = append(rows, treeRow{"tools", fmt.Sprintf("View tools (%d)", server.Tools)})
+		}
+		rows = append(rows, treeRow{"reconnect", "Reconnect"})
+		if server.OAuth && server.State != "needs-auth" {
+			rows = append(
+				rows,
+				treeRow{"login", "Sign in again"},
+				treeRow{"logout", "Sign out and remove saved credentials"},
+			)
+		}
+	}
+	p := &treePicker{command: title, previous: parent, rows: rows, visible: rows}
+	p.selectRow = func(action string) tea.Cmd {
+		switch action {
+		case "back":
+			s.picker = parent
+		case "tools":
+			s.openMCPTools(p, server)
+		default:
+			s.picker = nil
+			return s.mcp(action + " " + server.Name)
+		}
+		return nil
+	}
+	s.picker = p
+}
+
+func (s *screen) openMCPTools(parent *treePicker, server MCPServer) {
+	rows := make([]treeRow, 0, len(server.Inventory))
+	for _, tool := range server.Inventory {
+		description, _, _ := strings.Cut(tool.Description, "\n")
+		text := oneLine(tool.Name + "  ·  " + tool.Exposure + "  ·  " + description)
+		rows = append(rows, treeRow{tool.Name, text})
+	}
+	if len(rows) == 0 {
+		rows = append(rows, treeRow{"", "The server offers no tools."})
+	}
+	s.picker = &treePicker{
+		command: "Tools of " + oneLine(server.Name), previous: parent, rows: rows, visible: rows,
+		hint:      "↑↓ select   Type to filter   Enter or Esc back",
+		selectRow: func(string) tea.Cmd { s.picker = parent; return nil },
+	}
 }
 
 func (s *screen) mcpDone(result mcpResult) {

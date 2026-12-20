@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sync/atomic"
 	"testing"
@@ -20,9 +21,34 @@ import (
 
 func TestReconnectMCPServerBetweenTurns(t *testing.T) {
 	var ready atomic.Bool
-	var fixed atomic.Int32
+	var fixed, denied, requests atomic.Int32
+	script, err := filepath.Abs("../../../benchmarks/mcp-store.mjs")
+	if err != nil {
+		t.Fatal(err)
+	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/docs" && !ready.Load() {
+		if r.URL.Path == "/chat/completions" {
+			var body struct {
+				Tools []struct{ Function struct{ Name string } }
+			}
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				t.Error(err)
+			}
+			visible := false
+			for _, tool := range body.Tools {
+				if tool.Function.Name == "mcp__docs__read" {
+					visible = true
+				}
+			}
+			if want := requests.Add(1) >= 2; visible != want {
+				t.Errorf("docs available: %t, want %t", visible, want)
+			}
+			w.Header().Set("Content-Type", "text/event-stream")
+			_, _ = fmt.Fprintln(w, `data: {"choices":[{"delta":{"content":"done"}}]}`+"\n\ndata: [DONE]")
+			return
+		}
+		if r.URL.Path == "/docs" && !ready.Load() && r.Header.Get("Authorization") != "Bearer external-login" {
+			denied.Add(1)
 			w.WriteHeader(401)
 			return
 		}
@@ -90,7 +116,13 @@ func TestReconnectMCPServerBetweenTurns(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer rt.close()
-	client := new(llm.Client)
+	client := &llm.Client{
+		Provider: "fixture",
+		Model:    "demo",
+		API:      "openai-completions",
+		HTTP:     srv.Client(),
+		BaseURL:  srv.URL,
+	}
 	control := newController(client)
 	history := []agent.Message{{Role: "user", Content: agent.Text("keep this")}}
 	c := chat.New(client, rt.current.active, new(session.Log), history)
@@ -128,4 +160,37 @@ func TestReconnectMCPServerBetweenTurns(t *testing.T) {
 		t.Fatal("missing auth error")
 	}
 	check("needs-auth", false)
+	before := denied.Load()
+	auth := filepath.Join(dir, "mcp-auth.json")
+	if err := os.WriteFile(auth, []byte(`{"fixture":{"test":true}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	run := func() {
+		t.Helper()
+		if err := c.Prompt(t.Context(), "next", func(agent.Event) {}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run()
+	if root := os.Getenv("PI_TEST_PI_NPM"); root != "" {
+		cmd := exec.CommandContext(t.Context(), "node", script, root, auth, srv.URL+"/docs", "sign-in")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+	} else {
+		data := fmt.Sprintf(
+			`{"mcp__docs|%[1]s/docs":{"serverUrl":"%[1]s/docs","tokens":{"access_token":"external-login","token_type":"Bearer"}}}`,
+			srv.URL,
+		)
+		if err := os.WriteFile(auth, []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run()
+	run()
+	if requests.Load() != 3 || fixed.Load() != 1 || denied.Load() != before ||
+		control.MCPServers()[0].State != "connected" ||
+		len(c.History()) != 7 {
+		t.Fatal(requests.Load(), fixed.Load(), denied.Load(), before, control.MCPServers(), len(c.History()))
+	}
 }

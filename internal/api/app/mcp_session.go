@@ -22,9 +22,17 @@ func (c mcpControl) MCPServers() []tui.MCPServer {
 	}
 	var rows []tui.MCPServer
 	for _, server := range c.session.Servers() {
-		rows = append(rows, tui.MCPServer{
+		row := tui.MCPServer{
 			Name: server.Name, State: server.State, Tools: server.Tools, OAuth: server.OAuth,
-		})
+			Transport: server.Transport, Exposure: server.Exposure,
+		}
+		for _, tool := range server.Inventory {
+			row.Inventory = append(
+				row.Inventory,
+				tui.MCPTool{Name: tool.Name, Exposure: tool.Exposure, Description: tool.Description},
+			)
+		}
+		rows = append(rows, row)
 	}
 	return rows
 }
