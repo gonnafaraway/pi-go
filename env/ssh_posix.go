@@ -2,6 +2,12 @@ package env
 
 import "strings"
 
+// The outer shell expands the trusted installation path. The login shell
+// receives it in $0 and forwards the protocol arguments without re-parsing.
+func loginCommand(quotedPath string) string {
+	return `exec "$SHELL" -lc 'exec "$0" "$@"' ` + quotedPath
+}
+
 const posixHash = `hash() {
  if command -v sha256sum >/dev/null 2>&1; then
   sha256sum "$1" | cut -d' ' -f1

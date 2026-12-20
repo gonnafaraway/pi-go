@@ -101,6 +101,18 @@ func TestSSHDeployment(t *testing.T) {
 	}
 	target := sshFixture(t)
 	target.DeployDir = t.TempDir()
+	target.LoginShell = true
+	// Verify -lc and argument order without sourcing the developer's profile.
+	login := filepath.Join(home, "login")
+	const wrapper = `#!/bin/sh
+[ "$1" = "-lc" ] || exit 3
+shift
+exec sh -c "$@"
+`
+	if err := os.WriteFile(login, []byte(wrapper), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SHELL", filepath.ToSlash(login))
 	dir := filepath.Join(target.DeployDir, "pi-env-linux-x64")
 	if err = os.Mkdir(dir, 0o700); err != nil {
 		t.Fatal(err)

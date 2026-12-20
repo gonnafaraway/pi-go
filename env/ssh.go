@@ -26,6 +26,9 @@ type SSHTarget struct {
 	ControlPath    string
 	Executable     string
 	Daemon         string
+	// LoginShell starts the daemon through $SHELL -lc on POSIX hosts.
+	// Use a POSIX host when setting it for a preinstalled daemon.
+	LoginShell bool
 	// DeployDir is an absolute path to trusted local pi-env packages. Leave it
 	// empty to use a preinstalled Daemon on the host.
 	DeployDir string
@@ -109,7 +112,11 @@ func (t SSHTarget) arguments() ([]string, error) {
 	if t.Port != 0 {
 		args = append(args, "-p", strconv.Itoa(t.Port))
 	}
-	return append(args, "--", t.Host, t.Daemon), nil
+	command := t.Daemon
+	if t.LoginShell && t.DeployDir == "" {
+		command = loginCommand("'" + command + "'")
+	}
+	return append(args, "--", t.Host, command), nil
 }
 
 // NewSSH validates the target without contacting it. The first Connect or
@@ -127,7 +134,12 @@ func NewSSH(ctx context.Context, target SSHTarget) (*Remote, error) {
 		if target.DeployDir == "" {
 			return Start(ctx, exe, args...)
 		}
-		installer := sshInstaller{executable: exe, prefix: args[:len(args)-1], directory: target.DeployDir}
+		installer := sshInstaller{
+			executable: exe,
+			prefix:     args[:len(args)-1],
+			directory:  target.DeployDir,
+			loginShell: target.LoginShell,
+		}
 		remotePath, err := installer.deploy(ctx)
 		if err != nil {
 			return nil, err

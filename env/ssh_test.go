@@ -61,6 +61,24 @@ func sshFixture(t *testing.T) SSHTarget {
 	}
 }
 
+func TestSSHLoginShell(t *testing.T) {
+	target := sshFixture(t)
+	target.Daemon = "/usr/local/bin/pi-env"
+	target.LoginShell = true
+	args, err := target.arguments()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = `exec "$SHELL" -lc 'exec "$0" "$@"' '/usr/local/bin/pi-env'`
+	if args[len(args)-1] != want {
+		t.Fatal(args)
+	}
+	target.Daemon = "bad'path"
+	if _, err := target.arguments(); err == nil {
+		t.Fatal("unsafe login command")
+	}
+}
+
 func TestSSHArguments(t *testing.T) {
 	target := sshFixture(t)
 	target.User = "developer"

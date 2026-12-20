@@ -21,6 +21,7 @@ type sshInstaller struct {
 	executable string
 	prefix     []string
 	directory  string
+	loginShell bool
 }
 
 type sshPlatform struct {
@@ -123,6 +124,9 @@ func (i sshInstaller) deploy(ctx context.Context) (string, error) {
 		if err != nil {
 			return "", err
 		}
+	}
+	if i.loginShell && platform.system != "windows" {
+		remote = loginCommand(remote)
 	}
 	status, err := i.run(ctx, check, nil)
 	if err != nil {
