@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/Microsoft/go-winio"
+	"golang.org/x/sys/windows"
 )
 
 func pipeName(dir string) string {
@@ -23,7 +24,12 @@ func pipeName(dir string) string {
 }
 
 func dial(ctx context.Context, dir string) (net.Conn, error) {
-	return winio.DialPipeContext(ctx, pipeName(dir))
+	return winio.DialPipeAccessImpLevel(
+		ctx,
+		pipeName(dir),
+		windows.GENERIC_READ|windows.GENERIC_WRITE,
+		winio.PipeImpLevelIdentification,
+	)
 }
 
 func proof(key []byte, nonce string) string {

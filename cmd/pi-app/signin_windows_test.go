@@ -46,6 +46,10 @@ func TestSignInAcrossLaunches(t *testing.T) {
 		switch r.URL.Path {
 		case checkPath:
 			if r.Header.Get("Authorization") == "" {
+				if mode.Load() == 4 {
+					http.Redirect(w, r, other.URL+checkPath, http.StatusTemporaryRedirect)
+					return
+				}
 				http.Error(w, "sign-in required", http.StatusUnauthorized)
 				return
 			}
@@ -104,6 +108,8 @@ func TestSignInAcrossLaunches(t *testing.T) {
 	mode.Store(2)
 	launch("one", "failed", server.URL+"/_p4/")
 	mode.Store(3)
+	launch("one", "failed", server.URL+"/_p4/")
+	mode.Store(4)
 	launch("one", "failed", server.URL+"/_p4/")
 	mode.Store(0)
 	launch("one", "stored", server.URL+"/_p4/")

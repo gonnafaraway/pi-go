@@ -38,6 +38,7 @@ func (w *window) startLogin(ctx context.Context, client localPi) {
 		w.browser.NavigationCompletedCallback = nil
 		go w.connect(ctx, client)
 	}
+	w.documents = documentPolicy{}
 	w.browser.NavigateToString(waitingPage)
 }
 
@@ -55,6 +56,7 @@ func (w *window) connect(ctx context.Context, client localPi) {
 				w.browser.MessageCallback = nil
 				w.browser.NavigationCompletedCallback = nil
 				_ = w.browser.GetController().PutIsVisible(true)
+				w.documents = documentPolicy{origin: origin}
 				w.browser.Navigate(origin + "/")
 			})
 			return
@@ -68,6 +70,7 @@ func (w *window) connect(ctx context.Context, client localPi) {
 				w.browser.NavigationCompletedCallback = nil
 				w.browser.MessageCallback = nil
 				_ = w.browser.GetController().PutIsVisible(true)
+				w.documents = documentPolicy{}
 				w.browser.NavigateToString(waitingPage)
 			})
 		}
@@ -147,8 +150,10 @@ func (w *window) evaluate(parent context.Context, req browserRequest) string {
 		_ = w.browser.GetController().PutIsVisible(false)
 		w.browser.NavigationCompletedCallback = func(*edge.ICoreWebView2, *edge.ICoreWebView2NavigationCompletedEventArgs) {
 			w.browser.NavigationCompletedCallback = nil
+			w.documents = documentPolicy{}
 			run()
 		}
+		w.documents = documentPolicy{origin: req.Origin, login: true}
 		w.browser.Navigate(req.Origin + checkPath)
 	})
 	select {

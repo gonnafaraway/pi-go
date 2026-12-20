@@ -56,9 +56,10 @@ type message struct {
 }
 
 type window struct {
-	handle  uintptr
-	browser *edge.Chromium
-	actions chan func()
+	documents documentPolicy
+	handle    uintptr
+	browser   *edge.Chromium
+	actions   chan func()
 }
 
 func alert(text string) {

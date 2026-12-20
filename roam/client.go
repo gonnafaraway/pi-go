@@ -61,7 +61,13 @@ func exchange(ctx context.Context, conn net.Conn, dir, request string) (reply, e
 		return reply{}, err
 	}
 	var answer reply
-	if !scan.Scan() || json.Unmarshal(scan.Bytes(), &answer) != nil {
+	if !scan.Scan() {
+		if err := scan.Err(); err != nil {
+			return reply{}, err
+		}
+		return reply{}, io.ErrUnexpectedEOF
+	}
+	if json.Unmarshal(scan.Bytes(), &answer) != nil {
 		return reply{}, ErrReply
 	}
 	if answer.Kind == "starting" {

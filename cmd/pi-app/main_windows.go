@@ -3,12 +3,11 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 
 	"github.com/wailsapp/go-webview2/pkg/edge"
 	"github.com/wailsapp/go-webview2/webviewloader"
@@ -36,7 +35,14 @@ func run(client roam.Client) error {
 	}
 	// The profile is keyed by the Pi data directory. No owner URL or token
 	// appears in the process arguments, log output or directory name.
-	profile := fmt.Sprintf("%x", sha256.Sum256([]byte(client.Dir)))
+	client.Dir, err = realDirectory(client.Dir)
+	if err != nil {
+		return err
+	}
+	profile, err := profileName(strings.ToUpper(client.Dir))
+	if err != nil {
+		return err
+	}
 	dir := filepath.Join(cache, "pi-go", "roam", profile)
 	return openWindow(dir, true, func(w *window, ctx context.Context) {
 		w.startLogin(ctx, client)
@@ -72,6 +78,7 @@ func openWindow(profile string, visible bool, ready func(*window, context.Contex
 	}
 	w.browser = view
 	defer view.ShuttingDown()
+	w.restrictDocuments()
 	settings, err := view.GetSettings()
 	if err != nil {
 		return err
