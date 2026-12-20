@@ -64,6 +64,9 @@ func (call *request) progress(ctx context.Context, params json.RawMessage) {
 
 func (call *request) accept(ctx context.Context, msg response, dst any) (bool, error) {
 	if msg.Method != "" {
+		if msg.ID == nil && msg.Method == "notifications/tools/list_changed" && call.peer != nil {
+			call.peer.invalidate()
+		}
 		if msg.ID != nil && call.peer != nil && call.peer.remote != nil && !call.peer.stateless {
 			return false, call.peer.postAnswer(ctx, msg)
 		}

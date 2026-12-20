@@ -397,6 +397,8 @@ Use the Go `evals` package to parse discovered cases with `Discover`, build a co
 
 ## MCP tools
 
+On `notifications/tools/list_changed`, pi-go reloads every page from the affected server. It continues serving the previous complete list until the replacement passes validation. Exclusions, hidden tools and deferred discovery still apply. The stdio client listens between requests. HTTP notifications are handled on active response streams.
+
 When a stateful HTTP server supplies event IDs and an answer stream drops, pi-go requests the remaining events with `Last-Event-ID`. It never repeats the tool POST. A missing cursor, expired session or stateless protocol ends the affected call. The reconnect test interrupts a response twice and returns one temporary HTTP 503. It verifies one tool invocation, three resume requests and one final result.
 
 Use `pi mcp add docs --url https://example.com/mcp --bearer-token-env-var DOCS_TOKEN` or `pi mcp add files -- my-server --stdio`. Add `-l` to write project configuration. `pi mcp remove files` removes one entry. Neither operation connects to a server. `pi mcp list --json` connects to enabled servers, skips untrusted project configuration, and exits with an error on connection failure. OAuth client options can be saved but MCP browser sign-in is pending.

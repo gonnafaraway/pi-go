@@ -30,6 +30,6 @@ func TestOrderedExposure(t *testing.T) {
 	}
 	indirect, script, search := set.Select([]string{"mcp__a__*"}, []string{"*__y"})
 	if script || !search || len(indirect) != 1 || len(set.defs) != 2 || len(set.bindings) != 0 {
-		t.Fatal(set)
+		t.Fatal(set.defs)
 	}
 }

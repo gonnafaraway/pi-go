@@ -93,7 +93,7 @@ func resourceTool(name string) bool {
 
 func (s *Set) ExecuteContent(ctx context.Context, name string, args json.RawMessage) ([]agent.Block, error) {
 	if len(s.resources) > 0 && resourceTool(name) {
-		if !slices.ContainsFunc(s.defs, func(t agent.Tool) bool { return t.Name == name }) {
+		if !slices.ContainsFunc(s.Definitions(), func(t agent.Tool) bool { return t.Name == name }) {
 			return nil, errors.New("resource tool disabled")
 		}
 
@@ -115,7 +115,7 @@ func (s *Set) ExecuteContent(ctx context.Context, name string, args json.RawMess
 		}
 		return decodeParts(result.Contents)
 	}
-	b, ok := s.bindings[name]
+	b, ok := s.binding(name)
 	if !ok {
 		if name == "read" {
 			if local, ok := s.local.(chat.ContentTools); ok {

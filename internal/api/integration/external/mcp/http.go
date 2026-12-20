@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"sync"
 	"time"
 )
 
@@ -17,7 +18,20 @@ type remote struct {
 	client                *http.Client
 	url, version, session string
 	headers               http.Header
+	headerMu              sync.RWMutex
 	toolHeaders           map[string][]headerBinding
+}
+
+func (r *remote) setToolHeaders(headers map[string][]headerBinding) {
+	r.headerMu.Lock()
+	defer r.headerMu.Unlock()
+	r.toolHeaders = headers
+}
+
+func (r *remote) bindingsFor(name string) []headerBinding {
+	r.headerMu.RLock()
+	defer r.headerMu.RUnlock()
+	return r.toolHeaders[name]
 }
 
 func newRemote(c config) (*remote, error) {
@@ -98,7 +112,7 @@ func (r *remote) send(ctx context.Context, call *request, dst any) error {
 		mirror = statelessHeaders(method, params)
 		if method == "tools/call" {
 			name, _ := params["name"].(string)
-			if err = addToolHeaders(mirror, r.toolHeaders[name], params["arguments"]); err != nil {
+			if err = addToolHeaders(mirror, r.bindingsFor(name), params["arguments"]); err != nil {
 				return err
 			}
 		}

@@ -150,7 +150,7 @@ func prepareRuntime(
 			set.Close()
 		}
 	}()
-	indirect, auto, find := set.Select(include, exclude)
+	indirect, auto, _ := set.Select(include, exclude)
 	if len(indirect) > 0 {
 		o.System += set.DiscoveryPrompt()
 	}
@@ -189,8 +189,9 @@ func prepareRuntime(
 	if (enabled || auto) && !disabled && !o.NoTools {
 		active = codemode.New(active)
 	}
-	if len(indirect) > 0 || search {
-		active = toolsearch.New(active, indirect, (search || find) && !noSearch && !o.NoTools)
+	if o.MCP != "" || search {
+		allowSearch := !noSearch && !o.NoTools
+		active = toolsearch.NewLive(active, set, search && allowSearch, allowSearch)
 	}
 
 	ready = true

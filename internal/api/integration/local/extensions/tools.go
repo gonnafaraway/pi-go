@@ -46,10 +46,10 @@ func (l Loader) Bind(
 	exclude string,
 	allow []string,
 ) (*Set, error) {
+	initial := base.Definitions()
 	set := &Set{
 		commands: map[string]*runtime{},
 		base:     base,
-		defs:     slices.Clone(base.Definitions()),
 		custom:   map[string]*runtime{},
 	}
 	for _, file := range paths {
@@ -69,7 +69,8 @@ func (l Loader) Bind(
 				allow != nil && !agent.MatchTool(allow, def.Name) {
 				continue
 			}
-			if slices.ContainsFunc(set.defs, func(t agent.Tool) bool { return t.Name == def.Name }) {
+			if set.custom[def.Name] != nil ||
+				slices.ContainsFunc(initial, func(t agent.Tool) bool { return t.Name == def.Name }) {
 				return nil, fmt.Errorf("duplicate extension tool %q", def.Name)
 			}
 			set.defs = append(set.defs, def)
@@ -79,7 +80,19 @@ func (l Loader) Bind(
 	return set, nil
 }
 
-func (s *Set) Definitions() []agent.Tool { return s.defs }
+func (s *Set) Definitions() []agent.Tool {
+	base := s.base.Definitions()
+	if len(s.defs) == 0 {
+		return base
+	}
+	defs := make([]agent.Tool, 0, len(base)+len(s.defs))
+	for _, def := range base {
+		if s.custom[def.Name] == nil {
+			defs = append(defs, def)
+		}
+	}
+	return append(defs, s.defs...)
+}
 
 func (s *Set) Commands() []resources.Command {
 	var commands []resources.Command

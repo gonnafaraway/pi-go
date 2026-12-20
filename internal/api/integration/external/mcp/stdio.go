@@ -2,7 +2,6 @@
 package mcp
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,8 +11,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"slices"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -36,6 +35,9 @@ type config struct {
 	ShareRoots            *bool `json:"shareRoots,omitempty"`
 }
 type server struct {
+	changed     chan struct{}
+	listing     *listing
+	stream      *stdioStream
 	root        *workspaceRoot
 	name        string
 	description string
@@ -46,23 +48,27 @@ type server struct {
 	remote      *remote
 	cmd         *exec.Cmd
 	in          io.WriteCloser
-	out         *bufio.Scanner
-	seq         atomic.Int64
-	stdioSlot   chan struct{}
+
+	seq       atomic.Int64
+	stdioSlot chan struct{}
 }
 type binding struct {
 	server *server
 	name   string
 }
 type Set struct {
-	inventory []ToolInfo
-	exposure  map[string]string
-	auto      *bool
-	resources map[string]*server
-	local     chat.Tools
-	defs      []agent.Tool
-	servers   []*server
-	bindings  map[string]binding
+	mu               sync.RWMutex
+	stop             context.CancelFunc
+	watchers         sync.WaitGroup
+	include, exclude []string
+	inventory        []ToolInfo
+	exposure         map[string]string
+	auto             *bool
+	resources        map[string]*server
+	local            chat.Tools
+	defs             []agent.Tool
+	servers          []*server
+	bindings         map[string]binding
 }
 type object = map[string]any
 
@@ -134,17 +140,25 @@ func (set *Set) connect(ctx context.Context, servers map[string]config) (*Set, e
 	if len(set.resources) > 0 {
 		set.addResources()
 	}
+	set.watch(ctx)
 	return set, nil
 }
 
 func (s *Set) Close() {
+	if s.stop != nil {
+		s.stop()
+		s.watchers.Wait()
+	}
 	for _, p := range s.servers {
 		if p.remote != nil {
 			p.remote.close()
 			continue
 		}
+		p.stream.stop()
 		_ = p.in.Close()
 		_ = p.cmd.Process.Kill()
+		_ = p.stream.out.Close()
+		<-p.stream.done
 		_ = p.cmd.Wait()
 	}
 	s.servers = nil
@@ -164,6 +178,7 @@ func (s *Set) add(ctx context.Context, name string, c config) error {
 		return fmt.Errorf("unknown exposure %q", c.Exposure)
 	}
 	p := &server{
+		changed:     make(chan struct{}, 1),
 		name:        name,
 		description: c.Description,
 		rules:       c.ToolExposure,
@@ -211,8 +226,8 @@ func (s *Set) add(ctx context.Context, name string, c config) error {
 	if err = cmd.Start(); err != nil {
 		return err
 	}
-	p.cmd, p.in, p.out = cmd, in, bufio.NewScanner(out)
-	p.out.Buffer(nil, 16<<20)
+	p.cmd, p.in = cmd, in
+	p.startStream(ctx, out)
 	return s.initialize(ctx, name, p)
 }
 
@@ -230,84 +245,22 @@ func (s *Set) initialize(ctx context.Context, name string, p *server) error {
 	if hello.Capabilities != nil && hello.Capabilities["tools"] == nil {
 		return nil
 	}
-	clean := regexp.MustCompile(`[^a-zA-Z0-9_]`)
-	params := object{}
-	seen := make(map[string]bool)
-	for {
-		var page struct {
-			Tools []struct {
-				Name, Description string
-				InputSchema       object
-			}
-			NextCursor string
-		}
-		if err = p.request(ctx, "tools/list", params, &page); err != nil {
-			return err
-		}
-		for _, t := range page.Tools {
-			if p.stateless && p.remote != nil {
-				bindings, valid := toolHeaders(t.InputSchema)
-				if !valid {
-					continue
-				}
-				if len(bindings) > 0 {
-					p.remote.toolHeaders[t.Name] = bindings
-				}
-			}
-			key := clean.ReplaceAllString("mcp__"+name+"__"+t.Name, "_")
-			if _, ok := s.bindings[key]; ok {
-				return fmt.Errorf("duplicate tool %q", key)
-			}
-			mode := p.rules.mode(t.Name, p.exposure)
-			if mode == "direct" && !declarable(t.InputSchema) {
-				mode = "codemode"
-			}
-			s.inventory = append(s.inventory, ToolInfo{Name: t.Name, Exposure: mode})
-			if mode == "hidden" {
-				continue
-			}
-			if s.exposure == nil {
-				s.exposure = map[string]string{}
-			}
-			s.exposure[key] = mode
-			s.bindings[key] = binding{p, t.Name}
-			s.defs = append(s.defs, agent.Tool{Name: key, Description: t.Description, Parameters: t.InputSchema})
-		}
-		if page.NextCursor == "" {
-			return nil
-		}
-		if seen[page.NextCursor] {
-			return errors.New("repeated tools cursor")
-		}
-		seen[page.NextCursor] = true
-		params["cursor"] = page.NextCursor
-	}
-}
-
-func (p *server) sendStdio(ctx context.Context, call *request, dst any) error {
-	stop := context.AfterFunc(ctx, func() { _ = p.cmd.Process.Kill() })
-	defer stop()
-	enc := json.NewEncoder(p.in)
-	if err := enc.Encode(call); err != nil {
+	data, err := p.listTools(ctx)
+	if err != nil {
 		return err
 	}
-	for p.out.Scan() {
-		var msg response
-		if err := json.Unmarshal(p.out.Bytes(), &msg); err != nil {
-			return err
-		}
-		if msg.ID != nil && msg.Method != "" {
-			answer := p.answer(msg)
-			if err := enc.Encode(answer); err != nil {
-				return err
-			}
-			continue
-		}
-		if done, err := call.accept(ctx, msg, dst); done || err != nil {
-			return err
-		}
+	if err := s.merge(p, data); err != nil {
+		return err
 	}
-	return errors.Join(io.ErrUnexpectedEOF, p.out.Err())
+	p.listing = data
+	if p.remote != nil {
+		p.remote.setToolHeaders(data.headers)
+	}
+	return nil
 }
 
-func (s *Set) Definitions() []agent.Tool { return s.defs }
+func (s *Set) Definitions() []agent.Tool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.defs[:len(s.defs):len(s.defs)]
+}

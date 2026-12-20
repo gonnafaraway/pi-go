@@ -17,16 +17,44 @@ type journal interface {
 	LoadedTools() []string
 	SaveTools([]string) error
 }
+type Policy interface {
+	Exposure(string) string
+	HasDeferred() bool
+}
+
 type Set struct {
-	base     chat.Tools
-	indirect map[string]string
-	loaded   map[string]bool
-	search   bool
-	log      journal
+	policy     Policy
+	autoSearch bool
+	base       chat.Tools
+	indirect   map[string]string
+	loaded     map[string]bool
+	search     bool
+	log        journal
 }
 
 func New(base chat.Tools, indirect map[string]string, enabled bool) *Set {
 	return &Set{base: base, indirect: indirect, search: enabled, loaded: map[string]bool{}}
+}
+
+// NewLive consults the current exposure rules as MCP tools appear and
+// disappear. Explicitly disabled search remains disabled after rediscovery.
+func NewLive(base chat.Tools, policy Policy, search, autoSearch bool) *Set {
+	s := New(base, nil, search)
+	s.policy = policy
+	s.autoSearch = autoSearch
+	return s
+}
+
+func (s *Set) searchEnabled() bool {
+	return s.search || (s.autoSearch && s.policy != nil && s.policy.HasDeferred())
+}
+
+func (s *Set) isIndirect(name string) bool {
+	mode := s.indirect[name]
+	if s.policy != nil {
+		mode = s.policy.Exposure(name)
+	}
+	return mode != "" && mode != "direct"
 }
 
 func (s *Set) SetJournal(j chat.Journal) {
@@ -35,9 +63,9 @@ func (s *Set) SetJournal(j chat.Journal) {
 	}
 	s.log, _ = j.(journal)
 	s.loaded = map[string]bool{}
-	if s.log != nil && s.search {
+	if s.log != nil && s.searchEnabled() {
 		for _, name := range s.log.LoadedTools() {
-			if s.indirect[name] != "" {
+			if s.isIndirect(name) {
 				s.loaded[name] = true
 			}
 		}
@@ -47,9 +75,9 @@ func (s *Set) SetJournal(j chat.Journal) {
 func (s *Set) Definitions() []agent.Tool {
 	defs := slices.DeleteFunc(
 		slices.Clone(s.base.Definitions()),
-		func(t agent.Tool) bool { return s.indirect[t.Name] != "" && !s.loaded[t.Name] },
+		func(t agent.Tool) bool { return s.isIndirect(t.Name) && !s.loaded[t.Name] },
 	)
-	if s.search {
+	if s.searchEnabled() {
 		defs = append(
 			defs,
 			agent.Tool{
@@ -95,7 +123,7 @@ func (s *Set) Execute(ctx context.Context, name string, args json.RawMessage) (s
 }
 
 func (s *Set) ExecuteCall(ctx context.Context, b agent.Block) ([]agent.Block, error) {
-	if b.Name == "tool_search" && s.search {
+	if b.Name == "tool_search" && s.searchEnabled() {
 		var args struct {
 			Query string
 			Limit int
@@ -105,7 +133,7 @@ func (s *Set) ExecuteCall(ctx context.Context, b agent.Block) ([]agent.Block, er
 		}
 		var candidates []agent.Tool
 		for _, t := range s.base.Definitions() {
-			if s.indirect[t.Name] != "" && !s.loaded[t.Name] {
+			if s.isIndirect(t.Name) && !s.loaded[t.Name] {
 				candidates = append(candidates, t)
 			}
 		}
@@ -123,7 +151,7 @@ func (s *Set) ExecuteCall(ctx context.Context, b agent.Block) ([]agent.Block, er
 		data, err := json.Marshal(hits)
 		return agent.Text(string(data)), err
 	}
-	if s.indirect[b.Name] != "" && !s.loaded[b.Name] {
+	if s.isIndirect(b.Name) && !s.loaded[b.Name] {
 		return nil, fmt.Errorf("tool %q must be discovered first", b.Name)
 	}
 	if h, ok := s.base.(interface {

@@ -40,7 +40,7 @@ func (p *server) handshake(ctx context.Context) (handshake, error) {
 				p.remote.version = hello.ProtocolVersion
 				err = p.remote.send(ctx, &request{Version: "2.0", Method: "notifications/initialized"}, nil)
 			} else {
-				err = json.NewEncoder(p.in).Encode(object{"jsonrpc": "2.0", "method": "notifications/initialized"})
+				err = p.writeMessage(object{"jsonrpc": "2.0", "method": "notifications/initialized"})
 			}
 			return hello, err
 		}

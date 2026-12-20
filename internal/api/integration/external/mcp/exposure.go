@@ -97,6 +97,8 @@ func (r rules) mode(name, base string) string {
 }
 
 func (s *Set) DiscoveryPrompt() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	var lines []string
 	for name, mode := range s.exposure {
 		if mode == "direct" {
@@ -117,6 +119,14 @@ func (s *Set) DiscoveryPrompt() string {
 
 // Select narrows the callable set before extensions and script runtimes see it.
 func (s *Set) Select(include, exclude []string) (map[string]string, bool, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.include, s.exclude = slices.Clone(include), slices.Clone(exclude)
+	s.defs = slices.Clone(s.defs)
+	return s.filter(include, exclude)
+}
+
+func (s *Set) filter(include, exclude []string) (map[string]string, bool, bool) {
 	matches := agent.MatchTool
 	indirect := map[string]string{}
 	var script, search bool
