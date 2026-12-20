@@ -295,6 +295,8 @@ Use `parent.Spawn(durable.Input{Text: prompt, RequestID: id})` for an independen
 
 `durable.WaitAny(ctx, a, b)` reports a settled submission and its index. `durable.WaitAll(ctx, a, b)` returns both results in input order. Cancelling either wait leaves the children running. Call `a.Conversation().Abort()` to interrupt a child. `h.TaskGraph()` and `h.WatchTaskGraph(ctx, revision)` expose the current queued and active submissions without prompts or answers. An independent read-only harness can follow commits made by a writer.
 
+Use `durable.DefineSignal[T]` to define a named, versioned JSON reply. Call `signal.Deliver(sub, key, value)` to send it, even before a worker starts waiting. A model or tool can call `sub, ok := durable.CurrentSubmission(ctx)` and then `signal.Wait(ctx, sub, key, deadline)`. The first valid reply wins. The reply or expiry survives a restart. Cancelling a wait leaves the key open. Call `conversation.AbortAndWait(ctx)` to withdraw queued inputs in order and wait for active work to stop. Signal values are absent from views and task graphs but may remain in historical checkpoints on disk.
+
 ## Authentication
 
 Run `/login` or `/logout` in a full-screen session and choose a provider. You can also type `/login openai`, `/login openrouter --api-key` or `/logout openai`. Enter API keys only at the separate hidden terminal prompt. The selected account reloads without restarting the session. Logout removes only the stored entry. Environment variables, custom endpoints and keys supplied at launch still apply.

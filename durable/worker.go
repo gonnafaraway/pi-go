@@ -21,21 +21,60 @@ func (h *Harness) start(s *checkpoint) {
 	h.wg.Go(func() { h.work(ctx, s.ID) })
 }
 
+// Abort withdraws queued messages and requests cancellation of active work.
 func (c Conversation) Abort() error {
+	_, _, err := c.abort()
+	return err
+}
+
+// AbortAndWait returns the withdrawn inputs in queue order. It waits only for
+// the submissions active at cancellation. Later messages can run normally.
+func (c Conversation) AbortAndWait(ctx context.Context) ([]Input, error) {
+	inputs, active, err := c.abort()
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range active {
+		if _, err := c.Submission(id).Wait(ctx); err != nil {
+			return inputs, err
+		}
+	}
+	return inputs, nil
+}
+
+func (c Conversation) abort() ([]Input, []string, error) {
 	h := c.h
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.options.ReadOnly {
-		return ErrReadOnly
+		return nil, nil, ErrReadOnly
 	}
-	if h.closed {
-		return ErrClosed
+	s, err := h.read(c.id)
+	if err != nil {
+		return nil, nil, err
 	}
-	if cancel := h.running[c.id]; cancel != nil {
-		cancel()
-		return nil
+	if len(s.Active)+len(s.Queue) == 0 {
+		return nil, nil, ErrIdle
 	}
-	return ErrIdle
+	inputs := make([]Input, 0, len(s.Queue))
+	for _, req := range s.Queue {
+		inputs = append(inputs, req.Input)
+		s.Results[req.ID] = Result{ID: req.ID, Status: "withdrawn", Reason: "aborted"}
+		delete(s.Signals, req.ID)
+	}
+	s.Queue = nil
+	s.Aborting = len(s.Active) > 0
+	if err := h.commit(s); err != nil {
+		return nil, nil, err
+	}
+	if s.Aborting {
+		if cancel := h.running[c.id]; cancel != nil {
+			cancel()
+		} else {
+			h.start(s)
+		}
+	}
+	return inputs, s.Active, nil
 }
 
 func (s *checkpoint) admit(req request) {
@@ -55,7 +94,9 @@ func (s *checkpoint) finish(answer *pi.Message, reason string) {
 	}
 	for _, id := range s.Active {
 		s.Results[id] = Result{ID: id, Status: status, Answer: answer, Reason: reason}
+		delete(s.Signals, id)
 	}
+	s.Aborting = false
 	s.Active = nil
 	s.Trace = nil
 	s.Pending = nil
@@ -164,7 +205,7 @@ func (h *Harness) work(ctx context.Context, id string) {
 			s.admit(s.Queue[0])
 			s.Queue = s.Queue[1:]
 		}
-		if ctx.Err() != nil {
+		if s.Aborting || ctx.Err() != nil {
 			for len(s.Pending) > 0 {
 				s.result(nil, context.Canceled)
 			}
@@ -197,7 +238,7 @@ func (h *Harness) work(ctx context.Context, id string) {
 			}
 			h.mu.Unlock()
 			blocks, callErr := phase(
-				ctx,
+				withSubmission(ctx, h.Conversation(id).Submission(s.Active[0])),
 				s,
 				"pi.tool",
 				func(child context.Context) ([]pi.Block, error) { return h.invoke(child, call) },
@@ -209,6 +250,9 @@ func (h *Harness) work(ctx context.Context, id string) {
 			s, err = h.read(id)
 			if err != nil {
 				return
+			}
+			if s.Aborting {
+				continue
 			}
 			s.result(blocks, callErr)
 		} else {
@@ -239,7 +283,7 @@ func (h *Harness) work(ctx context.Context, id string) {
 			}
 			h.mu.Unlock()
 			answer, modelErr := phase(
-				ctx,
+				withSubmission(ctx, h.Conversation(id).Submission(s.Active[0])),
 				s,
 				"pi.generation",
 				func(child context.Context) (pi.Message, error) { return h.generate(child, s.Messages[s.ContextStart:]) },
@@ -252,14 +296,10 @@ func (h *Harness) work(ctx context.Context, id string) {
 			if err != nil {
 				return
 			}
-			if ctx.Err() != nil {
-				modelErr = errors.New("aborted")
+			if s.Aborting {
+				continue
 			}
 			s.response(answer, modelErr)
-			if ctx.Err() != nil {
-				h.running[id]()
-				ctx, h.running[id] = context.WithCancel(h.ctx)
-			}
 		}
 		if h.commit(s) != nil {
 			return

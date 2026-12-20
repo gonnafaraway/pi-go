@@ -74,6 +74,8 @@ type checkpoint struct {
 	Trace  telemetry.Carrier
 	Format int
 	View
+	Aborting bool                             `json:",omitempty"`
+	Signals  map[string]map[string]signalMemo `json:",omitempty"`
 	Queue    []request
 	Active   []string
 	Pending  []pi.Block
