@@ -17,6 +17,8 @@ type BranchSummarySettings struct {
 }
 
 type settings struct {
+	Transport               string
+	Websockets              *bool
 	TreeFilterMode          string
 	BranchSummary           BranchSummarySettings
 	SessionShareDestination string
@@ -187,6 +189,21 @@ func (o *Options) configure(f *flag.FlagSet, trust *TrustPolicy) error {
 	}
 	o.BranchSummary = cfg.BranchSummary
 	o.TreeFilterMode = cfg.TreeFilterMode
+	switch cfg.Transport {
+	case "auto", "websocket", "websocket-cached", "sse":
+		o.Transport = cfg.Transport
+	case "":
+		o.Transport = "auto"
+		if cfg.Websockets != nil {
+			if *cfg.Websockets {
+				o.Transport = "websocket"
+			} else {
+				o.Transport = "sse"
+			}
+		}
+	default:
+		return errors.New("transport must be auto, websocket, websocket-cached or sse")
+	}
 	o.ResourceDirs = dirs
 	o.ExternalEditor = cfg.ExternalEditor
 	o.SessionShareDestination = cfg.SessionShareDestination

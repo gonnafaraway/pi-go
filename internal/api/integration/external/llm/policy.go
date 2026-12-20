@@ -65,6 +65,10 @@ func backoff(attempt int, base, limit time.Duration) time.Duration {
 }
 
 func transient(err error) bool {
+	var interrupted *interruptedResponseError
+	if errors.As(err, &interrupted) {
+		return false
+	}
 	var response *statusError
 	if errors.As(err, &response) {
 		return response.status == 408 || response.status == 409 || response.status == 429 ||

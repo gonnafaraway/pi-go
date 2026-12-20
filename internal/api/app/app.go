@@ -164,7 +164,10 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 		go func() { defer close(done); _ = o.Registry.RefreshModels(refreshCtx) }()
 		defer func() { cancel(); <-done }()
 	}
+	socket := new(llm.CodexSession)
+	defer socket.Close()
 	client := llm.Client{
+		Socket: socket, Transport: o.Transport,
 		Lookup:  o.Registry.LookupChat,
 		Bedrock: o.Bedrock,
 		Token:   o.Token,

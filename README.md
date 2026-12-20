@@ -299,7 +299,9 @@ Use `parent.Spawn(durable.Input{Text: prompt, RequestID: id})` for an independen
 
 Run `/login` or `/logout` in a full-screen session and choose a provider. You can also type `/login openai`, `/login openrouter --api-key` or `/logout openai`. Enter API keys only at the separate hidden terminal prompt. The selected account reloads without restarting the session. Logout removes only the stored entry. Environment variables, custom endpoints and keys supplied at launch still apply.
 
-`pi auth login openai-codex` starts device authorization. The CLI refreshes stored credentials on demand. Alternatively, `PI_CODEX_ACCESS_TOKEN` accepts a current OAuth access token containing the account claim. Codex Responses uses server-sent events over HTTP. WebSocket connections and cached WebSocket turns remain unsupported.
+`pi auth login openai-codex` starts device authorization. The CLI refreshes stored credentials on demand. Alternatively, `PI_CODEX_ACCESS_TOKEN` accepts a current OAuth access token containing the account claim. For Codex Responses the CLI accepts `transport` in `settings.json`. The default `auto` and `websocket-cached` modes reuse a connection and send only the new input when the prior request, reply and settings still match. `websocket` sends the full input each time. `sse` always uses HTTP.
+
+A rejected continuation retries once with full history. A WebSocket failure before the first response event can fall back to HTTP. After output begins, an interruption is reported without replaying that request. Connection reuse expires after five minutes idle or 45 minutes total. These paths are tested with local HTTP and WebSocket servers. Live Codex account behavior remains unverified.
 
 `--provider google-ai-ultra` uses Google Interactions with a valid `GOOGLE_AI_ULTRA_ACCESS_TOKEN` or a non-expired OAuth entry in `auth.json`. Google requires an approved application. Interactive registration and proof-bound refresh are unavailable. The Go default is `gemini-4-neon` because the upstream default `gemini-helium` is absent from the pinned snapshot.
 

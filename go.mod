@@ -20,6 +20,7 @@ require (
 	github.com/fastschema/qjs v0.0.6
 	github.com/gofrs/flock v0.13.0
 	github.com/google/uuid v1.6.0
+	github.com/gorilla/websocket v1.5.3
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.2
 	github.com/wailsapp/go-webview2 v1.0.19
 	github.com/yuin/goldmark v1.8.2

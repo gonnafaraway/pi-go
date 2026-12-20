@@ -19,6 +19,8 @@ import (
 )
 
 type Client struct {
+	Socket                                *CodexSession
+	Transport                             string
 	Lookup                                func(string, string) (catalog.Model, bool)
 	Interactions                          InteractionsOptions
 	Bedrock                               bedrock.Options
@@ -89,14 +91,19 @@ func (c Client) complete(
 	if err := c.resolveCredentials(ctx); err != nil {
 		return agent.Message{}, err
 	}
-	body, err := c.send(ctx, history, path, data)
-	if err != nil {
-		return agent.Message{}, err
+	m := agent.Message{Role: "assistant", Model: c.Model, Provider: c.Provider, API: c.API}
+	handled := false
+	if c.API == codexAPI {
+		handled, err = c.trySocket(ctx, path, data, delta, &m, meta)
 	}
-	defer func() { _ = body.Close() }()
-
-	m := agent.Message{Model: c.Model, Provider: c.Provider, API: c.API}
-	m.Content, err = c.decode(body, delta, &m, meta)
+	if !handled {
+		body, sendErr := c.send(ctx, history, path, data)
+		if sendErr != nil {
+			return agent.Message{}, sendErr
+		}
+		defer func() { _ = body.Close() }()
+		m.Content, err = c.decode(body, delta, &m, meta)
+	}
 	if known && m.Usage != nil && m.Usage.Cost == nil {
 		cost := meta.Estimate(*m.Usage)
 		m.Usage.Cost = &cost
