@@ -336,6 +336,9 @@ func ParseWithProviders(
 	) {
 		return o, fmt.Errorf("unknown API %q", o.API)
 	}
+	if o.Provider == "openai" && o.Token != nil && o.API != "openai-responses" {
+		return o, errors.New("ChatGPT sign-in requires the OpenAI Responses API")
+	}
 	if o.Provider == "google" && o.API == "openai-completions" && o.BaseURL == p.URL {
 		o.BaseURL += "/openai"
 	}

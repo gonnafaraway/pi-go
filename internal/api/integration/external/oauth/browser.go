@@ -27,7 +27,9 @@ func trustedLogin(link string) bool {
 	case "openrouter.ai":
 		return u.Path == "/auth"
 	case "auth.openai.com":
-		return link == codexVerificationURL
+		return link == codexVerificationURL ||
+			u.Path == "/api/accounts/authorize" && u.Query().Get("client_id") == "dynamic_agent_client" &&
+				u.Query().Get("redirect_uri") == chatGPTRedirect
 	case "github.com":
 		return u.Path == "/login/device"
 	case "kimi.com", "www.kimi.com", "auth.kimi.com":

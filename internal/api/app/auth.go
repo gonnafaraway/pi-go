@@ -16,6 +16,7 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/api/env"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/external/oauth"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/local/packages"
+	"github.com/gonnafaraway/pi-go/internal/api/repository/preferences"
 )
 
 func authCommand(ctx context.Context, args []string, in *os.File, out, stderr io.Writer) error {
@@ -87,6 +88,13 @@ func (o authOptions) login(ctx context.Context, store oauth.Store, in *os.File, 
 		}
 		if !o.noBrowser && terminal {
 			store.OpenURL = oauth.OpenBrowser
+		}
+		if o.provider == "openai" {
+			id, err := preferences.DeviceID(ctx, store.Dir)
+			if err != nil {
+				return err
+			}
+			store.DeviceID = id
 		}
 		return store.Login(ctx, o.provider, stderr)
 	}

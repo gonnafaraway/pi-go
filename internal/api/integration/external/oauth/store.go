@@ -8,12 +8,15 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"time"
 
 	"github.com/gofrs/flock"
 )
 
 type Credential struct {
+	ClientID  string           `json:"clientId,omitempty"`
+	Scopes    []string         `json:"scopes,omitempty"`
 	Gateway   string           `json:"gateway,omitempty"`
 	Scope     string           `json:"scope,omitempty"`
 	DPoPKey   *json.RawMessage `json:"dpopKey,omitempty"`
@@ -26,6 +29,7 @@ type Credential struct {
 }
 
 type Store struct {
+	DeviceID      string
 	DeviceCode    bool
 	RadiusGateway string
 	OpenURL       func(string) error
@@ -91,7 +95,7 @@ func (s Store) update(ctx context.Context, provider string, change func(Credenti
 		return err
 	}
 	next, err := change(old)
-	if err != nil || next == old {
+	if err != nil || reflect.DeepEqual(next, old) {
 		return err
 	}
 	if next.Type == "" {
@@ -189,6 +193,10 @@ func (s Store) Token(ctx context.Context, provider string, minimum time.Duration
 			next, err = s.transport().anthropicToken(ctx, map[string]string{
 				"grant_type":    "refresh_token",
 				"refresh_token": current.Refresh,
+			})
+		case "openai":
+			next, err = s.transport().chatGPTToken(ctx, current.ClientID, url.Values{
+				"grant_type": {"refresh_token"}, "refresh_token": {current.Refresh},
 			})
 		case "openai-codex":
 			next, err = s.transport().

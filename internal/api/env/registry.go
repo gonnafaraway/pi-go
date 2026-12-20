@@ -197,6 +197,9 @@ func (r Registry) Resolve(provider, id, explicit string) (Endpoint, error) {
 	case explicit != "":
 		e.Key = explicit
 	case cred.Type == "oauth" && oauth.SupportsLogin(provider) && r.BuiltinEndpoint(provider):
+		if provider == "openai" && (e.API != "openai-responses" || e.URL != "https://api.openai.com/v1") {
+			return Endpoint{}, errors.New("ChatGPT sign-in requires the OpenAI Responses endpoint")
+		}
 		store := oauth.Store{Dir: r.dir}
 		if provider == "radius" {
 			store.RadiusGateway = parsed.Scheme + "://" + parsed.Host

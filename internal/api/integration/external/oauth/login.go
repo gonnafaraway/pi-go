@@ -61,6 +61,7 @@ func SupportsLogin(provider string) bool {
 		"meta",
 		"google-ai-ultra",
 		"anthropic",
+		"openai",
 		"openai-codex",
 		"github-copilot",
 		"kimi-coding",
@@ -83,6 +84,8 @@ func (s Store) Login(ctx context.Context, provider string, out io.Writer) error 
 		cred, err = transport.deviceLogin(ctx, provider, out)
 	case "google-ai-ultra":
 		cred, err = transport.ultraLogin(ctx, out, s.ManualCode)
+	case "openai":
+		cred, err = transport.chatGPT(ctx, out, s.DeviceID, s.ManualCode)
 	case "openai-codex":
 		cred, err = transport.codexDevice(ctx, out)
 	case "github-copilot":

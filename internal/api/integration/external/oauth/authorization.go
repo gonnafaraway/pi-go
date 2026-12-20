@@ -163,15 +163,25 @@ func (a authorization) redirectCode(
 }
 
 func (a authorization) wait(ctx context.Context, ln net.Listener) (string, error) {
-	codes := make(chan string, 1)
+	return receiveCallback(ctx, ln, a.redirect, a.queryCode)
+}
+
+func receiveCallback[T any](
+	ctx context.Context,
+	ln net.Listener,
+	redirect url.URL,
+	parse func(string) (T, error),
+) (T, error) {
+	var empty T
+	codes := make(chan T, 1)
 	server := &http.Server{
 		ReadHeaderTimeout: 5 * time.Second,
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.Method != http.MethodGet || r.URL.Path != a.redirect.Path || r.Host != a.redirect.Host {
+			if r.Method != http.MethodGet || r.URL.EscapedPath() != redirect.EscapedPath() || r.Host != redirect.Host {
 				http.NotFound(w, r)
 				return
 			}
-			code, err := a.queryCode(r.URL.RawQuery)
+			code, err := parse(r.URL.RawQuery)
 			if err != nil {
 				http.Error(w, "Invalid authorization response", http.StatusBadRequest)
 				return
@@ -190,9 +200,9 @@ func (a authorization) wait(ctx context.Context, ln net.Listener) (string, error
 	go func() { done <- server.Serve(ln) }()
 	select {
 	case <-ctx.Done():
-		return "", ctx.Err()
+		return empty, ctx.Err()
 	case err := <-done:
-		return "", err
+		return empty, err
 	case code := <-codes:
 		return code, nil
 	}

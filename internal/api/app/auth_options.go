@@ -92,9 +92,9 @@ func parseAuthOptions(action string, args []string, stderr io.Writer) (authOptio
 		return o, errors.New("--device-code requires Radius login without --api-key or --manual-code")
 	}
 	if o.manualCode &&
-		(o.apiKey || o.provider != "anthropic" && o.provider != "openrouter" && o.provider != "google-ai-ultra" && o.provider != "radius") {
+		(o.apiKey || o.provider != "openai" && o.provider != "anthropic" && o.provider != "openrouter" && o.provider != "google-ai-ultra" && o.provider != "radius") {
 		return o, errors.New(
-			"--manual-code requires Anthropic, OpenRouter, Radius or Google AI Ultra login without --api-key",
+			"--manual-code requires OpenAI, Anthropic, OpenRouter, Radius or Google AI Ultra login without --api-key",
 		)
 	}
 	return o, nil
