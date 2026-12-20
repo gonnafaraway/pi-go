@@ -40,6 +40,8 @@ func (s *screen) openSettings() {
 		theme = "system"
 	}
 	add("theme", "Theme", safe(theme))
+	toggle("terminal.showImages", "Show images", !s.options.HideImages)
+	add("terminal.imageWidthCells", "Image width", strconv.Itoa(s.imageWidth()))
 	p.visible = p.rows
 	s.picker = p
 }
@@ -77,6 +79,14 @@ func (s *screen) updateSetting(key string) {
 		hidden := s.showThinking
 		value = hidden
 		apply = func() { s.options.HideThinkingBlock = hidden; s.showThinking = !hidden; s.restore() }
+	case "terminal.showImages":
+		show := s.options.HideImages
+		value = show
+		apply = func() { s.options.HideImages = !show; s.restore() }
+	case "terminal.imageWidthCells":
+		width := cycle(s.imageWidth(), 20, 40, 60, 80, 100)
+		value = width
+		apply = func() { s.options.ImageWidthCells = width; s.restore() }
 	case "steeringMode", "followUpMode":
 		steer, follow, _ := s.queue.State()
 		isFollow := key == "followUpMode"

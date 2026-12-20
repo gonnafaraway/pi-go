@@ -86,6 +86,8 @@ pi --mode json -p "Inspect the failing tests"
 
 ## Interactive terminal
 
+The transcript renders headings, nested lists, checkboxes, tables, quotations, links, emphasis and fenced code. Markdown image references show their label. The terminal never fetches a remote image from a Markdown link. Attached PNG, JPEG, GIF and WebP data can appear as color previews using Unicode half-blocks. The default width is 60 cells. Change `terminal.showImages` and `terminal.imageWidthCells` in `settings.json` or use `/settings`. The renderer limits previews to 100 columns and 20 rows and shows a placeholder for invalid or oversized images.
+
 Use `--models 'openai/gpt-*:low,google/gemini-*:high'` or the `enabledModels` settings array to scope model cycling. Ctrl+P moves forward and Ctrl+Shift+P moves back in full-screen mode. The RPC command `cycle_model` uses the same order. An explicit `--model` wins at startup. Exact IDs, including bracketed names, take precedence over patterns. Use `provider/id` to disambiguate a shared ID. For nested IDs such as `openrouter/team/model` use `openrouter/**`. If a custom model is unknown and `--thinking` is explicit, a suffix such as `:high` remains part of its ID.
 
 The full-screen editor supports `Ctrl+-` to undo, `Ctrl+Y` to insert the latest cut and `Alt+Y` to rotate through earlier cuts. Use `Ctrl+]` or `Ctrl+Alt+]` followed by a character to jump forward or backward. Editor and picker shortcuts are configurable separately with `tui.editor.*` and `tui.select.*` in `keybindings.json`. Use `/reload` to apply changes.
@@ -96,7 +98,7 @@ Use `/hotkeys` to inspect active full-screen shortcuts and `/reload` to reread t
 
 Use `/scoped-models` to choose which models Ctrl+P cycles through. Enter toggles the highlighted model, Ctrl+P toggles its provider, Ctrl+A enables filtered matches and Ctrl+X clears them. Alt+Up and Alt+Down reorder a subset. With all or no models selected, cycling uses all available models. Changes apply to the session immediately. Ctrl+S writes the selection to your profile.
 
-Use `/settings` to change automatic compaction, retries, thinking visibility, queue modes, theme, completion rows and double Escape. Enter cycles the selected value and saves it to the active user profile. Explicit CLI flags and trusted project settings can override these defaults at startup. Double Escape in an empty editor opens the session tree by default. Choose `fork` or `none` to change this.
+Use `/settings` to change automatic compaction, retries, thinking visibility, queue modes, theme, completion rows, image visibility, image width and double Escape. Enter cycles the selected value and saves it to the active user profile. Explicit CLI flags and trusted project settings can override these defaults at startup. Double Escape in an empty editor opens the session tree by default. Choose `fork` or `none` to change this.
 
 Use `/resume` to browse saved sessions. By default forks appear beneath their parent, with the most recently active thread first. Ctrl+S cycles between threads, recent activity and search relevance. Ctrl+N filters to named sessions and Ctrl+P shows log paths. Search names, IDs, working directories and messages using words, quoted phrases or `re:pattern`.
 

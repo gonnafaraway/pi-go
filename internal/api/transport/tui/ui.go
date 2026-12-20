@@ -232,6 +232,7 @@ func (s *screen) message(m agent.Message) {
 			s.transcript.WriteString(safe(session.Text(m)) + "\n")
 		}
 	}
+	s.showAttachments(m.Content)
 }
 
 func (s *screen) refresh(bottom bool) {

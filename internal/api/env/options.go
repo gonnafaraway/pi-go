@@ -26,6 +26,8 @@ type Options struct {
 	FixedEndpoint           bool
 	ExternalEditor          string
 	HideThinkingBlock       bool
+	HideImages              bool
+	ImageWidthCells         int
 	AutocompleteMaxVisible  int
 	DoubleEscapeAction      string
 

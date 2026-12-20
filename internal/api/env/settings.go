@@ -21,8 +21,12 @@ type settings struct {
 	SessionShareDestination string
 	ExternalEditor          string
 	HideThinkingBlock       bool
-	AutocompleteMaxVisible  int
-	DoubleEscapeAction      string
+	Terminal                struct {
+		ShowImages      *bool
+		ImageWidthCells int
+	}
+	AutocompleteMaxVisible int
+	DoubleEscapeAction     string
 
 	ShellPath, ShellCommandPrefix string
 	Compaction                    struct {
@@ -185,6 +189,8 @@ func (o *Options) configure(f *flag.FlagSet, trust *TrustPolicy) error {
 	o.ExternalEditor = cfg.ExternalEditor
 	o.SessionShareDestination = cfg.SessionShareDestination
 	o.HideThinkingBlock = cfg.HideThinkingBlock
+	o.HideImages = cfg.Terminal.ShowImages != nil && !*cfg.Terminal.ShowImages
+	o.ImageWidthCells = cfg.Terminal.ImageWidthCells
 	o.AutocompleteMaxVisible = cfg.AutocompleteMaxVisible
 	if o.AutocompleteMaxVisible <= 0 {
 		o.AutocompleteMaxVisible = 5
