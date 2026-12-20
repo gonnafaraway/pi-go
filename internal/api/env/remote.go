@@ -2,6 +2,7 @@ package env
 
 import (
 	"context"
+	"errors"
 	"iter"
 	"maps"
 	"slices"
@@ -10,10 +11,10 @@ import (
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/external/modelstore"
+	"github.com/gonnafaraway/pi-go/internal/api/integration/external/oauth"
 )
 
-// RefreshModels checks pi.dev for public metadata. Only OpenRouter receives
-// its own credential when fetching account-specific availability.
+// RefreshModels checks public metadata and the configured account catalogs.
 func (r Registry) RefreshModels(ctx context.Context) error {
 	return r.refreshModels(ctx, false)
 }
@@ -27,14 +28,29 @@ func (r Registry) refreshModels(ctx context.Context, force bool) error {
 		return nil
 	}
 	var providers []string
+	opts := modelstore.RefreshOptions{OpenRouter: r.routerProfile(), Force: force}
+	var radiusErr error
 	for _, p := range providerPriority {
-		if p != "radius" && r.BuiltinEndpoint(p) && r.Authenticated(p) {
-			providers = append(providers, p)
+		if !r.BuiltinEndpoint(p) || !r.Authenticated(p) {
+			continue
 		}
+		if p == "radius" {
+			endpoint, err := r.Resolve(p, providerPresets[p].Model, "")
+			if err != nil {
+				radiusErr = err
+				continue
+			}
+			opts.Radius = modelstore.RadiusProfile{
+				Origin: strings.TrimSuffix(endpoint.URL, "/v1"),
+				Key:    endpoint.Key,
+				Token:  endpoint.Token,
+			}
+		}
+		providers = append(providers, p)
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	return r.Remote.RefreshProfile(ctx, providers, r.routerProfile(), force)
+	return errors.Join(radiusErr, r.Remote.RefreshProfile(ctx, providers, opts))
 }
 
 // BuiltinEndpoint recognizes only destinations allowed to receive a
@@ -77,6 +93,22 @@ func (r Registry) routerModels() modelstore.OpenRouterModels {
 	return r.Remote.OpenRouter(r.routerProfile())
 }
 
+// A custom Radius gateway has no bundled models. An empty successful
+// catalog must also hide obsolete entries from search and selection.
+func (r Registry) radiusModels() ([]catalog.Model, bool) {
+	if !r.BuiltinEndpoint("radius") {
+		return nil, false
+	}
+	origin, err := oauth.RadiusOrigin()
+	if err != nil {
+		return nil, true
+	}
+	if rows, ok := r.Remote.Radius(origin); ok {
+		return rows, true
+	}
+	return nil, origin+"/v1" != providerPresets["radius"].URL
+}
+
 func remoteChat(m catalog.Model, base catalog.Model) catalog.Model {
 	m.API = base.API
 	if m.API == "" {
@@ -94,6 +126,16 @@ func (r Registry) LookupChat(provider, id string) (catalog.Model, bool) {
 		m.Headers = nil
 		return m, true
 	}
+	if provider == "radius" {
+		if rows, active := r.radiusModels(); active {
+			for _, m := range rows {
+				if m.Type == "chat" && m.ID == id {
+					return m, true
+				}
+			}
+			return catalog.Model{}, false
+		}
+	}
 	base, ok := catalog.Lookup(provider, id)
 	if r.BuiltinEndpoint(provider) {
 		if m, found := r.Remote.Lookup(provider, "chat", id); found {
@@ -108,6 +150,17 @@ func (r Registry) LookupChat(provider, id string) (catalog.Model, bool) {
 
 // ProviderChats preserves the order of the embedded list and appends new IDs.
 func (r Registry) ProviderChats(provider string) iter.Seq[catalog.Model] {
+	if provider == "radius" {
+		if rows, active := r.radiusModels(); active {
+			return func(yield func(catalog.Model) bool) {
+				for _, m := range rows {
+					if m.Type == "chat" && !yield(m) {
+						return
+					}
+				}
+			}
+		}
+	}
 	rows := r.providerChats(provider)
 	if provider != "openrouter" {
 		return rows
@@ -187,7 +240,8 @@ func (r Registry) chatsWithOverrides(provider string) iter.Seq[catalog.Model] {
 }
 
 func (r Registry) SearchChats(query string) ([]catalog.Model, error) {
-	if len(r.Custom) == 0 && len(r.Remote.Snapshot()) == 0 && r.routerModels() == nil {
+	_, radius := r.radiusModels()
+	if !radius && len(r.Custom) == 0 && len(r.Remote.Snapshot()) == 0 && r.routerModels() == nil {
 		return catalog.Search("chat", query)
 	}
 	var rows []catalog.Model

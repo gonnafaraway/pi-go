@@ -284,6 +284,9 @@ func ParseWithProviders(
 		if err != nil {
 			return o, err
 		}
+		if o.Provider == "radius" && endpoint.Model == "" {
+			return o, fmt.Errorf("no Radius chat model selected, run pi --list-models radius or specify --model")
+		}
 		o.Token = endpoint.Token
 		o.Bedrock = endpoint.Bedrock
 		o.Model, o.BaseURL, o.Key, o.Headers = endpoint.Model, endpoint.URL, endpoint.Key, endpoint.Headers

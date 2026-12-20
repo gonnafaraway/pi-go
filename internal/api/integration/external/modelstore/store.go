@@ -29,6 +29,7 @@ const (
 var errInvalidCache = errors.New("invalid model cache")
 
 type entry struct {
+	Source       string          `json:"source,omitempty"`
 	Account      *routerAccount  `json:"openRouter,omitempty"`
 	Models       []catalog.Model `json:"models"`
 	ETag         string          `json:"etag,omitempty"`
@@ -102,7 +103,7 @@ func (s *Store) Snapshot() map[string][]catalog.Model {
 	defer s.mu.RUnlock()
 	var result map[string][]catalog.Model
 	for p, e := range s.entries {
-		if !e.current() {
+		if p == "radius" || !e.current() {
 			continue
 		}
 		if result == nil {
@@ -124,7 +125,7 @@ func (s *Store) Lookup(provider, kind, id string) (catalog.Model, bool) {
 	s.mu.RLock()
 	e := s.entries[provider]
 	s.mu.RUnlock()
-	if e.current() {
+	if provider != "radius" && e.current() {
 		for _, m := range e.Models {
 			if m.Type == kind && m.ID == id {
 				return m, true

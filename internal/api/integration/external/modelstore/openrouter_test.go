@@ -46,7 +46,7 @@ func TestRegionalAccountIsolation(t *testing.T) {
 		resp.Body = io.NopCloser(strings.NewReader(`{"data":[{"id":"local","context_length":4096}]}`))
 		return resp, nil
 	})
-	if err := store.RefreshProfile(t.Context(), []string{"openrouter"}, us, false); err != nil {
+	if err := store.RefreshProfile(t.Context(), []string{"openrouter"}, RefreshOptions{OpenRouter: us}); err != nil {
 		t.Fatal(err)
 	}
 	store = Open(dir)
@@ -97,7 +97,11 @@ func TestOpenRouterAccountRefresh(t *testing.T) {
 		return r, nil
 	})
 	refresh := func() error {
-		return s.RefreshProfile(t.Context(), []string{"openrouter"}, NewRouterProfile("", key), false)
+		return s.RefreshProfile(
+			t.Context(),
+			[]string{"openrouter"},
+			RefreshOptions{OpenRouter: NewRouterProfile("", key)},
+		)
 	}
 	if err := refresh(); err != nil {
 		t.Fatal(err)

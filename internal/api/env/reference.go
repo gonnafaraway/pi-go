@@ -61,6 +61,13 @@ func (r Registry) modelPool(accept func(string) bool) (modelPool, error) {
 		}
 	}
 	remote := r.Remote.Snapshot()
+	radiusRows, replaceRadius := r.radiusModels()
+	if replaceRadius {
+		if remote == nil {
+			remote = make(map[string][]catalog.Model)
+		}
+		remote["radius"] = radiusRows
+	}
 	personal := r.routerModels()
 	for _, p := range slices.Sorted(maps.Keys(remote)) {
 		if !r.BuiltinEndpoint(p) || !accept(p) {
@@ -82,7 +89,7 @@ func (r Registry) modelPool(accept func(string) bool) (modelPool, error) {
 	for _, m := range refs {
 		if provider != m.provider {
 			provider = m.provider
-			include = accept(provider)
+			include = accept(provider) && (provider != "radius" || !replaceRadius)
 		}
 		if include && !overrides[[2]string{provider, m.id}] && personal.Allows(provider, m.id) {
 			models = append(models, m)

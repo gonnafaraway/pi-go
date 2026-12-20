@@ -147,6 +147,11 @@ func (r Registry) Resolve(provider, id, explicit string) (Endpoint, error) {
 				id = m.ID
 			}
 		}
+		if provider == "radius" {
+			if _, found := r.LookupChat(provider, id); !found {
+				id = r.firstChat(provider).ID
+			}
+		}
 		if provider == "openrouter" && explicit == "" && !r.routerModels().Allows(provider, id) {
 			id = r.firstChat(provider).ID
 			if id == "" {

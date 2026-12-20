@@ -22,18 +22,24 @@ import (
 const refreshInterval = 4 * time.Hour
 
 func (s *Store) Refresh(ctx context.Context, providers []string) error {
-	return s.RefreshProfile(ctx, providers, RouterProfile{}, false)
+	return s.RefreshProfile(ctx, providers, RefreshOptions{})
 }
 
 // RefreshNow revalidates even fresh entries. Validators are kept so the
 // server can answer with 304 instead of transferring an unchanged catalog.
 func (s *Store) RefreshNow(ctx context.Context, providers []string) error {
-	return s.RefreshProfile(ctx, providers, RouterProfile{}, true)
+	return s.RefreshProfile(ctx, providers, RefreshOptions{Force: true})
 }
 
-// RefreshProfile publishes account limits and public metadata in the same
-// transaction. The bearer key is sent only to the OpenRouter API.
-func (s *Store) RefreshProfile(ctx context.Context, providers []string, profile RouterProfile, force bool) error {
+type RefreshOptions struct {
+	OpenRouter RouterProfile
+	Radius     RadiusProfile
+	Force      bool
+}
+
+// RefreshProfile commits public and account catalogs in one transaction.
+// Each authenticated request uses the credentials for its own provider.
+func (s *Store) RefreshProfile(ctx context.Context, providers []string, opts RefreshOptions) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -48,8 +54,9 @@ func (s *Store) RefreshProfile(ctx context.Context, providers []string, profile 
 	for _, p := range slices.Compact(slices.Sorted(slices.Values(providers))) {
 		old := stored[p]
 		age := time.Since(time.UnixMilli(old.CheckedAt))
-		personalize := p == "openrouter" && profile.key != ""
-		if !force && !personalize && old.LastModified != nil && age >= 0 && age < refreshInterval {
+		personalize := p == "openrouter" && opts.OpenRouter.key != ""
+		if p != "radius" && !opts.Force && !personalize && old.LastModified != nil && age >= 0 &&
+			age < refreshInterval {
 			continue
 		}
 		select {
@@ -60,9 +67,15 @@ func (s *Store) RefreshProfile(ctx context.Context, providers []string, profile 
 		}
 		workers.Go(func() {
 			defer func() { <-slots }()
-			next, err := s.fetch(ctx, p, old)
-			if err == nil && personalize {
-				next.Account, err = s.fetchAccount(ctx, profile)
+			var next entry
+			var err error
+			if p == "radius" {
+				next, err = s.fetchRadius(ctx, opts.Radius)
+			} else {
+				next, err = s.fetch(ctx, p, old)
+				if err == nil && personalize {
+					next.Account, err = s.fetchAccount(ctx, opts.OpenRouter)
+				}
 			}
 			mu.Lock()
 			defer mu.Unlock()
