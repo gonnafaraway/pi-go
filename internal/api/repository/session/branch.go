@@ -18,6 +18,10 @@ import (
 
 // Entry retains its original JSON so cloning preserves extension-specific fields.
 type Entry struct {
+	SystemMessage *agent.Message  `json:"systemMessage,omitempty"`
+	Kind          string          `json:"kind,omitempty"`
+	Model         string          `json:"model,omitempty"`
+	Note          string          `json:"note,omitempty"`
 	FromID        string          `json:"fromId,omitempty"`
 	FromHook      bool            `json:"fromHook,omitempty"`
 	Details       json.RawMessage `json:"details,omitempty"`
@@ -162,12 +166,16 @@ func (l *Log) SaveCode(data json.RawMessage) error {
 }
 
 func (l *Log) History() []agent.Message {
-	path, summary := l.contextBranch()
+	path, checkpoint := l.contextBranch()
 	var history []agent.Message
 	if len(path) > 0 {
 		history = make([]agent.Message, 0, len(path)+1)
 	}
-	if summary != "" {
+	if checkpoint != nil {
+		if m := checkpoint.SystemMessage; m != nil && m.Role == "system" {
+			history = append(history, *m)
+		}
+		summary := "Summary of previous conversation:\n" + checkpoint.Summary
 		history = append(history, agent.Message{Role: "user", Content: agent.Text(summary)})
 	}
 	for _, e := range path {
@@ -220,12 +228,30 @@ func (l *Log) appendEntry(e Entry) error {
 }
 
 func (l *Log) SaveSummary(summary string, keep, tokens int, usage *agent.Usage) (string, error) {
-	path, _ := l.contextBranch()
+	path, checkpoint := l.contextBranch()
+	var state agent.SystemState
+	if checkpoint != nil {
+		state.Apply(checkpoint.SystemMessage)
+	}
+	for _, item := range path {
+		state.Apply(item.Message)
+	}
+	system := state.Checkpoint()
+	if system != nil {
+		system.Timestamp = time.Now().UnixMilli()
+	}
 	for i := len(path) - 1; i >= 0; i-- {
 		keep--
 		if keep == 0 {
 			return path[i].ID, l.appendEntry(
-				Entry{Type: "compaction", Summary: summary, FirstKept: path[i].ID, TokensBefore: tokens, Usage: usage},
+				Entry{
+					Type:          "compaction",
+					Summary:       summary,
+					FirstKept:     path[i].ID,
+					TokensBefore:  tokens,
+					Usage:         usage,
+					SystemMessage: system,
+				},
 			)
 		}
 	}

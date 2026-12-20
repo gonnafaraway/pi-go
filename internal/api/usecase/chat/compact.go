@@ -92,8 +92,12 @@ func (c *Chat) Compact(ctx context.Context, instructions string) (Compaction, er
 		keep = 20000
 	}
 	target := min(keep, before/2)
+	first := 0
+	if len(c.history) > 0 && c.history[0].Role == "system" {
+		first = 1
+	}
 	cut, recent, split := 0, 0, 0
-	for i := len(c.history) - 1; i > 0; i-- {
+	for i := len(c.history) - 1; i > first; i-- {
 		recent += estimate(c.history[i : i+1])
 		if c.history[i].Role != "user" {
 			if c.history[i].Role == "assistant" && c.history[i-1].Role == "toolResult" {
@@ -103,8 +107,9 @@ func (c *Chat) Compact(ctx context.Context, instructions string) (Compaction, er
 			}
 			continue
 		}
-		if i == 1 && c.history[0].Role == "user" && c.history[0].Timestamp == 0 && len(c.history[0].Content) > 0 &&
-			strings.HasPrefix(c.history[0].Content[0].Text, "Summary of previous conversation:") {
+		if i == first+1 && c.history[first].Role == "user" && c.history[first].Timestamp == 0 &&
+			len(c.history[first].Content) > 0 &&
+			strings.HasPrefix(c.history[first].Content[0].Text, "Summary of previous conversation:") {
 			break
 		}
 		cut = i
@@ -124,19 +129,23 @@ func (c *Chat) Compact(ctx context.Context, instructions string) (Compaction, er
 		return Compaction{}, err
 	}
 	summary := response.Text
-	first, err := log.SaveSummary(summary, len(c.history)-cut, before, response.Usage)
+	firstKept, err := log.SaveSummary(summary, len(c.history)-cut, before, response.Usage)
 	if err != nil {
 		return Compaction{}, err
 	}
 	c.history = log.History()
+	start := 1
+	if len(c.history) > 0 && c.history[0].Role == "system" {
+		start++
+	}
 	c.usageStart = len(c.history)
 	c.awaitingUsage = true
 	return Compaction{
 		Summary:              summary,
-		Kept:                 slices.Clone(c.history[min(1, len(c.history)):]),
+		Kept:                 slices.Clone(c.history[min(start, len(c.history)):]),
 		TokensBefore:         before,
 		EstimatedTokensAfter: estimate(c.history),
-		FirstKeptEntryID:     first,
+		FirstKeptEntryID:     firstKept,
 		Usage:                response.Usage,
 	}, nil
 }

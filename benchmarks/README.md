@@ -215,3 +215,13 @@ Run `make bench` or `go test -run '^$' -bench 'Benchmark(StreamSnapshots|Session
 These figures cover the in-memory stages only. Reading JSONL from disk, decoding network events and rendering the terminal take additional time.
 
 The Node benchmark uses the published agent SDK for the loop and the source checkout for Chord. Results are per operation. They do not establish an end-to-end speedup.
+
+## Session interoperability
+
+Use the Pi 1.10.0 npm installation from the CLI comparison. Set `PI_TEST_PI_NPM` to its absolute root directory, containing `node_modules`. Run the following command from the Go checkout.
+
+```sh
+go test -count=1 -v ./internal/api/repository/session -run '^TestPiSessionInterop$'
+```
+
+The unmodified npm `SessionManager` writes a temporary v3 file with 11 entry types. Go checks the selected branch, edits, labels, hidden extension messages, usage and tool results, appends new entries and compacts the session again. Pi checks the retained messages, ordered system sections, tool changes and metadata, then appends another turn that Go reopens. The test uses no external models. Without the environment variable this optional test is skipped.

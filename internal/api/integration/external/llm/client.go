@@ -139,7 +139,34 @@ func (c Client) usesAzure() bool {
 	return c.API == azure.Responses || c.Provider == "azure" && c.API == "openai-completions"
 }
 
+// replaySystem collapses transcript instructions for transports with one
+// system prompt. Only the live tool registry supplies executable tools.
+func (c *Client) replaySystem(history []agent.Message) []agent.Message {
+	first := slices.IndexFunc(history, func(m agent.Message) bool { return m.Role == "system" })
+	if first < 0 {
+		return history
+	}
+	var state agent.SystemState
+	filtered := make([]agent.Message, 0, len(history)-1)
+	filtered = append(filtered, history[:first]...)
+	for i := first; i < len(history); i++ {
+		if history[i].Role == "system" {
+			state.Apply(&history[i])
+			continue
+		}
+		filtered = append(filtered, history[i])
+	}
+	if prompt := state.Prompt(); prompt != "" && prompt != c.System {
+		if c.System != "" {
+			c.System += "\n\n"
+		}
+		c.System += prompt
+	}
+	return filtered
+}
+
 func (c Client) payload(history []agent.Message, tools []agent.Tool, meta catalog.Model) (string, []byte, error) {
+	history = c.replaySystem(history)
 	var path string
 	var body object
 	switch c.API {

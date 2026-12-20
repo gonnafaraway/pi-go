@@ -24,16 +24,15 @@ func content(data json.RawMessage) ([]agent.Block, error) {
 
 // contextBranch selects only entries contributing to model history. Retain
 // references to immutable log entries and copy just the edited messages.
-func (l *Log) contextBranch() ([]*Entry, string) {
+func (l *Log) contextBranch() ([]*Entry, *Entry) {
 	path := l.branchRefs(l.parent)
-	edits := contextEdits(path)
-	var summary string
+	var checkpoint *Entry
 	for i := len(path) - 1; i >= 0; i-- {
 		e := path[i]
 		if e.Type != "compaction" {
 			continue
 		}
-		summary = "Summary of previous conversation:\n" + e.Summary
+		checkpoint = e
 		start := i
 		for j := 0; j < i; j++ {
 			if path[j].ID == e.FirstKept {
@@ -41,11 +40,18 @@ func (l *Log) contextBranch() ([]*Entry, string) {
 				break
 			}
 		}
-		path = path[start:]
+		retained := slices.DeleteFunc(
+			path[start:i:i],
+			func(e *Entry) bool { return e.Type == "message" && e.Message != nil && e.Message.Role == "system" },
+		)
+		path = append(retained, path[i+1:]...)
 		break
 	}
-	result := projectEntries(path, edits, false)
-	return result, summary
+	edits := contextEdits(path)
+	if checkpoint != nil && string(edits[checkpoint.ID]) == "null" {
+		checkpoint = nil
+	}
+	return projectEntries(path, edits, false), checkpoint
 }
 
 func contextEdits(path []*Entry) map[string]json.RawMessage {
@@ -71,6 +77,9 @@ func contextEdits(path []*Entry) map[string]json.RawMessage {
 func projectEntries(path []*Entry, edits map[string]json.RawMessage, includeCompaction bool) []*Entry {
 	result := path[:0]
 	for _, e := range path {
+		if string(edits[e.ID]) == "null" || e.Type == "branch_summary" && e.Summary == "" {
+			continue
+		}
 		if e.Type == "branch_summary" || includeCompaction && e.Type == "compaction" {
 			result = append(result, e)
 			continue
@@ -92,10 +101,8 @@ func projectEntries(path []*Entry, edits map[string]json.RawMessage, includeComp
 		if e.Message.Role == "bashExecution" && (e.Message.ExcludeFromContext || e.Message.ShellResult == nil) {
 			continue
 		}
-		if raw, ok := edits[e.ID]; ok {
-			if string(raw) == "null" {
-				continue
-			}
+		if raw, ok := edits[e.ID]; ok &&
+			(e.Message.Role == "user" || e.Message.Role == "assistant" || e.Message.Role == "toolResult" || e.Message.Role == "custom") {
 			if blocks, err := content(raw); err == nil {
 				m := *e.Message
 				m.Content = blocks

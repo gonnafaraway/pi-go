@@ -46,6 +46,7 @@ type CustomMessage struct {
 }
 
 type Message struct {
+	*SystemFields
 	Custom                *CustomMessage `json:"-"`
 	RawStopReason         string         `json:"rawStopReason,omitempty"`
 	ResponseID            string         `json:"responseId,omitempty"`

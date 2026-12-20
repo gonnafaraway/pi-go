@@ -10,6 +10,8 @@ The built-in catalog covers **1,695 chat models across 43 providers**. These cou
 
 The CLI builds as a native executable. Basic agent and file operations run without a separate Node.js installation. Go programs can embed the same agent loop and supply their own model, tools and session storage. The port is still incomplete. [Feature coverage](docs/port.md) lists the differences that can affect a comparison.
 
+The [session interoperability test](benchmarks/README.md#session-interoperability) passes one Pi v3 file between Pi 1.10.0 and Go twice. It covers **11 entry types**, including branch summaries, context edits and a second compaction. Only tools registered in the current process are available to the model.
+
 ### Compared with upstream Pi
 
 | Scenario | Pi on Node.js | pi-go | Speedup |
@@ -80,7 +82,7 @@ pi --mode json -p "Inspect the failing tests"
 - `PI_PROVIDER` and `PI_MODEL` set defaults. Flags override them. `--list-models [search]` searches the bundled catalog plus newer cached models. Configured providers normally recheck pi.dev after four hours. The built-in OpenRouter integration also calls its own `/models/user` API on each online refresh. Pi sends the key only to OpenRouter and caches the chat list, limits and prices against a one-way fingerprint of that key. Full-screen sessions refresh in the background. Use `--offline` to skip network refresh. Print and RPC modes only read the cache. A catalog entry does not imply live availability. The last column indicates whether the provider has a configured adapter or only metadata.
 - With no selected provider, model, key, API or endpoint, pi-go checks configured accounts in [Pi's provider order](internal/api/env/initial_model.go). If several accounts are configured, set `--provider` to choose which service receives your prompts. A bare `--api-key` or `--base-url` keeps the OpenAI-compatible default.
 - For an OpenAI-compatible endpoint use `--provider custom --base-url http://localhost:8000/v1 --model NAME`. Only `PI_API_KEY` or explicit `--api-key` is used for a custom URL. Prefer environment variables over command-line secrets.
-- `--session-dir` or `PI_SESSION_DIR` overrides the default `~/.pi-go/sessions/<project>`. `-c` continues the most recently modified JSONL in that directory. Session files contain prompts, replies and tool results in plaintext. Opening v1 or v2 logs for export leaves them unchanged. Continuing a legacy file writes to a new v3 sibling.
+- `--session-dir` or `PI_SESSION_DIR` overrides the default `~/.pi-go/sessions/<project>`. `-c` continues the most recently modified JSONL in that directory. Session files contain prompts, replies and tool results in plaintext. Only resume trusted sessions. Their saved system instructions can affect later model requests. Opening v1 or v2 logs for export leaves them unchanged. Continuing a legacy file writes to a new v3 sibling.
 - `--prompt-template path/to/prompts` loads Markdown commands such as `/review`. `--skill path/to/skills` enables `/skill:NAME`. Place options before the prompt. Quote a complete command if its arguments contain spaces.
 - Interactive commands include `/history`, `/session` and `/quit`. Use `--mode rpc` for JSON Lines on stdin and stdout.
 
