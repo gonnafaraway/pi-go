@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
@@ -14,6 +15,8 @@ import (
 // A progress token belongs to one tool call. Timers never outlive their call
 // or supersede a caller's earlier deadline.
 type request struct {
+	handlers     *sync.WaitGroup
+	fail         context.CancelCauseFunc
 	subscription *listSubscription
 	Version      string `json:"jsonrpc"`
 	ID           int64  `json:"id,omitempty"`
@@ -72,10 +75,17 @@ func (call *request) accept(ctx context.Context, msg response, dst any) (bool, e
 	}
 	if msg.Method != "" {
 		if msg.ID == nil && call.peer != nil && !call.peer.stateless {
+			if msg.Method == "notifications/cancelled" {
+				call.peer.incoming.cancel(msg.Params)
+				return false, nil
+			}
 			call.peer.notify(changeFor(msg.Method))
 		}
 		if msg.ID != nil && call.peer != nil && call.peer.remote != nil && !call.peer.stateless {
-			return false, call.peer.postAnswer(ctx, msg)
+			if call.handlers != nil && call.peer.callbacks.requests[msg.Method] != nil {
+				return false, call.peer.startIncoming(ctx, msg, call.handlers, call.fail)
+			}
+			return false, call.peer.postAnswer(ctx, call.peer.answer(ctx, msg))
 		}
 		if msg.ID == nil && msg.Method == "notifications/progress" && call.Method == "tools/call" {
 			call.progress(ctx, msg.Params)
@@ -154,6 +164,12 @@ func (p *server) exchange(ctx context.Context, call *request, dst any) error {
 	}
 	var err error
 	if p.remote != nil {
+		if !p.stateless && len(p.callbacks.requests) > 0 {
+			ctx, call.fail = context.WithCancelCause(ctx)
+			call.handlers = new(sync.WaitGroup)
+			defer call.handlers.Wait()
+			defer call.fail(nil)
+		}
 		err = p.remote.send(ctx, call, dst)
 	} else {
 		err = p.sendStdio(ctx, call, dst)

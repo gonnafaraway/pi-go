@@ -7,10 +7,11 @@ import (
 	"sync"
 )
 
+// IDs belong to the negotiated session. A cancellation can arrive on a
+// different HTTP response stream from the request it addresses.
 type incomingRequests struct {
-	mu     sync.Mutex
-	active sync.WaitGroup
-	stops  map[string]context.CancelFunc
+	mu    sync.Mutex
+	stops map[string]context.CancelFunc
 }
 
 func (in *incomingRequests) cancel(params json.RawMessage) {
@@ -19,37 +20,47 @@ func (in *incomingRequests) cancel(params json.RawMessage) {
 		return
 	}
 	in.mu.Lock()
-	defer in.mu.Unlock()
-	if stop := in.stops[string(msg.RequestID)]; stop != nil {
+	stop := in.stops[string(msg.RequestID)]
+	in.mu.Unlock()
+	if stop != nil {
 		stop()
 	}
 }
 
-// Leave the stdio scanner free to receive cancellation, progress, and other
-// replies while an application handler waits for input.
-func (p *server) startIncoming(parent context.Context, msg response) error {
-	in := &p.stream.incoming
+// The reader must keep accepting notifications while a handler is waiting
+// for input. Its owner cancels the context before waiting for the handlers.
+func (p *server) startIncoming(parent context.Context, msg response, active *sync.WaitGroup, fail func(error)) error {
+	in := &p.incoming
 	key := string(msg.ID)
 	in.mu.Lock()
-	defer in.mu.Unlock()
 	if in.stops == nil {
 		in.stops = make(map[string]context.CancelFunc)
 	}
 	if in.stops[key] != nil {
+		in.mu.Unlock()
 		return errors.New("duplicate incoming MCP request ID")
 	}
 	ctx, stop := context.WithCancel(parent)
 	in.stops[key] = stop
-	in.active.Go(func() {
+	in.mu.Unlock()
+
+	active.Go(func() {
 		defer stop()
 		answer := p.answer(ctx, msg)
 		in.mu.Lock()
 		delete(in.stops, key)
 		in.mu.Unlock()
-		if ctx.Err() == nil {
-			if err := p.writeMessage(answer); err != nil {
-				_ = p.cmd.Process.Kill()
-			}
+		if ctx.Err() != nil {
+			return
+		}
+		var err error
+		if p.remote != nil {
+			err = p.postAnswer(ctx, answer)
+		} else {
+			err = p.writeMessage(answer)
+		}
+		if err != nil && ctx.Err() == nil {
+			fail(err)
 		}
 	})
 	return nil

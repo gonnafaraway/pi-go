@@ -1,7 +1,6 @@
 package mcp
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -59,12 +58,12 @@ func (p *server) answer(ctx context.Context, msg response) object {
 
 // An incoming request on a stateful HTTP stream gets a separate JSON-RPC
 // response POST. It is never a new invocation of the interrupted tool.
-func (p *server) postAnswer(ctx context.Context, msg response) error {
-	data, err := json.Marshal(p.answer(ctx, msg))
+func (p *server) postAnswer(ctx context.Context, answer object) error {
+	data, err := json.Marshal(answer)
 	if err != nil {
 		return err
 	}
-	resp, err := p.remote.do(ctx, http.MethodPost, bytes.NewReader(data), nil)
+	resp, err := p.remote.do(ctx, http.MethodPost, data, nil)
 	if err != nil {
 		return err
 	}

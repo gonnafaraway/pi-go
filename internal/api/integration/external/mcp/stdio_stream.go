@@ -13,7 +13,7 @@ import (
 // One reader owns stdout for the process lifetime, including the idle time
 // between calls. stdioSlot still serializes the request/response exchanges.
 type stdioStream struct {
-	incoming     incomingRequests
+	handlers     sync.WaitGroup
 	stateless    atomic.Bool
 	subscription atomic.Pointer[listSubscription]
 	out          io.ReadCloser
@@ -34,7 +34,7 @@ func (p *server) startStream(ctx context.Context, out io.ReadCloser) {
 		defer close(stream.messages)
 		stream.err = p.scan(ctx)
 		stop()
-		stream.incoming.active.Wait()
+		stream.handlers.Wait()
 	}()
 }
 
@@ -56,9 +56,14 @@ func (p *server) scan(ctx context.Context) error {
 		case p.stream.routeSubscription(msg):
 			continue
 		case msg.ID == nil && msg.Method == "notifications/cancelled":
-			p.stream.incoming.cancel(msg.Params)
+			p.incoming.cancel(msg.Params)
 		case msg.ID != nil && msg.Method != "" && p.callbacks.requests[msg.Method] != nil:
-			if err := p.startIncoming(ctx, msg); err != nil {
+			if err := p.startIncoming(
+				ctx,
+				msg,
+				&p.stream.handlers,
+				func(error) { _ = p.cmd.Process.Kill() },
+			); err != nil {
 				return err
 			}
 		case msg.Method != "" && msg.ID != nil:

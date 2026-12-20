@@ -15,6 +15,7 @@ import (
 )
 
 type remote struct {
+	auth                  remoteAuth
 	client                *http.Client
 	url, version, session string
 	headers               http.Header
@@ -40,6 +41,7 @@ func newRemote(c config) (*remote, error) {
 		return nil, errors.New("invalid MCP URL")
 	}
 	r := &remote{
+		auth:        remoteAuth{provider: c.auth},
 		url:         c.URL,
 		headers:     make(http.Header),
 		toolHeaders: make(map[string][]headerBinding),
@@ -68,8 +70,14 @@ func newRemote(c config) (*remote, error) {
 	return r, nil
 }
 
-func (r *remote) do(ctx context.Context, method string, body io.Reader, extra http.Header) (*http.Response, error) {
-	req, err := http.NewRequestWithContext(ctx, method, r.url, body)
+func (r *remote) sendHTTP(
+	ctx context.Context,
+	method string,
+	body []byte,
+	extra http.Header,
+	token string,
+) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, method, r.url, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
@@ -89,6 +97,9 @@ func (r *remote) do(ctx context.Context, method string, body io.Reader, extra ht
 	}
 	if r.version != "" {
 		req.Header.Set("Mcp-Protocol-Version", r.version)
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
 	}
 	return r.client.Do(req)
 }
@@ -121,7 +132,7 @@ func (r *remote) send(ctx context.Context, call *request, dst any) error {
 			}
 		}
 	}
-	resp, err := r.do(ctx, http.MethodPost, bytes.NewReader(data), mirror)
+	resp, err := r.do(ctx, http.MethodPost, data, mirror)
 	if err != nil {
 		return err
 	}

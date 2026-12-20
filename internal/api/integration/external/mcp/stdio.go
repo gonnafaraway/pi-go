@@ -21,6 +21,7 @@ import (
 )
 
 type config struct {
+	auth                  AuthProvider
 	callbacks             callbacks
 	literal               bool
 	source                string
@@ -37,6 +38,7 @@ type config struct {
 	ShareRoots            *bool `json:"shareRoots,omitempty"`
 }
 type server struct {
+	incoming      incomingRequests
 	callbacks     callbacks
 	events        *changeQueue
 	listenChanges bool
@@ -211,6 +213,9 @@ func openServer(ctx context.Context, name string, c config, events *changeQueue)
 			return nil, err
 		}
 		p.root = localRoot(dir)
+	}
+	if c.URL == "" && (c.auth.Token != nil || c.auth.OnUnauthorized != nil) {
+		return nil, errors.New("MCP authentication requires an HTTP server")
 	}
 	if c.URL != "" {
 		if c.Command != "" {

@@ -89,7 +89,7 @@ func review(ctx context.Context, model pi.Model, onEvent func(pi.Event)) error {
 
 ## Compatibility
 
-The original Pi client exercised **33 RPC commands** against both CLIs. A [round-trip fixture](benchmarks/README.md#session-interoperability) covers **11 session entry types**. Keep separate copies of your session logs. Extension APIs, desktop features and provider-specific behavior still differ from upstream.
+The original Pi client exercised **33 RPC commands** against both CLIs. Six HTTP authentication scenarios match the original MCP transport, including a rejected refresh and requests for additional permissions. A [round-trip fixture](benchmarks/README.md#session-interoperability) covers **11 session entry types**. Keep separate copies of your session logs. Extension APIs, desktop features and provider-specific behavior still differ from upstream.
 
 ## Contributing
 

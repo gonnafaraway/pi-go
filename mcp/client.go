@@ -8,6 +8,8 @@ import (
 )
 
 type (
+	AuthProvider           = transport.AuthProvider
+	UnauthorizedContext    = transport.UnauthorizedContext
 	RequestHandler         = transport.RequestHandler
 	ExtensionResultHandler = transport.ExtensionResultHandler
 	Client                 = transport.Client

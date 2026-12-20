@@ -13,6 +13,7 @@ import (
 // Options configures one server. Unlike an mcp.json file, headers and
 // environment values passed by an SDK caller are literal strings.
 type Options struct {
+	AuthProvider   AuthProvider
 	URL            string
 	Headers        map[string]string
 	Command        string
@@ -49,6 +50,7 @@ func Dial(ctx context.Context, opts Options) (*Client, error) {
 	life, stop := context.WithCancel(ctx)
 	q := &changeQueue{want: opts.Watch, updates: make(chan Changes, 1), uris: uris, resources: make(chan []string, 1)}
 	spec := config{
+		auth:       opts.AuthProvider,
 		callbacks:  callbacks{requests: maps.Clone(opts.RequestHandlers), results: maps.Clone(opts.ExtensionResults)},
 		URL:        opts.URL,
 		Headers:    opts.Headers,
