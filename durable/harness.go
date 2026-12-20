@@ -74,6 +74,8 @@ type checkpoint struct {
 	Trace  telemetry.Carrier
 	Format int
 	View
+	Owned    []childLink                      `json:",omitempty"`
+	Outcome  *Result                          `json:",omitempty"`
 	Aborting bool                             `json:",omitempty"`
 	Signals  map[string]map[string]signalMemo `json:",omitempty"`
 	Queue    []request
@@ -190,7 +192,7 @@ func (h *Harness) read(id string) (*checkpoint, error) {
 		return nil, err
 	}
 	if c.ContextStart < 0 || c.ContextStart > len(c.Messages) || c.Format != 1 || c.ID != id || c.Results == nil ||
-		c.Documents == nil {
+		c.Documents == nil || ((c.Outcome != nil || c.Aborting) && len(c.Active) == 0) {
 		return nil, errors.New("invalid conversation checkpoint")
 	}
 	return &c, nil

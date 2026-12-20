@@ -159,7 +159,7 @@ func (s Submission) signalTarget() (*checkpoint, error) {
 	if !ok {
 		return nil, ErrNotFound
 	}
-	if result.Status != "pending" || (state.Aborting && slices.Contains(state.Active, s.id)) {
+	if result.Status != "pending" || ((state.Aborting || state.Outcome != nil) && slices.Contains(state.Active, s.id)) {
 		return nil, ErrSignalClosed
 	}
 	return state, nil

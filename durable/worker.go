@@ -21,62 +21,6 @@ func (h *Harness) start(s *checkpoint) {
 	h.wg.Go(func() { h.work(ctx, s.ID) })
 }
 
-// Abort withdraws queued messages and requests cancellation of active work.
-func (c Conversation) Abort() error {
-	_, _, err := c.abort()
-	return err
-}
-
-// AbortAndWait returns the withdrawn inputs in queue order. It waits only for
-// the submissions active at cancellation. Later messages can run normally.
-func (c Conversation) AbortAndWait(ctx context.Context) ([]Input, error) {
-	inputs, active, err := c.abort()
-	if err != nil {
-		return nil, err
-	}
-	for _, id := range active {
-		if _, err := c.Submission(id).Wait(ctx); err != nil {
-			return inputs, err
-		}
-	}
-	return inputs, nil
-}
-
-func (c Conversation) abort() ([]Input, []string, error) {
-	h := c.h
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if h.options.ReadOnly {
-		return nil, nil, ErrReadOnly
-	}
-	s, err := h.read(c.id)
-	if err != nil {
-		return nil, nil, err
-	}
-	if len(s.Active)+len(s.Queue) == 0 {
-		return nil, nil, ErrIdle
-	}
-	inputs := make([]Input, 0, len(s.Queue))
-	for _, req := range s.Queue {
-		inputs = append(inputs, req.Input)
-		s.Results[req.ID] = Result{ID: req.ID, Status: "withdrawn", Reason: "aborted"}
-		delete(s.Signals, req.ID)
-	}
-	s.Queue = nil
-	s.Aborting = len(s.Active) > 0
-	if err := h.commit(s); err != nil {
-		return nil, nil, err
-	}
-	if s.Aborting {
-		if cancel := h.running[c.id]; cancel != nil {
-			cancel()
-		} else {
-			h.start(s)
-		}
-	}
-	return inputs, s.Active, nil
-}
-
 func (s *checkpoint) admit(req request) {
 	blocks := []pi.Block{{Type: "text", Text: req.Input.Text}}
 	blocks = append(blocks, req.Input.Images...)
@@ -88,6 +32,18 @@ func (s *checkpoint) admit(req request) {
 }
 
 func (s *checkpoint) finish(answer *pi.Message, reason string) {
+	for _, child := range s.Owned {
+		if !child.Background && child.Owner == s.Active[0] {
+			s.Outcome = &Result{Answer: answer, Reason: reason}
+			s.Phase = "completing"
+			return
+		}
+	}
+	s.settle(answer, reason)
+}
+
+func (s *checkpoint) settle(answer *pi.Message, reason string) {
+	s.Outcome = nil
 	status := "done"
 	if answer == nil {
 		status = "unanswered"
@@ -205,11 +161,33 @@ func (h *Harness) work(ctx context.Context, id string) {
 			s.admit(s.Queue[0])
 			s.Queue = s.Queue[1:]
 		}
-		if s.Aborting || ctx.Err() != nil {
+		if s.Aborting || s.Outcome != nil {
+			ready, err := h.childrenReady(s)
+			if err != nil {
+				h.fail(fmt.Errorf("resume owned conversations: %w", err))
+				return
+			}
+			if !ready {
+				changed := h.changed
+				h.mu.Unlock()
+				select {
+				case <-changed:
+				case <-h.ctx.Done():
+				}
+				h.mu.Lock()
+				continue
+			}
+			if !s.Aborting {
+				s.settle(s.Outcome.Answer, s.Outcome.Reason)
+				if h.commit(s) != nil {
+					return
+				}
+				continue
+			}
 			for len(s.Pending) > 0 {
 				s.result(nil, context.Canceled)
 			}
-			s.finish(nil, "aborted")
+			s.settle(nil, "aborted")
 			if h.commit(s) == nil && len(s.Queue) > 0 {
 				h.running[id]()
 				ctx, h.running[id] = context.WithCancel(h.ctx)

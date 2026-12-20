@@ -20,18 +20,23 @@ import (
 	migrations "github.com/gonnafaraway/pi-go/chord/sqlite"
 )
 
-// A backend stores one immutable checkpoint per transaction. Only a single
+// A backend publishes all checkpoints in a batch as one transaction. Only a single
 // scheduler may write a given file. Readers can inspect committed snapshots.
 type backend interface {
 	load() (map[string][]byte, error)
-	save(string, []byte) error
+	save([]record) error
 	close() error
+}
+
+type record struct {
+	id   string
+	data []byte
 }
 
 type memory struct{}
 
 func (memory) load() (map[string][]byte, error) { return map[string][]byte{}, nil }
-func (memory) save(string, []byte) error        { return nil }
+func (memory) save([]record) error              { return nil }
 func (memory) close() error                     { return nil }
 
 type sqlite struct{ db *sql.DB }
@@ -87,13 +92,23 @@ func (s sqlite) load() (map[string][]byte, error) {
 	return result, rows.Err()
 }
 
-func (s sqlite) save(id string, data []byte) error {
-	_, err := s.db.Exec(
-		"INSERT INTO pi_go_conversations VALUES(?,?) ON CONFLICT(id) DO UPDATE SET checkpoint=excluded.checkpoint",
-		id,
-		data,
-	)
-	return err
+func (s sqlite) save(batch []record) error {
+	const query = "INSERT INTO pi_go_conversations VALUES(?,?) ON CONFLICT(id) DO UPDATE SET checkpoint=excluded.checkpoint"
+	if len(batch) == 1 {
+		_, err := s.db.Exec(query, batch[0].id, batch[0].data)
+		return err
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	for _, row := range batch {
+		if _, err := tx.Exec(query, row.id, row.data); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 func (s sqlite) close() error { return s.db.Close() }
 
@@ -103,8 +118,22 @@ type journal struct {
 }
 
 func (j journal) close() error { return j.file.Close() }
-func (j journal) save(_ string, data []byte) error {
-	if _, err := j.file.Write(append(bytes.Clone(data), '\n')); err != nil {
+func (j journal) save(batch []record) error {
+	var buf bytes.Buffer
+	if len(batch) == 1 {
+		buf.Write(batch[0].data)
+	} else {
+		buf.WriteByte('[')
+		for i, row := range batch {
+			if i > 0 {
+				buf.WriteByte(',')
+			}
+			buf.Write(row.data)
+		}
+		buf.WriteByte(']')
+	}
+	buf.WriteByte('\n')
+	if _, err := j.file.Write(buf.Bytes()); err != nil {
 		return err
 	}
 	return j.file.Sync()
@@ -138,16 +167,33 @@ func (j journal) load() (map[string][]byte, error) {
 		if err != nil {
 			return nil, err
 		}
+		if err := loadRecord(result, bytes.TrimSpace(raw)); err != nil {
+			return nil, fmt.Errorf("journal checkpoint at byte %d: %w", valid, err)
+		}
+		valid += int64(len(raw))
+	}
+}
+
+// Single checkpoints keep the original object format. Multi-conversation
+// commits occupy one line so a torn append cannot expose a partial cascade.
+func loadRecord(rows map[string][]byte, data []byte) error {
+	batch := []json.RawMessage{data}
+	if len(data) > 0 && data[0] == '[' {
+		if err := json.Unmarshal(data, &batch); err != nil || len(batch) == 0 {
+			return errors.New("invalid checkpoint batch")
+		}
+	}
+	for _, raw := range batch {
 		var header struct {
 			ID     string
 			Format int
 		}
 		if json.Unmarshal(raw, &header) != nil || header.ID == "" || header.Format != 1 {
-			return nil, fmt.Errorf("invalid journal checkpoint at byte %d", valid)
+			return errors.New("invalid checkpoint")
 		}
-		result[header.ID] = bytes.TrimSpace(raw)
-		valid += int64(len(raw))
+		rows[header.ID] = raw
 	}
+	return nil
 }
 
 func openBackend(path string, readOnly bool) (backend, *flock.Flock, error) {
@@ -190,7 +236,13 @@ func openBackend(path string, readOnly bool) (backend, *flock.Flock, error) {
 	return storage, lock, err
 }
 
-func (h *Harness) commit(state *checkpoint) error {
+func (h *Harness) fail(err error) {
+	h.failed = err
+	h.cancel()
+	h.notify()
+}
+
+func (h *Harness) commit(states ...*checkpoint) error {
 	if h.options.ReadOnly {
 		return ErrReadOnly
 	}
@@ -200,19 +252,24 @@ func (h *Harness) commit(state *checkpoint) error {
 	if h.closed {
 		return ErrClosed
 	}
-	state.Revision++
-	state.Updated = time.Now().UnixMilli()
-	data, err := json.Marshal(state)
-	if err != nil {
-		return err
+	now := time.Now().UnixMilli()
+	batch := make([]record, len(states))
+	for i, state := range states {
+		state.Revision++
+		state.Updated = now
+		data, err := json.Marshal(state)
+		if err != nil {
+			return err
+		}
+		batch[i] = record{id: state.ID, data: data}
 	}
-	if err = h.storage.save(state.ID, data); err != nil {
-		h.failed = fmt.Errorf("save checkpoint: %w", err)
-		h.cancel()
-		h.notify()
+	if err := h.storage.save(batch); err != nil {
+		h.fail(fmt.Errorf("save checkpoint: %w", err))
 		return h.failed
 	}
-	h.rows[state.ID] = data
+	for _, row := range batch {
+		h.rows[row.id] = row.data
+	}
 	h.notify()
 	return nil
 }

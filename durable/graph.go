@@ -62,10 +62,14 @@ func (h *Harness) graph() (TaskGraph, error) {
 		// Checkpoint revisions only grow and conversations are never deleted.
 		// Their sum works across separate readers and survives process restarts.
 		g.Revision += row.Revision
+		status := "running"
+		if row.Phase == "completing" {
+			status = row.Phase
+		}
 		for _, active := range row.Active {
 			g.Tasks = append(
 				g.Tasks,
-				TaskNode{ID: active, ConversationID: id, Parent: row.Parent, Status: "running", Phase: row.Phase},
+				TaskNode{ID: active, ConversationID: id, Parent: row.Parent, Status: status, Phase: row.Phase},
 			)
 		}
 		for _, queued := range row.Queue {

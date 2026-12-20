@@ -13,12 +13,24 @@ import (
 // one parent, the same nonempty RequestID always identifies the same child.
 // The child and its first submission are persisted in a single checkpoint.
 func (c Conversation) Spawn(input Input) (Submission, error) {
-	return c.traceSubmission(input, c.spawn)
+	return c.traceSubmission(input, func(in Input) (Submission, error) { return c.spawn(in, "", false) })
 }
 
 func (s Submission) Conversation() Conversation { return s.conversation }
 
-func (c Conversation) spawn(input Input) (Submission, error) {
+// SpawnOwned attaches a new child to this active submission. A foreground
+// child delays the owner's result. Background children have an independent
+// lifetime unless AbortTree explicitly includes them.
+func (s Submission) SpawnOwned(input Input, background bool) (Submission, error) {
+	if s.conversation.h == nil || s.id == "" {
+		return Submission{}, ErrNotFound
+	}
+	return s.conversation.traceSubmission(input, func(in Input) (Submission, error) {
+		return s.conversation.spawn(in, s.id, background)
+	})
+}
+
+func (c Conversation) spawn(input Input, owner string, background bool) (Submission, error) {
 	if err := validateInput(input); err != nil {
 		return Submission{}, err
 	}
@@ -35,8 +47,16 @@ func (c Conversation) spawn(input Input) (Submission, error) {
 	if h.options.ReadOnly {
 		return Submission{}, ErrReadOnly
 	}
-	if _, err := h.read(c.id); err != nil {
+	parent, err := h.read(c.id)
+	if err != nil {
 		return Submission{}, err
+	}
+	if owner != "" {
+		if len(parent.Active) == 0 || parent.Active[0] != owner || parent.Aborting || parent.Outcome != nil {
+			return Submission{}, ErrIdle
+		}
+		key := fmt.Appendf(nil, "%q/%q/%q", c.id, owner, input.RequestID)
+		id = fmt.Sprintf("owned-%x", sha256.Sum256(key))
 	}
 	sub := h.Conversation(id).Submission(input.RequestID)
 	state, err := h.read(id)
@@ -48,12 +68,20 @@ func (c Conversation) spawn(input Input) (Submission, error) {
 		}
 		state.Results[sub.id] = Result{ID: sub.id, Status: "pending"}
 		state.Queue = []request{{ID: sub.id, Input: input}}
-		if err = h.commit(state); err != nil {
+		batch := []*checkpoint{state}
+		if owner != "" {
+			parent.Owned = append(parent.Owned, childLink{ID: id, Owner: owner, Background: background})
+			batch = append(batch, parent)
+		}
+		if err = h.commit(batch...); err != nil {
 			return Submission{}, err
 		}
 	case err != nil:
 		return Submission{}, err
 	default:
+		if owner != "" && !parent.owns(childLink{ID: id, Owner: owner, Background: background}) {
+			return Submission{}, errors.New("mismatched ownership of child checkpoint")
+		}
 		if _, ok := state.Results[sub.id]; !ok || state.Parent != c.id {
 			return Submission{}, errors.New("mismatched child checkpoint")
 		}

@@ -297,6 +297,8 @@ Use `parent.Spawn(durable.Input{Text: prompt, RequestID: id})` for an independen
 
 Use `durable.DefineSignal[T]` to define a named, versioned JSON reply. Call `signal.Deliver(sub, key, value)` to send it, even before a worker starts waiting. A model or tool can call `sub, ok := durable.CurrentSubmission(ctx)` and then `signal.Wait(ctx, sub, key, deadline)`. The first valid reply wins. The reply or expiry survives a restart. Cancelling a wait leaves the key open. Call `conversation.AbortAndWait(ctx)` to withdraw queued inputs in order and wait for active work to stop. Signal values are absent from views and task graphs but may remain in historical checkpoints on disk.
 
+Use `sub.SpawnOwned(input, false)` during a model or tool call when the answer must wait for a child. Pass `true` for background work. A parent in `completing` resumes without repeating its model call. `conversation.AbortTree(ctx, true)` also cancels background descendants. Forks and children created with `conversation.Spawn` remain independent. SQLite stores each group in one transaction. JSONL uses one array line for a group, so older readers that only accept one object per line cannot open such journals.
+
 ## Authentication
 
 Run `/login` or `/logout` in a full-screen session and choose a provider. You can also type `/login openai`, `/login openrouter --api-key` or `/logout openai`. Enter API keys only at the separate hidden terminal prompt. The selected account reloads without restarting the session. Logout removes only the stored entry. Environment variables, custom endpoints and keys supplied at launch still apply.
