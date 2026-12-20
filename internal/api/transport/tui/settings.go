@@ -31,6 +31,7 @@ func (s *screen) openSettings() {
 		toggle("retry.enabled", "Auto retry", !s.options.NoRetry)
 	}
 	toggle("hideThinkingBlock", "Show thinking", s.showThinking)
+	toggle("collapseChangelog", "Collapse changelog", s.options.CollapseChangelog)
 	add("steeringMode", "Steering", steer)
 	add("followUpMode", "Follow-up", follow)
 	add("doubleEscapeAction", "Double Escape", s.escapeAction())
@@ -76,6 +77,10 @@ func (s *screen) updateSetting(key string) {
 		enabled := s.options.NoRetry
 		value = enabled
 		apply = func() { s.model.SetRetry(enabled); s.options.NoRetry = !enabled }
+	case "collapseChangelog":
+		next := !s.options.CollapseChangelog
+		value = next
+		apply = func() { s.options.CollapseChangelog = next }
 	case "hideThinkingBlock":
 		hidden := s.showThinking
 		value = hidden

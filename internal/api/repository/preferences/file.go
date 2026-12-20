@@ -18,8 +18,40 @@ type document map[string]json.RawMessage
 
 // Set applies a dotted path under the profile lock. Nil removes the leaf.
 func Set(ctx context.Context, dir, key string, value any) error {
-	if dir == "" || key == "" {
+	if key == "" {
 		return errors.New("profile directory and key required")
+	}
+	return update(ctx, dir, func(root document) (bool, error) { return true, root.set(key, value) })
+}
+
+// EditStringMap changes a single settings object under the profile lock. Map
+// keys are literal and may include paths, periods or serialized source IDs.
+func EditStringMap(ctx context.Context, dir, key string, edit func(map[string]string) bool) error {
+	if key == "" {
+		return errors.New("settings key required")
+	}
+	return update(ctx, dir, func(root document) (bool, error) {
+		var values map[string]string
+		if data, ok := root[key]; ok {
+			if err := json.Unmarshal(data, &values); err != nil {
+				return false, fmt.Errorf("read %s: %w", key, err)
+			}
+		}
+		if values == nil {
+			values = make(map[string]string)
+		}
+		if !edit(values) {
+			return false, nil
+		}
+		raw, err := json.Marshal(values)
+		root[key] = raw
+		return true, err
+	})
+}
+
+func update(ctx context.Context, dir string, edit func(document) (bool, error)) error {
+	if dir == "" {
+		return errors.New("profile directory required")
 	}
 	if err := ctx.Err(); err != nil {
 		return err
@@ -52,7 +84,7 @@ func Set(ctx context.Context, dir, key string, value any) error {
 			return errors.New("expected a settings object")
 		}
 	}
-	if err = root.set(key, value); err != nil {
+	if changed, err := edit(root); err != nil || !changed {
 		return err
 	}
 	data, err = json.MarshalIndent(root, "", "  ")

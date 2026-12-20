@@ -24,6 +24,7 @@ type settings struct {
 	SessionShareDestination string
 	ExternalEditor          string
 	HideThinkingBlock       bool
+	CollapseChangelog       bool
 	Terminal                struct {
 		ShowImages      *bool
 		ImageWidthCells int
@@ -208,6 +209,7 @@ func (o *Options) configure(f *flag.FlagSet, trust *TrustPolicy) error {
 	o.ExternalEditor = cfg.ExternalEditor
 	o.SessionShareDestination = cfg.SessionShareDestination
 	o.HideThinkingBlock = cfg.HideThinkingBlock
+	o.CollapseChangelog = cfg.CollapseChangelog
 	o.HideImages = cfg.Terminal.ShowImages != nil && !*cfg.Terminal.ShowImages
 	o.ImageWidthCells = cfg.Terminal.ImageWidthCells
 	o.AutocompleteMaxVisible = cfg.AutocompleteMaxVisible

@@ -45,7 +45,9 @@ func loadPackages(ctx context.Context, o *env.Options, w io.Writer) error {
 	}
 	if o.NoExtensions {
 		resources.Extensions = nil
+		resources.ExtensionPackages = nil
 	}
+	o.ExtensionPackages = append(extra.ExtensionPackages, resources.ExtensionPackages...)
 	o.Extensions = unique(append(append(extra.Extensions, resources.Extensions...), selected.Files...))
 	o.ThemeFiles = nil
 	if !o.NoThemes {

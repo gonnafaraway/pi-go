@@ -216,6 +216,7 @@ func manage(ctx context.Context, args []string, out io.Writer) error {
 
 func (r *Resources) merge(other Resources) {
 	r.Extensions = append(r.Extensions, other.Extensions...)
+	r.ExtensionPackages = append(r.ExtensionPackages, other.ExtensionPackages...)
 	r.Prompts = append(r.Prompts, other.Prompts...)
 	r.Themes = append(r.Themes, other.Themes...)
 	r.Skills = append(r.Skills, other.Skills...)
@@ -294,6 +295,13 @@ func configured(ctx context.Context, dirs []string, offline bool, w io.Writer) (
 			_, _ = fmt.Fprintf(w, "Skipping package %s: %v\n", item.Source, err)
 			continue
 		}
+		if len(found.Extensions) > 0 {
+			scope := "user"
+			if item.dir != dirs[0] {
+				scope = "project"
+			}
+			found.ExtensionPackages = []ExtensionPackage{{Root: root, Source: item.Source, Scope: scope}}
+		}
 		r.merge(found)
 	}
 	return r, ctx.Err()
@@ -317,6 +325,9 @@ func Explicit(ctx context.Context, dir string, explicit []string, offline bool) 
 		}
 		if err != nil {
 			return r, err
+		}
+		if len(found.Extensions) > 0 {
+			found.ExtensionPackages = []ExtensionPackage{{Root: root, Source: raw, Scope: "temporary"}}
 		}
 		r.merge(found)
 	}

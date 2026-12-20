@@ -103,6 +103,7 @@ func Run(
 	if s.colors == nil || s.keys == nil {
 		return errors.New(s.status)
 	}
+	s.showExtensionUpdates()
 	p := tea.NewProgram(s, tea.WithContext(run), tea.WithInput(in), tea.WithOutput(out))
 	s.send = p.Send
 	s.monitorTheme()

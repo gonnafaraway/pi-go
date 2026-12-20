@@ -14,7 +14,10 @@ import (
 )
 
 type (
-	Resources   struct{ Extensions, Skills, Prompts, Themes []string }
+	Resources struct {
+		Extensions, Skills, Prompts, Themes []string
+		ExtensionPackages                   []ExtensionPackage `json:"-"`
+	}
 	declaration struct {
 		Source   string
 		Autoload *bool
@@ -84,7 +87,8 @@ func discover(root string, d declaration) (Resources, error) {
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return r, err
 	}
-	if manifest.Pi == nil {
+	// A metadata-only pi object still uses the conventional resource directories.
+	if m := manifest.Pi; m == nil || (m.Extensions == nil && m.Skills == nil && m.Prompts == nil && m.Themes == nil) {
 		manifest.Pi = &Resources{
 			Extensions: []string{"extensions"},
 			Skills:     []string{"skills"},

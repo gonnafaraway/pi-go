@@ -15,6 +15,7 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/external/bedrock"
+	"github.com/gonnafaraway/pi-go/internal/api/integration/local/packages"
 	"github.com/gonnafaraway/pi-go/internal/api/service/attachment"
 )
 
@@ -22,6 +23,8 @@ import (
 type Options struct {
 	Transport               string
 	TreeFilterMode          string
+	CollapseChangelog       bool
+	ExtensionPackages       []packages.ExtensionPackage
 	BranchSummary           BranchSummarySettings
 	SessionShareDestination string
 	Bedrock                 bedrock.Options
