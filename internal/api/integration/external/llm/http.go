@@ -60,6 +60,9 @@ func (c Client) setHeaders(req *http.Request, history []agent.Message) {
 		req.Header.Set("Authorization", "Bearer "+c.Key)
 	case c.API == "google-generative-ai" || c.API == vertexAPI:
 		req.Header.Set("x-goog-api-key", c.Key)
+	case c.API == "anthropic-messages" && c.Provider == "anthropic" && c.Token != nil:
+		req.Header.Set("Authorization", "Bearer "+c.Key)
+		req.Header.Set("anthropic-beta", "oauth-2025-04-20")
 	case c.API == "anthropic-messages":
 		req.Header.Set("x-api-key", c.Key)
 	case c.Key != "":

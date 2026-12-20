@@ -22,9 +22,10 @@ type Credential struct {
 }
 
 type Store struct {
-	OpenURL func(string) error
-	Dir     string
-	client  *client
+	OpenURL    func(string) error
+	ManualCode func() (string, error)
+	Dir        string
+	client     *client
 }
 
 func (s Store) read() (map[string]json.RawMessage, error) {
@@ -127,7 +128,9 @@ func (s Store) Token(ctx context.Context, provider string, minimum time.Duration
 	if usable(c) {
 		return c.Access, nil
 	}
-	if !refresh || provider != "kimi-coding" && provider != "github-copilot" && provider != "openai-codex" {
+	if !refresh ||
+		provider != "anthropic" && provider != "kimi-coding" && provider != "github-copilot" &&
+			provider != "openai-codex" {
 		return "", errors.New("no usable OAuth credential")
 	}
 	var access string
@@ -142,6 +145,11 @@ func (s Store) Token(ctx context.Context, provider string, minimum time.Duration
 		var next Credential
 		var err error
 		switch provider {
+		case "anthropic":
+			next, err = s.transport().anthropicToken(ctx, map[string]string{
+				"grant_type":    "refresh_token",
+				"refresh_token": current.Refresh,
+			})
 		case "openai-codex":
 			next, err = s.transport().
 				codexToken(ctx, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {current.Refresh}})

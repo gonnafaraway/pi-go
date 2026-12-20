@@ -11,7 +11,7 @@ import (
 )
 
 const authHelp = `Usage:
-  pi auth login <provider> [--api-key] [--no-browser]
+  pi auth login <provider> [--api-key | --manual-code] [--no-browser]
   pi auth logout <provider>
   pi auth check [--provider NAME] [--model ID] [--json] [--credentials] [--no-refresh]
   pi auth print-api-key [--provider NAME] [--model ID]
@@ -22,9 +22,9 @@ Only request --credentials when the output is safe for secrets.
 `
 
 type authOptions struct {
-	action, provider, model, dir                          string
-	apiKey, noBrowser, structured, credentials, noRefresh bool
-	expiry                                                time.Duration
+	action, provider, model, dir                                      string
+	apiKey, manualCode, noBrowser, structured, credentials, noRefresh bool
+	expiry                                                            time.Duration
 }
 
 var expiryPattern = regexp.MustCompile(`^[0-9]+(ms|s|m|h)$`)
@@ -40,6 +40,7 @@ func parseAuthOptions(action string, args []string, stderr io.Writer) (authOptio
 	}
 	switch action {
 	case "login":
+		flags.BoolVar(&o.manualCode, "manual-code", false, "paste a sign-in code or redirect URL")
 		flags.BoolVar(&o.apiKey, "api-key", false, "prompt for API key")
 		flags.BoolVar(&o.noBrowser, "no-browser", false, "print sign-in link")
 	case "check":
@@ -84,6 +85,9 @@ func parseAuthOptions(action string, args []string, stderr io.Writer) (authOptio
 	o.model = strings.TrimSpace(o.model)
 	if o.provider == "" && o.model == "" {
 		return o, errors.New("specify --provider or --model")
+	}
+	if o.manualCode && (o.apiKey || o.provider != "anthropic" && o.provider != "openrouter") {
+		return o, errors.New("--manual-code requires Anthropic or OpenRouter login without --api-key")
 	}
 	return o, nil
 }

@@ -75,6 +75,14 @@ func authCommand(ctx context.Context, args []string, in *os.File, out, stderr io
 func (o authOptions) login(ctx context.Context, store oauth.Store, in *os.File, stderr io.Writer) error {
 	terminal := in != nil && term.IsTerminal(in.Fd())
 	if !o.apiKey && oauth.SupportsLogin(o.provider) {
+		if o.manualCode {
+			if !terminal {
+				return errors.New("manual login requires a terminal")
+			}
+			store.ManualCode = func() (string, error) {
+				return readSecret(in, stderr, "Sign-in code or redirect URL")
+			}
+		}
 		if !o.noBrowser && terminal {
 			store.OpenURL = oauth.OpenBrowser
 		}
@@ -83,16 +91,24 @@ func (o authOptions) login(ctx context.Context, store oauth.Store, in *os.File, 
 	if !terminal {
 		return errors.New("API key login requires a terminal")
 	}
-	_, _ = fmt.Fprint(stderr, "API key: ")
+	key, err := readSecret(in, stderr, "API key")
+	if err != nil {
+		return err
+	}
+	return store.Save(ctx, o.provider, oauth.Credential{Type: "api_key", Key: key})
+}
+
+func readSecret(in *os.File, stderr io.Writer, prompt string) (string, error) {
+	_, _ = fmt.Fprint(stderr, prompt+": ")
 	value, err := term.ReadPassword(in.Fd())
 	_, _ = fmt.Fprintln(stderr)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer clear(value)
 	key := strings.TrimSpace(string(value))
 	if key == "" {
-		return errors.New("empty API key")
+		return "", errors.New("empty " + prompt)
 	}
-	return store.Save(ctx, o.provider, oauth.Credential{Type: "api_key", Key: key})
+	return key, nil
 }

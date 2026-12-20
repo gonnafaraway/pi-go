@@ -2,26 +2,22 @@ package oauth
 
 import (
 	"context"
-	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
-
-	"golang.org/x/oauth2"
 )
 
 const kimiClient = "17e5f671-d194-4dfb-9706-5516cb48c098"
 
 type client struct {
-	openURL             func(string) error
-	http                *http.Client
-	kimi, router, codex string
+	openURL                        func(string) error
+	http                           *http.Client
+	kimi, router, codex, anthropic string
 }
 
 func (s Store) transport() *client {
@@ -33,9 +29,10 @@ func (s Store) transport() *client {
 			Timeout:       30 * time.Second,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
-		codex:  "https://auth.openai.com",
-		kimi:   "https://auth.kimi.com/api/oauth",
-		router: "https://openrouter.ai/api/v1/auth/keys",
+		anthropic: "https://platform.claude.com/v1/oauth/token",
+		codex:     "https://auth.openai.com",
+		kimi:      "https://auth.kimi.com/api/oauth",
+		router:    "https://openrouter.ai/api/v1/auth/keys",
 	}
 }
 
@@ -59,7 +56,7 @@ func (c *client) post(ctx context.Context, endpoint, contentType, body string, d
 
 func SupportsLogin(provider string) bool {
 	switch provider {
-	case "openai-codex", "github-copilot", "kimi-coding", "openrouter":
+	case "anthropic", "openai-codex", "github-copilot", "kimi-coding", "openrouter":
 		return true
 	default:
 		return false
@@ -78,8 +75,8 @@ func (s Store) Login(ctx context.Context, provider string, out io.Writer) error 
 		cred, err = transport.copilot(ctx, out)
 	case "kimi-coding":
 		cred, err = transport.device(ctx, out)
-	case "openrouter":
-		cred, err = transport.pkce(ctx, out)
+	case "openrouter", "anthropic":
+		cred, err = transport.pkce(ctx, provider, out, s.ManualCode)
 	default:
 		return errors.New("OAuth unavailable for this provider, use --api-key")
 	}
@@ -87,68 +84,6 @@ func (s Store) Login(ctx context.Context, provider string, out io.Writer) error 
 		return err
 	}
 	return s.Save(ctx, provider, cred)
-}
-
-func (c *client) pkce(parent context.Context, out io.Writer) (Credential, error) {
-	ctx, cancel := context.WithTimeout(parent, 5*time.Minute)
-	defer cancel()
-	listener, err := net.Listen("tcp4", "127.0.0.1:0")
-	if err != nil {
-		return Credential{}, err
-	}
-	callback := "/oauth/callback/" + rand.Text()
-	verifier := oauth2.GenerateVerifier()
-	codes := make(chan string, 1)
-	server := &http.Server{
-		ReadHeaderTimeout: 5 * time.Second,
-		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.Method != "GET" || r.URL.Path != callback || r.Host != listener.Addr().String() {
-				http.NotFound(w, r)
-				return
-			}
-			code := r.URL.Query().Get("code")
-			if code == "" {
-				http.Error(w, "Missing authorization code", 400)
-				return
-			}
-			w.Header().Set("Cache-Control", "no-store")
-			_, _ = io.WriteString(w, "Code received. Return to the Pi terminal.")
-			select {
-			case codes <- code:
-			default:
-			}
-		}),
-	}
-	defer func() { _ = server.Close() }()
-	go func() { _ = server.Serve(listener) }()
-	query := url.Values{
-		"callback_url":          {"http://" + listener.Addr().String() + callback},
-		"code_challenge":        {oauth2.S256ChallengeFromVerifier(verifier)},
-		"code_challenge_method": {"S256"},
-	}
-	if err = c.showLogin(out, "https://openrouter.ai/auth?"+query.Encode(), ""); err != nil {
-		return Credential{}, err
-	}
-	select {
-	case <-ctx.Done():
-		return Credential{}, ctx.Err()
-	case code := <-codes:
-		body, err := json.Marshal(
-			map[string]string{"code": code, "code_verifier": verifier, "code_challenge_method": "S256"},
-		)
-		if err != nil {
-			return Credential{}, err
-		}
-		var result struct{ Key string }
-		status, err := c.post(ctx, c.router, "application/json", string(body), &result)
-		if err != nil {
-			return Credential{}, err
-		}
-		if status != 200 || result.Key == "" {
-			return Credential{}, fmt.Errorf("OpenRouter exchange failed (HTTP %d)", status)
-		}
-		return Credential{Type: "oauth", Access: result.Key, Expires: 9007199254740991}, nil
-	}
 }
 
 type token struct {

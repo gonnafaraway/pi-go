@@ -66,7 +66,7 @@ func LoadRegistry(dir string) (Registry, error) {
 
 func supportsAccount(provider string) bool {
 	switch provider {
-	case "openrouter", "kimi-coding", "github-copilot", "openai-codex", "google-ai-ultra":
+	case "anthropic", "openrouter", "kimi-coding", "github-copilot", "openai-codex", "google-ai-ultra":
 		return true
 	default:
 		return false
