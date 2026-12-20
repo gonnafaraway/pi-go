@@ -2,7 +2,6 @@
 package rpc
 
 import (
-	"bufio"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -47,6 +46,7 @@ type object = map[string]any
 // State transitions and output share a lock. A completed agent_end is a barrier:
 // callers may immediately submit another prompt without racing the old worker.
 type server struct {
+	input            *commandInput
 	dialogs          map[string]chan request
 	inputDone        chan struct{}
 	publishedEntries int
@@ -71,7 +71,6 @@ func Serve(ctx context.Context, in io.Reader, out io.Writer, c *chat.Chat, state
 	s := &server{enc: json.NewEncoder(out), chat: c, state: state, history: append([]agent.Message{}, c.History()...)}
 	s.dialogs = make(map[string]chan request)
 	s.inputDone = make(chan struct{})
-	s.resetEntryOffset()
 	if state.Steering != "" {
 		if err := s.queue.SetMode(false, state.Steering); err != nil {
 			return err
@@ -82,11 +81,19 @@ func Serve(ctx context.Context, in io.Reader, out io.Writer, c *chat.Chat, state
 			return err
 		}
 	}
-	scan := bufio.NewScanner(in)
-	scan.Buffer(nil, 16<<20)
-	for scan.Scan() {
+	s.input = newCommandInput(in)
+	c.StartSession(agent.WithExtensionUI(ctx, s.sessionUI), "startup", "")
+	if s.err != nil {
+		return s.err
+	}
+	s.resetEntryOffset()
+	for {
+		data, ok := s.input.next(ctx)
+		if !ok {
+			break
+		}
 		var req request
-		err := json.Unmarshal(scan.Bytes(), &req)
+		err := json.Unmarshal(data, &req)
 		if err == nil && req.Type == "extension_ui_response" {
 			s.uiResponse(req)
 			continue
@@ -152,7 +159,7 @@ func Serve(ctx context.Context, in io.Reader, out io.Writer, c *chat.Chat, state
 	if done != nil {
 		<-done
 	}
-	return errors.Join(scan.Err(), s.err, ctx.Err())
+	return errors.Join(s.input.err, s.err, ctx.Err())
 }
 
 func (s *server) send(v any) {
@@ -293,7 +300,7 @@ func (s *server) handle(ctx context.Context, r request) (any, error) {
 		s.publishQueue()
 		return object{"disposition": "queued"}, nil
 	default:
-		return s.sessionCommand(ctx, r)
+		return s.sessionCommand(agent.WithExtensionUI(ctx, s.sessionUI), r)
 	}
 }
 

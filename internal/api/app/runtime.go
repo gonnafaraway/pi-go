@@ -134,16 +134,22 @@ func (r *sessionRuntime) bindSession(c *chat.Chat, control *controller, reason s
 		})
 	}
 	if r.current.hooks != nil && r.current.hooks.HasSessionEvents() {
-		c.SetSessionHandler(r.sessionEvent)
-		c.StartSession(r.ctx, reason, "")
-		if session := r.current.mcpSession; session != nil {
-			changed, err := session.SyncRegistered()
-			if err != nil {
-				_, _ = fmt.Fprintln(r.stderr, err)
+		c.SetSessionHandler(func(ctx context.Context, event chat.SessionEvent) chat.SessionDecision {
+			decision := r.sessionEvent(ctx, event)
+			if event.Type == "session_start" && r.current.mcpSession != nil {
+				changed, err := r.current.mcpSession.SyncRegistered()
+				if err != nil {
+					_, _ = fmt.Fprintln(r.stderr, err)
+				}
+				if changed {
+					control.refresh()
+				}
 			}
-			if changed {
-				control.refresh()
-			}
+			return decision
+		})
+		// RPC binds its dialog reader before delivering the initial session event.
+		if reason != "startup" || r.current.options.Mode != "rpc" {
+			c.StartSession(r.ctx, reason, "")
 		}
 	}
 	c.SetExpander(r.current.library.Expand)
