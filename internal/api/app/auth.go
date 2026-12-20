@@ -12,6 +12,7 @@ import (
 
 	"github.com/charmbracelet/x/term"
 
+	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 	"github.com/gonnafaraway/pi-go/internal/api/env"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/external/oauth"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/local/packages"
@@ -43,7 +44,7 @@ func authCommand(ctx context.Context, args []string, in *os.File, out, stderr io
 	}
 	reg, err := env.LoadRegistry(base)
 	if err == nil && opts.model != "" {
-		var selected env.Selection
+		var selected catalog.Selection
 		selected, err = reg.ResolveModel(opts.provider, opts.model)
 		if err == nil {
 			opts.provider, opts.model = selected.Provider, selected.ID

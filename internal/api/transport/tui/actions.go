@@ -7,7 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/gonnafaraway/pi-go/internal/api/transport/rpc"
+	"github.com/gonnafaraway/pi-go/internal/api/usecase/chat"
 )
 
 func (s *screen) handleKey(v tea.KeyPressMsg) (tea.Cmd, bool) {
@@ -192,7 +192,7 @@ func (s *screen) applyAction(action string) (tea.Cmd, bool) {
 			if action == "app.model.cycleBackward" {
 				direction = -1
 			}
-			next, _ := rpc.CycleTarget(s.model, s.options.Provider, s.options.Model, direction)
+			next, _ := chat.CycleTarget(s.model, s.options.Provider, s.options.Model, direction)
 			if next.ID != "" {
 				_, _ = s.command("/model " + next.Provider + "/" + next.ID)
 				if s.options.Provider == next.Provider && s.options.Model == next.ID && next.Thinking != "" {

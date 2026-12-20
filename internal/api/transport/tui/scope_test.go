@@ -9,26 +9,26 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 	"github.com/gonnafaraway/pi-go/internal/api/env"
 	"github.com/gonnafaraway/pi-go/internal/api/repository/session"
-	"github.com/gonnafaraway/pi-go/internal/api/transport/rpc"
 	"github.com/gonnafaraway/pi-go/internal/api/usecase/chat"
 )
 
 type scopedModels struct {
 	pickerModels
-	scope []env.Selection
+	scope []catalog.Selection
 }
 
-func (m *scopedModels) Available() []rpc.Model {
-	return append(m.pickerModels.Available(), rpc.Model{Provider: "other", ID: "test/c"})
+func (m *scopedModels) Available() []catalog.Model {
+	return append(m.pickerModels.Available(), catalog.Model{Provider: "other", ID: "test/c"})
 }
-func (m *scopedModels) CycleChoices() []env.Selection         { return m.scope }
-func (m *scopedModels) SetCycleChoices(items []env.Selection) { m.scope = items }
+func (m *scopedModels) CycleChoices() []catalog.Selection         { return m.scope }
+func (m *scopedModels) SetCycleChoices(items []catalog.Selection) { m.scope = items }
 
 func TestModelScope(t *testing.T) {
 	dir := t.TempDir()
-	models := &scopedModels{scope: []env.Selection{{Provider: "local", ID: "test/a", Thinking: "high"}}}
+	models := &scopedModels{scope: []catalog.Selection{{Provider: "local", ID: "test/a", Thinking: "high"}}}
 	log := new(session.Log)
 	s := newScreen(t.Context(), env.Options{AgentDir: dir}, chat.New(echo{}, echo{}, log, nil), log, models)
 	s.command("/scoped-models")
@@ -39,7 +39,7 @@ func TestModelScope(t *testing.T) {
 	if len(models.scope) != 2 || models.scope[0].ID != "test/b" {
 		t.Fatal(models.scope)
 	}
-	target, scoped := rpc.CycleTarget(models, "local", "test/b", 1)
+	target, scoped := chat.CycleTarget(models, "local", "test/b", 1)
 	if !scoped || target.Thinking != "high" || target.ID != "test/a" {
 		t.Fatal(target)
 	}

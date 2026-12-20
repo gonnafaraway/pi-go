@@ -6,9 +6,9 @@ import (
 	"maps"
 	"slices"
 	"strings"
-)
 
-type Selection struct{ Provider, ID, Thinking string }
+	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
+)
 
 func splitLevel(pattern string) (string, string) {
 	if i := strings.LastIndexByte(pattern, ':'); i > 0 {
@@ -119,7 +119,7 @@ func (o *Options) resolveScope(w io.Writer) error {
 			key := [2]string{m.provider, m.id}
 			if !seen[key] {
 				seen[key] = true
-				o.Scope = append(o.Scope, Selection{m.provider, m.id, level})
+				o.Scope = append(o.Scope, catalog.Selection{Provider: m.provider, ID: m.id, Thinking: level})
 			}
 		}
 	}

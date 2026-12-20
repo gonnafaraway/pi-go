@@ -7,38 +7,31 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/gonnafaraway/pi-go/internal/api/env"
+	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 	"github.com/gonnafaraway/pi-go/internal/api/repository/preferences"
 )
 
-type scopeController interface {
-	CycleChoices() []env.Selection
-	SetCycleChoices([]env.Selection)
-}
-
 type modelScope struct {
-	control scopeController
 	all     []string
-	choices map[string]env.Selection
+	choices map[string]catalog.Selection
 	enabled []string
 }
 
 func (s *screen) openScope() {
-	control, ok := s.model.(scopeController)
-	if !ok {
+	if s.model == nil {
 		s.status = "Model cycling unavailable"
 		return
 	}
-	scope := &modelScope{control: control, choices: make(map[string]env.Selection)}
+	scope := &modelScope{choices: make(map[string]catalog.Selection)}
 	for _, m := range s.model.Available() {
 		id := m.Provider + "/" + m.ID
 		if _, seen := scope.choices[id]; seen {
 			continue
 		}
 		scope.all = append(scope.all, id)
-		scope.choices[id] = env.Selection{Provider: m.Provider, ID: m.ID}
+		scope.choices[id] = catalog.Selection{Provider: m.Provider, ID: m.ID}
 	}
-	for _, item := range control.CycleChoices() {
+	for _, item := range s.model.CycleChoices() {
 		id := item.Provider + "/" + item.ID
 		if _, ok := scope.choices[id]; ok {
 			scope.choices[id] = item
@@ -99,11 +92,11 @@ func (m *modelScope) set(ids []string, enable bool) {
 	}
 }
 
-func (m *modelScope) selection() []env.Selection {
+func (m *modelScope) selection() []catalog.Selection {
 	if len(m.enabled) == len(m.all) {
 		return nil
 	}
-	entries := make([]env.Selection, 0, len(m.enabled))
+	entries := make([]catalog.Selection, 0, len(m.enabled))
 	for _, id := range m.enabled {
 		entries = append(entries, m.choices[id])
 	}
@@ -182,7 +175,7 @@ func (s *screen) scopeKey(key tea.KeyPressMsg) bool {
 		return false
 	}
 	s.options.Scope = m.selection()
-	m.control.SetCycleChoices(s.options.Scope)
+	s.model.SetCycleChoices(s.options.Scope)
 	s.refreshScope(selected, "Session")
 	return true
 }

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"iter"
 	"os"
 	"path/filepath"
 	"slices"
@@ -94,16 +95,27 @@ func (l *Log) Tree() []*Node {
 	return roots
 }
 
-// branchRefs returns a private slice of read-only entries in chronological order.
-func (l *Log) branchRefs(id *string) []*Entry {
-	var path []*Entry
-	for i := len(l.entries) - 1; i >= 0 && id != nil; i-- {
-		e := &l.entries[i]
-		if e.ID == *id {
-			path = append(path, e)
+// ancestors walks the active path from the leaf towards the root. Entries
+// belong to the log and must be treated as read-only.
+func (l *Log) ancestors(leaf *string) iter.Seq[*Entry] {
+	return func(yield func(*Entry) bool) {
+		id := leaf
+		for i := len(l.entries) - 1; i >= 0 && id != nil; i-- {
+			e := &l.entries[i]
+			if e.ID != *id {
+				continue
+			}
+			if !yield(e) {
+				return
+			}
 			id = e.Parent
 		}
 	}
+}
+
+// branchRefs returns a private slice of read-only entries in chronological order.
+func (l *Log) branchRefs(id *string) []*Entry {
+	path := slices.Collect(l.ancestors(id))
 	slices.Reverse(path)
 	return path
 }
@@ -118,7 +130,7 @@ func (l *Log) branch(id *string) []Entry {
 }
 
 func (l *Log) LoadedTools() []string {
-	for _, e := range slices.Backward(l.branchRefs(l.parent)) {
+	for e := range l.ancestors(l.parent) {
 		if e.Type == "custom" && e.CustomType == "tool-search" {
 			var names []string
 			if json.Unmarshal(e.Data, &names) == nil {

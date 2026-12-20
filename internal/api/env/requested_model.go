@@ -4,16 +4,18 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 )
 
 // ResolveModel applies CLI matching and ambiguity rules without loading project configuration.
-func (r Registry) ResolveModel(provider, model string) (Selection, error) {
+func (r Registry) ResolveModel(provider, model string) (catalog.Selection, error) {
 	o := Options{Provider: provider, Model: model, Registry: r}
 	level, err := o.resolveRequested()
 	if err != nil {
-		return Selection{}, err
+		return catalog.Selection{}, err
 	}
-	return Selection{Provider: o.Provider, ID: o.Model, Thinking: level}, nil
+	return catalog.Selection{Provider: o.Provider, ID: o.Model, Thinking: level}, nil
 }
 
 // resolveRequested keeps direct endpoints independent of named providers and

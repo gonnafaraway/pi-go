@@ -74,12 +74,12 @@ func TestModelPatterns(t *testing.T) {
 	if err := o.resolveScope(&warnings); err != nil {
 		t.Fatal(err)
 	}
-	want := []Selection{
-		{"lab", "bracket[1m]", "high"},
-		{"lab", "duo", ""},
-		{"lab2", "duo", ""},
-		{"lab", "team/m", "low"},
-		{"lab", "code:high", ""},
+	want := []catalog.Selection{
+		{Provider: "lab", ID: "bracket[1m]", Thinking: "high"},
+		{Provider: "lab", ID: "duo", Thinking: ""},
+		{Provider: "lab2", ID: "duo", Thinking: ""},
+		{Provider: "lab", ID: "team/m", Thinking: "low"},
+		{Provider: "lab", ID: "code:high", Thinking: ""},
 	}
 	if !slices.Equal(o.Scope, want) {
 		t.Fatalf("got %v, want %v", o.Scope, want)
@@ -104,17 +104,17 @@ func TestRequestedModel(t *testing.T) {
 	for _, tc := range []struct {
 		provider, text, key string
 		explicit            bool
-		want                Selection
+		want                catalog.Selection
 		ambiguous           bool
 	}{
-		{"", "shared-fixture:high", "", false, Selection{"my-lab", "shared-fixture", "high"}, false},
-		{"", "shared-fixture", "inline", false, Selection{}, true},
-		{"", "my-lab/future", "inline", false, Selection{"my-lab", "future", ""}, false},
-		{"my-lab", "MY-LAB/team/exact", "inline", false, Selection{"my-lab", "team/exact", ""}, false},
-		{"", "my-lab/known:high", "", false, Selection{"my-lab", "known:high", ""}, false},
-		{"my-lab", "custom:low", "", true, Selection{"my-lab", "custom:low", ""}, false},
-		{"", "my-lab/custom:low", "", false, Selection{"my-lab", "custom", "low"}, false},
-		{"my-lab", "custom:invalid", "", false, Selection{"my-lab", "custom:invalid", ""}, false},
+		{"", "shared-fixture:high", "", false, catalog.Selection{Provider: "my-lab", ID: "shared-fixture", Thinking: "high"}, false},
+		{"", "shared-fixture", "inline", false, catalog.Selection{}, true},
+		{"", "my-lab/future", "inline", false, catalog.Selection{Provider: "my-lab", ID: "future", Thinking: ""}, false},
+		{"my-lab", "MY-LAB/team/exact", "inline", false, catalog.Selection{Provider: "my-lab", ID: "team/exact", Thinking: ""}, false},
+		{"", "my-lab/known:high", "", false, catalog.Selection{Provider: "my-lab", ID: "known:high", Thinking: ""}, false},
+		{"my-lab", "custom:low", "", true, catalog.Selection{Provider: "my-lab", ID: "custom:low", Thinking: ""}, false},
+		{"", "my-lab/custom:low", "", false, catalog.Selection{Provider: "my-lab", ID: "custom", Thinking: "low"}, false},
+		{"my-lab", "custom:invalid", "", false, catalog.Selection{Provider: "my-lab", ID: "custom:invalid", Thinking: ""}, false},
 	} {
 		o := Options{Provider: tc.provider, Model: tc.text, Key: tc.key, ExplicitThinking: tc.explicit, Registry: r}
 		level, err := o.resolveRequested()
@@ -124,7 +124,7 @@ func TestRequestedModel(t *testing.T) {
 			}
 			continue
 		}
-		got := Selection{o.Provider, o.Model, level}
+		got := catalog.Selection{Provider: o.Provider, ID: o.Model, Thinking: level}
 		if err != nil || got != tc.want {
 			t.Errorf("%q: got %v, %v, want %v", tc.text, got, err, tc.want)
 		}

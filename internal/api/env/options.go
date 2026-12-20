@@ -50,7 +50,7 @@ type Options struct {
 	Headers                         map[string]string
 	Registry                        Registry
 	Patterns                        string
-	Scope                           []Selection
+	Scope                           []catalog.Selection
 	Thinking                        string
 	ModelThinkingLevels             map[string]string
 	ExplicitModel, ExplicitThinking bool

@@ -44,6 +44,7 @@ These historical results compare Go revisions around each optimization ([version
 
 | Change | Before | After | Allocated before → after |
 |---|---:|---:|---:|
+| [Restore the model and thinking level from 10,000 entries](benchmarks/README.md#session-selection) | 1.091 ms | 30.76 µs | 5.04 MB → 0 B |
 | Display a 16 KiB burst as 1,024 short lines | 566.21 ms | 2.34 ms | 19.32 MB → 0.95 MB |
 | Display the same burst as one unbroken line | 21.30 s | 2.35 ms | 1,926.22 MB → 0.89 MB |
 | Buffer 4,096 streamed fragments instead of copying the prefix each time | 36.79 ms | 1.13 ms | 146.04 MB → 1.93 MB |

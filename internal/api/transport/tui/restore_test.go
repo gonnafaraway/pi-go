@@ -3,24 +3,31 @@ package tui
 import (
 	"testing"
 
-	"github.com/gonnafaraway/pi-go/internal/api/env"
+	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 	"github.com/gonnafaraway/pi-go/internal/api/repository/session"
-	"github.com/gonnafaraway/pi-go/internal/api/transport/rpc"
+	"github.com/gonnafaraway/pi-go/internal/api/usecase/chat"
 )
 
 func TestRestoreFlagsAndProviderBoundary(t *testing.T) {
 	log := new(session.Log)
 	control := new(pickerModels)
-	start := env.Selection{Provider: "local", ID: "test/a", Thinking: "off"}
+	start := catalog.Selection{Provider: "local", ID: "test/a", Thinking: "off"}
 	if err := log.SaveModel("local", "test/b", "high"); err != nil {
 		t.Fatal(err)
 	}
-	if got := rpc.RestoreSelection(control, log, start, true, true); got != start || control.selected != "" {
+	if got := chat.RestoreSelection(
+		control,
+		log.Selection(),
+		start,
+		true,
+		true,
+	); got != start ||
+		control.selected != "" {
 		t.Fatal(got)
 	}
-	if got := rpc.RestoreSelection(
+	if got := chat.RestoreSelection(
 		control,
-		log,
+		log.Selection(),
 		start,
 		false,
 		false,
@@ -32,7 +39,14 @@ func TestRestoreFlagsAndProviderBoundary(t *testing.T) {
 		t.Fatal(err)
 	}
 	control.selected = ""
-	if got := rpc.RestoreSelection(control, log, start, false, false); got != start || control.selected != "" {
+	if got := chat.RestoreSelection(
+		control,
+		log.Selection(),
+		start,
+		false,
+		false,
+	); got != start ||
+		control.selected != "" {
 		t.Fatal(got)
 	}
 }

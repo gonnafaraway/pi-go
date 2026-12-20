@@ -34,13 +34,13 @@ func TestBranchSelection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p, m, l := log.Selection(); p != "local" || m != "three" || l != "high" {
-		t.Fatal(p, m, l)
+	if got := log.Selection(); got.Provider != "local" || got.ID != "three" || got.Thinking != "high" {
+		t.Fatal(got)
 	}
 	if _, err = log.Navigate(second); err != nil {
 		t.Fatal(err)
 	}
-	if p, m, l := log.Selection(); p != "local" || m != "two" || l != "off" {
-		t.Fatal(p, m, l)
+	if got := log.Selection(); got.Provider != "local" || got.ID != "two" || got.Thinking != "off" {
+		t.Fatal(got)
 	}
 }

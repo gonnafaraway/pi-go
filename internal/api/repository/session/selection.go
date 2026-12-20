@@ -1,39 +1,52 @@
 package session
 
+import "github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
+
 // Selection returns the last model and thinking level on the active path.
-func (l *Log) Selection() (provider, id, level string) {
-	for _, e := range l.branch(l.parent) {
-		switch e.Type {
-		case "thinking_level_change":
-			level = e.ThinkingLevel
-		case "model_change":
-			provider, id = e.Provider, e.ModelID
-		case "message":
+func (l *Log) Selection() catalog.Selection {
+	var current catalog.Selection
+	if l == nil {
+		return current
+	}
+	var modelFound, levelFound bool
+	for e := range l.ancestors(l.parent) {
+		switch {
+		case !levelFound && e.Type == "thinking_level_change":
+			current.Thinking, levelFound = e.ThinkingLevel, true
+		case !modelFound && e.Type == "model_change":
+			current.Provider, current.ID, modelFound = e.Provider, e.ModelID, true
+		case !modelFound && e.Type == "message":
 			if m := e.Message; m != nil && m.Role == "assistant" && m.Provider != "" && m.Model != "" {
-				provider, id = m.Provider, m.Model
+				current.Provider, current.ID, modelFound = m.Provider, m.Model, true
 			}
 		}
+		if modelFound && levelFound {
+			break
+		}
 	}
-	return provider, id, level
+	return current
 }
 
 func (l *Log) SaveModel(provider, id, level string) error {
-	current, model, thinking := l.Selection()
-	if current != provider || model != id {
+	current := l.Selection()
+	if current.Provider != provider || current.ID != id {
 		if err := l.appendEntry(Entry{Type: "model_change", Provider: provider, ModelID: id}); err != nil {
 			return err
 		}
 	}
-	if level != "" && level != thinking {
-		return l.SaveThinking(level)
+	if level != "" && level != current.Thinking {
+		return l.appendThinking(level)
 	}
 	return nil
 }
 
 func (l *Log) SaveThinking(level string) error {
-	_, _, current := l.Selection()
-	if current == level {
+	if l.Selection().Thinking == level {
 		return nil
 	}
+	return l.appendThinking(level)
+}
+
+func (l *Log) appendThinking(level string) error {
 	return l.appendEntry(Entry{Type: "thinking_level_change", ThinkingLevel: level})
 }

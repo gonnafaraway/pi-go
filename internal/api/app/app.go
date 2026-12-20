@@ -10,10 +10,10 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"runtime/debug"
 	"strings"
 	"time"
 
+	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 	"github.com/gonnafaraway/pi-go/internal/api/env"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/external/llm"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/local/extensions"
@@ -23,6 +23,7 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/api/transport/rpc"
 	"github.com/gonnafaraway/pi-go/internal/api/transport/tui"
 	"github.com/gonnafaraway/pi-go/internal/api/usecase/chat"
+	"github.com/gonnafaraway/pi-go/internal/version"
 )
 
 func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer) error {
@@ -30,30 +31,18 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 	if err != nil {
 		return err
 	}
-	if len(argv) > 0 && argv[0] == "mcp" {
-		return mcpCommand(ctx, argv[1:], out)
-	}
-	if len(argv) > 0 && argv[0] == "auth" {
-		return authCommand(ctx, argv[1:], in, out, stderr)
-	}
-	if len(argv) > 0 && argv[0] == "update" {
-		return updateCommand(ctx, argv[1:], out, stderr)
+	if len(argv) > 0 {
+		switch argv[0] {
+		case "mcp":
+			return mcpCommand(ctx, argv[1:], out)
+		case "auth":
+			return authCommand(ctx, argv[1:], in, out, stderr)
+		case "update":
+			return updateCommand(ctx, argv[1:], out, stderr)
+		}
 	}
 	if handled, err := packages.Command(ctx, argv, out); handled {
 		return err
-	}
-	var ask func(string) bool
-	if tui.Interactive(in, out) {
-		ask = func(dir string) bool {
-			_, _ = fmt.Fprintf(
-				stderr,
-				"Trust %q for this run? Project settings and MCP servers can run commands. [y/N] ",
-				dir,
-			)
-			answer, _ := bufio.NewReader(in).ReadString('\n')
-			return strings.EqualFold(strings.TrimSpace(answer), "y") ||
-				strings.EqualFold(strings.TrimSpace(answer), "yes")
-		}
 	}
 	startup := make(extensions.Loader)
 	var inputs packageInputs
@@ -61,83 +50,27 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 		inputs = packageInputs{extensions: o.Extensions, prompts: o.Prompts, skills: o.Skills}
 		return registerProviders(ctx, o, stderr, startup)
 	}
-	o, err := env.ParseWithProviders(argv, stderr, projectTrust(ctx, stderr, ask, startup), register)
+	o, err := env.ParseWithProviders(
+		argv,
+		stderr,
+		projectTrust(ctx, stderr, trustPrompt(in, out, stderr), startup),
+		register,
+	)
 	if errors.Is(err, flag.ErrHelp) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	if o.Export != "" {
-		log, err := session.Load(o.Export)
-		if err != nil {
-			return err
-		}
-		path, err := log.ExportBranch(o.Output)
-		if err != nil {
-			return err
-		}
-		_, err = fmt.Fprintln(out, path)
+	switch {
+	case o.Export != "":
+		return exportSession(o, out)
+	case o.Version:
+		_, err := fmt.Fprintln(out, "pi-go", version.Current())
 		return err
-	}
-	if o.Version {
-		version := "0.1.0"
-		if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
-			version = info.Main.Version
-		}
-		_, _ = fmt.Fprintln(out, "pi-go", version)
-		return nil
-	}
-	if o.List {
-		dir, err := packages.AgentDir(o.AgentDir)
-		if err != nil {
-			return err
-		}
-		registry, err := env.LoadRegistry(dir)
-		if err != nil {
-			return err
-		}
-		if len(o.Extensions) > 0 {
-			o.AgentDir = dir
-			o.ResourceDirs = []string{dir}
-			o.Registry = registry
-			if err := registerProviders(ctx, &o, stderr, startup); err != nil {
-				return err
-			}
-			registry = o.Registry
-		}
-		if !o.Offline {
-			if err := registry.RefreshModels(ctx); err != nil {
-				_, _ = fmt.Fprintln(stderr, "Model catalog:", err)
-			}
-		}
-		rows, err := registry.SearchChats(o.Query)
-		if err != nil {
-			return err
-		}
-		for _, m := range rows {
-			status := "catalog-only"
-			if registry.Has(m.Provider) {
-				status = "configured-adapter"
-			}
-			if _, err = fmt.Fprintf(
-				out,
-				"%s\t%s\t%s\t%d\t%s\n",
-				m.Provider,
-				m.ID,
-				m.API,
-				m.ContextWindow,
-				status,
-			); err != nil {
-				return err
-			}
-		}
-		if strings.Contains("ollama qwen2.5-coder", strings.ToLower(o.Query)) {
-			_, _ = fmt.Fprintln(out, "ollama\tqwen2.5-coder\topenai-completions\t0\tlocal")
-		}
-		return nil
-	}
-	if o.Model == "" {
+	case o.List:
+		return listModels(ctx, o, out, stderr, startup)
+	case o.Model == "":
 		return errors.New("specify --model")
 	}
 	fullscreen := o.TUI == "fullscreen" && o.Mode == "text" && !o.Print && tui.Interactive(in, out)
@@ -161,13 +94,97 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 		return err
 	}
 	defer runtime.close()
-	o = runtime.current.options
+	return runtime.run(in, out, fullscreen)
+}
+
+func trustPrompt(in *os.File, out, stderr io.Writer) func(string) bool {
+	if !tui.Interactive(in, out) {
+		return nil
+	}
+	return func(dir string) bool {
+		_, _ = fmt.Fprintf(
+			stderr,
+			"Trust %q for this run? Project settings and MCP servers can run commands. [y/N] ",
+			dir,
+		)
+		answer, _ := bufio.NewReader(in).ReadString('\n')
+		answer = strings.TrimSpace(answer)
+		return strings.EqualFold(answer, "y") || strings.EqualFold(answer, "yes")
+	}
+}
+
+func exportSession(o env.Options, out io.Writer) error {
+	log, err := session.Load(o.Export)
+	if err != nil {
+		return err
+	}
+	path, err := log.ExportBranch(o.Output)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(out, path)
+	return err
+}
+
+func listModels(ctx context.Context, o env.Options, out, stderr io.Writer, startup extensions.Loader) error {
+	dir, err := packages.AgentDir(o.AgentDir)
+	if err != nil {
+		return err
+	}
+	registry, err := env.LoadRegistry(dir)
+	if err != nil {
+		return err
+	}
+	if len(o.Extensions) > 0 {
+		o.AgentDir = dir
+		o.ResourceDirs = []string{dir}
+		o.Registry = registry
+		if err := registerProviders(ctx, &o, stderr, startup); err != nil {
+			return err
+		}
+		registry = o.Registry
+	}
+	if !o.Offline {
+		if err := registry.RefreshModels(ctx); err != nil {
+			_, _ = fmt.Fprintln(stderr, "Model catalog:", err)
+		}
+	}
+	rows, err := registry.SearchChats(o.Query)
+	if err != nil {
+		return err
+	}
+	for _, m := range rows {
+		status := "catalog-only"
+		if registry.Has(m.Provider) {
+			status = "configured-adapter"
+		}
+		if _, err = fmt.Fprintf(
+			out,
+			"%s\t%s\t%s\t%d\t%s\n",
+			m.Provider,
+			m.ID,
+			m.API,
+			m.ContextWindow,
+			status,
+		); err != nil {
+			return err
+		}
+	}
+	if strings.Contains("ollama qwen2.5-coder", strings.ToLower(o.Query)) {
+		_, _ = fmt.Fprintln(out, "ollama\tqwen2.5-coder\topenai-completions\t0\tlocal")
+	}
+	return nil
+}
+
+func (r *sessionRuntime) run(in *os.File, out io.Writer, fullscreen bool) error {
+	ctx, stderr := r.ctx, r.stderr
+	o := r.current.options
 	if o.Verbose {
 		_, _ = fmt.Fprintf(
 			stderr,
 			"Loaded %d tools, %d commands, %d extensions and %d theme files\n",
-			len(runtime.current.active.Definitions()),
-			len(runtime.current.commands),
+			len(r.current.active.Definitions()),
+			len(r.current.commands),
 			len(o.Extensions),
 			len(o.ThemeFiles),
 		)
@@ -178,10 +195,78 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 		go func() { defer close(done); _ = o.Registry.RefreshModels(refreshCtx) }()
 		defer func() { cancel(); <-done }()
 	}
-	socket := new(llm.CodexSession)
-	defer socket.Close()
-	client := llm.Client{
-		Socket: socket, Transport: o.Transport,
+
+	client := newClient(o)
+	defer client.Socket.Close()
+	log, err := openLog(ctx, o, fullscreen)
+	if err != nil {
+		return err
+	}
+	c := chat.New(client, r.current.active, log, log.History())
+	r.bind(c, client)
+	if err = c.SetTurnLimit(o.MaxTurns); err != nil {
+		return err
+	}
+	if o.Mode == "rpc" {
+		c.SetSource("rpc")
+	}
+	control := newController(client)
+	control.registry = o.Registry
+	control.agentDir = o.AgentDir
+	control.explicitAccess = o.ExplicitAccess
+	control.fixedEndpoint = o.FixedEndpoint
+	control.SetCycleChoices(o.Scope)
+	choice := chat.RestoreSelection(
+		control,
+		log.Selection(),
+		catalog.Selection{Provider: o.Provider, ID: o.Model, Thinking: o.Thinking},
+		o.ExplicitModel,
+		o.ExplicitThinking,
+	)
+	o.Provider, o.Model, o.Thinking = choice.Provider, choice.ID, choice.Thinking
+	if o.Mode == "rpc" {
+		c.SetInitialSystem(control.SystemPrompt)
+		if err := log.SaveModel(o.Provider, o.Model, o.Thinking); err != nil {
+			return err
+		}
+	} else if !o.Resume && o.Thinking != "" && (o.ExplicitThinking || o.Thinking != "off") {
+		if err = log.SaveThinking(o.Thinking); err != nil {
+			return err
+		}
+	}
+	c.ConfigureCompaction(o.ContextWindow, o.ReserveTokens, o.KeepTokens, o.AutoCompact)
+	c.SetTokenLimits(func() (int, int) { return o.CompactionTokens(client.Provider, client.Model) })
+	if o.Mode == "rpc" {
+		return rpc.Serve(
+			ctx,
+			in,
+			out,
+			c,
+			rpc.State{
+				Bash:       r.current.local.StreamBash,
+				AbortRetry: client.Retry.Abort,
+				Steering:   o.Steering,
+				FollowUp:   o.FollowUp,
+				Models:     control,
+				Commands:   r.current.commands,
+				Log:        log,
+				Thinking:   o.Thinking,
+				ID:         log.ID,
+				Path:       log.Path,
+				Provider:   o.Provider,
+				Model:      o.Model,
+			},
+		)
+	}
+	if fullscreen {
+		return tui.Run(ctx, o, in, out, c, log, control, r.current.local.Shell, r.commandNames)
+	}
+	return cli.Run(ctx, o, in, out, stderr, c, log.Path)
+}
+
+func newClient(o env.Options) *llm.Client {
+	return &llm.Client{
+		Socket: new(llm.CodexSession), Transport: o.Transport,
 		Lookup:  o.Registry.LookupChat,
 		Bedrock: o.Bedrock,
 		Token:   o.Token,
@@ -207,18 +292,22 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 		Key:      o.Key,
 		System:   o.System,
 	}
+}
+
+func openLog(ctx context.Context, o env.Options, fullscreen bool) (*session.Log, error) {
+	var err error
 	if o.Resume {
 		if o.NoSession || o.Continue || o.Session != "" || o.Fork != "" || o.Name != "" {
-			return errors.New("--resume conflicts with other session selectors or --name")
+			return nil, errors.New("--resume conflicts with other session selectors or --name")
 		}
-		if o.Print || o.Mode != "text" || o.TUI != "fullscreen" || !tui.Interactive(in, out) {
-			return errors.New("--resume needs an interactive fullscreen terminal")
+		if !fullscreen {
+			return nil, errors.New("--resume needs an interactive fullscreen terminal")
 		}
 	}
 	var log *session.Log
 	if o.Fork != "" {
 		if o.Session != "" || o.NoSession || o.Continue {
-			return errors.New("--fork conflicts with other session selectors")
+			return nil, errors.New("--fork conflicts with other session selectors")
 		}
 		log, err = session.ForkFrom(ctx, o.Dir, o.Fork, o.SessionID)
 	} else if o.SessionID != "" {
@@ -227,77 +316,18 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 		if o.Session != "" && !o.NoSession {
 			o.Session, err = session.Resolve(ctx, o.Dir, o.Session)
 			if err != nil {
-				return err
+				return nil, err
 			}
 		}
 		log, _, err = session.Open(o.Dir, o.Session, o.Continue, o.NoSession || o.Resume)
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if o.Name != "" {
 		if err := log.Rename(o.Name); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	c := chat.New(&client, runtime.current.active, log, log.History())
-	runtime.bind(c, &client)
-	if err = c.SetTurnLimit(o.MaxTurns); err != nil {
-		return err
-	}
-	if o.Mode == "rpc" {
-		c.SetSource("rpc")
-	}
-	control := newController(&client)
-	control.registry = o.Registry
-	control.agentDir = o.AgentDir
-	control.explicitAccess = o.ExplicitAccess
-	control.fixedEndpoint = o.FixedEndpoint
-	control.scope = o.Scope
-	choice := rpc.RestoreSelection(
-		control,
-		log,
-		env.Selection{Provider: o.Provider, ID: o.Model, Thinking: o.Thinking},
-		o.ExplicitModel,
-		o.ExplicitThinking,
-	)
-	o.Provider, o.Model, o.Thinking = choice.Provider, choice.ID, choice.Thinking
-	if o.Mode == "rpc" {
-		c.SetInitialSystem(control.SystemPrompt)
-		if err := log.SaveModel(o.Provider, o.Model, o.Thinking); err != nil {
-			return err
-		}
-	} else if !o.Resume && o.Thinking != "" && (o.ExplicitThinking || o.Thinking != "off") {
-		if err = log.SaveThinking(o.Thinking); err != nil {
-			return err
-		}
-	}
-	c.ConfigureCompaction(o.ContextWindow, o.ReserveTokens, o.KeepTokens, o.AutoCompact)
-	c.SetTokenLimits(func() (int, int) { return o.CompactionTokens(client.Provider, client.Model) })
-	if o.Mode == "rpc" {
-		return rpc.Serve(
-			ctx,
-			in,
-			out,
-			c,
-			rpc.State{
-				Bash:       runtime.current.local.StreamBash,
-				AbortRetry: client.Retry.Abort,
-				Steering:   o.Steering,
-				FollowUp:   o.FollowUp,
-				Models:     control,
-				Commands:   runtime.current.commands,
-				Log:        log,
-				Thinking:   o.Thinking,
-				ID:         log.ID,
-				Path:       log.Path,
-				Provider:   o.Provider,
-				Model:      o.Model,
-			},
-		)
-	}
-	if fullscreen {
-		return tui.Run(ctx, o, in, out, c, log, control, runtime.current.local.Shell, runtime.commandNames)
-	}
-	return cli.Run(ctx, o, in, out, stderr, c, log.Path)
+	return log, nil
 }

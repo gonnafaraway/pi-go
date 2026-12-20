@@ -5,40 +5,8 @@ import (
 	"slices"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
-	"github.com/gonnafaraway/pi-go/internal/api/env"
+	"github.com/gonnafaraway/pi-go/internal/api/usecase/chat"
 )
-
-type Model = catalog.Model
-
-type ModelControl interface {
-	Available() []Model
-	Select(provider, id string) (Model, error)
-	Levels() []string
-	SetLevel(string)
-	SetRetry(bool)
-}
-
-// CycleTarget resolves the next selection without changing the model or its credentials.
-func CycleTarget(control ModelControl, provider, id string, direction int) (env.Selection, bool) {
-	var choices []env.Selection
-	if s, ok := control.(interface{ CycleChoices() []env.Selection }); ok {
-		choices = s.CycleChoices()
-	}
-	scoped := len(choices) > 0
-	if !scoped {
-		for _, m := range control.Available() {
-			choices = append(choices, env.Selection{Provider: m.Provider, ID: m.ID})
-		}
-	}
-	if len(choices) == 0 || len(choices) == 1 && choices[0].Provider == provider && choices[0].ID == id {
-		return env.Selection{}, scoped
-	}
-	i := slices.IndexFunc(choices, func(m env.Selection) bool { return m.ID == id && m.Provider == provider })
-	if i < 0 && direction < 0 {
-		i = 0
-	}
-	return choices[(i+direction+len(choices))%len(choices)], scoped
-}
 
 func (s *server) modelCommand(r request) (any, error) {
 	control := s.state.Models
@@ -55,7 +23,7 @@ func (s *server) modelCommand(r request) (any, error) {
 		return nil, errors.New("agent busy")
 	}
 	var scoped bool
-	var next env.Selection
+	var next catalog.Selection
 	switch r.Type {
 	case "set_auto_retry":
 		control.SetRetry(r.Enabled)
@@ -92,7 +60,7 @@ func (s *server) modelCommand(r request) (any, error) {
 		}
 		return nil, nil
 	case "cycle_model":
-		next, scoped = CycleTarget(control, s.state.Provider, s.state.Model, 1)
+		next, scoped = chat.CycleTarget(control, s.state.Provider, s.state.Model, 1)
 		if next.ID == "" {
 			return object(nil), nil
 		}

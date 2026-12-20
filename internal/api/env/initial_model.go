@@ -3,6 +3,8 @@ package env
 import (
 	"maps"
 	"slices"
+
+	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 )
 
 // Keep the order of defaultModelPerProvider in Pi's model-resolver.ts.
@@ -53,8 +55,8 @@ var providerPriority = [...]string{
 	"xiaomi-token-plan-sgp",
 }
 
-func (r Registry) initialModel() Selection {
-	var fallback Selection
+func (r Registry) initialModel() catalog.Selection {
+	var fallback catalog.Selection
 	for _, provider := range providerPriority {
 		if !r.Authenticated(provider) {
 			continue
@@ -66,10 +68,10 @@ func (r Registry) initialModel() Selection {
 			id = "gemini-helium"
 		}
 		if recommended := r.recommended(provider); recommended != "" {
-			return Selection{Provider: provider, ID: recommended}
+			return catalog.Selection{Provider: provider, ID: recommended}
 		}
 		if _, ok := r.LookupChat(provider, id); ok {
-			return Selection{Provider: provider, ID: id}
+			return catalog.Selection{Provider: provider, ID: id}
 		}
 		if fallback.Provider == "" {
 			fallback = r.firstChat(provider)
@@ -80,20 +82,20 @@ func (r Registry) initialModel() Selection {
 			continue
 		}
 		if recommended := r.recommended(provider); recommended != "" {
-			return Selection{Provider: provider, ID: recommended}
+			return catalog.Selection{Provider: provider, ID: recommended}
 		}
 		if model, ok := r.Custom[provider].Chat(""); ok && fallback.Provider == "" {
-			fallback = Selection{Provider: provider, ID: model.ID}
+			fallback = catalog.Selection{Provider: provider, ID: model.ID}
 		}
 	}
 	return fallback
 }
 
-func (r Registry) firstChat(provider string) Selection {
+func (r Registry) firstChat(provider string) catalog.Selection {
 	for m := range r.ProviderChats(provider) {
-		return Selection{Provider: provider, ID: m.ID}
+		return catalog.Selection{Provider: provider, ID: m.ID}
 	}
-	return Selection{}
+	return catalog.Selection{}
 }
 
 func (o *Options) chooseInitialProvider() {

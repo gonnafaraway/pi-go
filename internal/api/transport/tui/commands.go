@@ -11,7 +11,7 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 	"github.com/gonnafaraway/pi-go/internal/api/env"
 	"github.com/gonnafaraway/pi-go/internal/api/repository/session"
-	"github.com/gonnafaraway/pi-go/internal/api/transport/rpc"
+	"github.com/gonnafaraway/pi-go/internal/api/usecase/chat"
 )
 
 func (s *screen) command(text string) (tea.Cmd, bool) {
@@ -237,10 +237,10 @@ func (s *screen) navigate(cmd, arg string) error {
 func (s *screen) selectLog(log *session.Log) {
 	s.clearPaste()
 	o := &s.options
-	choice := rpc.RestoreSelection(
+	choice := chat.RestoreSelection(
 		s.model,
-		log,
-		env.Selection{Provider: o.Provider, ID: o.Model, Thinking: o.Thinking},
+		log.Selection(),
+		catalog.Selection{Provider: o.Provider, ID: o.Model, Thinking: o.Thinking},
 		o.Resume && o.ExplicitModel,
 		o.Resume && o.ExplicitThinking,
 	)

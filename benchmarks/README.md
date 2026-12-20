@@ -192,6 +192,14 @@ Median cumulative bytes allocated per turn fell from 19,316,328 to 950,312 for s
 
 These are burst tests of two Go implementations. A slowly streaming provider can deliver each fragment in a separate frame, and the long-line case deliberately stresses the previous worst case. Neither ratio estimates a speedup over the TypeScript application.
 
+## Session selection
+
+```sh
+go test -run '^$' -bench '^BenchmarkSelection$' -benchmem -count=5 ./internal/api/repository/session
+```
+
+On Windows amd64 with Go 1.26.2 and a Ryzen 9 7900X, the median of five runs fell from 1,091,204 to 30,758 ns per lookup (35.48×). Allocations fell from 19 to zero, saving 5.04 MB per lookup. The baseline uses `780f239` with the benchmark adapted to its three return values. The test puts a model change at the end and a thinking level at the beginning of a 10,000-entry branch, forcing a full scan. This measures a lookup in a loaded session, excluding disk I/O, parsing and model requests.
+
 ## Session list
 
 Run `go test -run '^$' -bench '^BenchmarkSessionList$' -benchmem -count=5 -benchtime=500ms ./internal/api/repository/session`. Compare `3041c03` plus `list_bench_test.go` with `55db7eb`. Each iteration reads a temporary v3 log from disk, validates the parent chain and builds a searchable index for 2,048 messages with 1 KiB of text each. The benchmark verifies message count and text length. It excludes fixture creation, search and rendering.

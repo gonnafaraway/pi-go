@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+
+	"github.com/gonnafaraway/pi-go/internal/version"
 )
 
 const statelessVersion = "2026-07-28"
@@ -24,7 +26,7 @@ type handshake struct {
 	Capabilities      map[string]json.RawMessage
 }
 
-func clientInfo() object { return object{"name": "pi-go", "version": "0.1.0"} }
+func clientInfo() object { return object{"name": "pi-go", "version": version.Current()} }
 
 func (p *server) handshake(ctx context.Context) (handshake, error) {
 	var hello handshake

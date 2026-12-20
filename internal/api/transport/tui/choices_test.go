@@ -8,9 +8,9 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
+	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 	"github.com/gonnafaraway/pi-go/internal/api/env"
 	"github.com/gonnafaraway/pi-go/internal/api/repository/session"
-	"github.com/gonnafaraway/pi-go/internal/api/transport/rpc"
 	"github.com/gonnafaraway/pi-go/internal/api/usecase/chat"
 )
 
@@ -18,13 +18,15 @@ type pickerModels struct {
 	selected, level string
 }
 
-func (m *pickerModels) Available() []rpc.Model {
-	return []rpc.Model{{Provider: "local", ID: "test/a"}, {Provider: "local", ID: "test/b"}}
+func (*pickerModels) CycleChoices() []catalog.Selection   { return nil }
+func (*pickerModels) SetCycleChoices([]catalog.Selection) {}
+func (m *pickerModels) Available() []catalog.Model {
+	return []catalog.Model{{Provider: "local", ID: "test/a"}, {Provider: "local", ID: "test/b"}}
 }
 
-func (m *pickerModels) Select(p, id string) (rpc.Model, error) {
+func (m *pickerModels) Select(p, id string) (catalog.Model, error) {
 	m.selected = p + "/" + id
-	return rpc.Model{Provider: p, ID: id}, nil
+	return catalog.Model{Provider: p, ID: id}, nil
 }
 func (m *pickerModels) Levels() []string      { return []string{"off", "high"} }
 func (m *pickerModels) SetLevel(value string) { m.level = value }

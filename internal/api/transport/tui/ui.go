@@ -22,7 +22,6 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/api/env"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/external/sharing"
 	"github.com/gonnafaraway/pi-go/internal/api/repository/session"
-	"github.com/gonnafaraway/pi-go/internal/api/transport/rpc"
 	"github.com/gonnafaraway/pi-go/internal/api/usecase/chat"
 )
 
@@ -69,7 +68,7 @@ type screen struct {
 	options                 env.Options
 	chat                    *chat.Chat
 	log                     *session.Log
-	model                   rpc.ModelControl
+	model                   chat.ModelControl
 	send                    func(tea.Msg)
 	editor                  textarea.Model
 	view                    viewport.Model
@@ -91,7 +90,7 @@ func Run(
 	out io.Writer,
 	c *chat.Chat,
 	log *session.Log,
-	models rpc.ModelControl,
+	models chat.ModelControl,
 	shell shellRunner,
 	names func() []string,
 ) error {
@@ -111,7 +110,7 @@ func Run(
 	return errors.Join(err, s.startupErr)
 }
 
-func newScreen(ctx context.Context, o env.Options, c *chat.Chat, log *session.Log, models rpc.ModelControl) *screen {
+func newScreen(ctx context.Context, o env.Options, c *chat.Chat, log *session.Log, models chat.ModelControl) *screen {
 	editor := textarea.New()
 	editor.Prompt = "› "
 	editor.Placeholder = "Ask Pi or type /help"

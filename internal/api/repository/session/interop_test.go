@@ -41,8 +41,8 @@ func TestPiSessionInterop(t *testing.T) {
 		) != "исправлено" || Text(h[3]) != "branch note" || h[4].Custom == nil || h[4].Custom.Display || Text(h[5]) != "more" {
 		t.Fatalf("%s %#v", log.Name, h)
 	}
-	if p, m, level := log.Selection(); p != "openai" || m != "gpt-4o" || level != "low" {
-		t.Fatal(p, m, level)
+	if got := log.Selection(); got.Provider != "openai" || got.ID != "gpt-4o" || got.Thinking != "low" {
+		t.Fatal(got)
 	}
 	if len(log.Labels()) != 1 || log.Stats().Tokens.Total != 45 || log.Stats().ToolCalls != 1 ||
 		log.Stats().ToolResults != 1 {

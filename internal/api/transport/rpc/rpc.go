@@ -24,7 +24,7 @@ type State struct {
 	Bash                                func(context.Context, string, func(string)) (tools.ShellResult, error)
 	AbortRetry                          func()
 	Steering, FollowUp                  string
-	Models                              ModelControl
+	Models                              chat.ModelControl
 	Commands                            []resources.Command
 	ID, Path, Provider, Model, Thinking string
 	Log                                 *session.Log
@@ -203,7 +203,7 @@ func (s *server) handle(ctx context.Context, r request) (any, error) {
 			}
 		}
 		var model any = object{"id": s.state.Model, "provider": s.state.Provider}
-		if current, ok := s.state.Models.(interface{ CurrentModel() Model }); ok {
+		if current, ok := s.state.Models.(interface{ CurrentModel() catalog.Model }); ok {
 			model = current.CurrentModel()
 		} else if meta, ok := catalog.Lookup(s.state.Provider, s.state.Model); ok {
 			model = meta

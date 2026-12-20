@@ -6,16 +6,19 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 	"github.com/gonnafaraway/pi-go/internal/api/env"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/external/llm"
-	"github.com/gonnafaraway/pi-go/internal/api/transport/rpc"
+	"github.com/gonnafaraway/pi-go/internal/api/usecase/chat"
 )
+
+var _ chat.ModelControl = (*controller)(nil)
 
 type controller struct {
 	agentDir       string
 	explicitAccess bool
 	fixedEndpoint  bool
-	scope          []env.Selection
+	scope          []catalog.Selection
 	registry       env.Registry
 	client         *llm.Client
 	initial        llm.Client
@@ -23,11 +26,11 @@ type controller struct {
 
 func newController(c *llm.Client) *controller { return &controller{client: c, initial: *c} }
 
-func (c *controller) SetCycleChoices(choices []env.Selection) { c.scope = slices.Clone(choices) }
+func (c *controller) SetCycleChoices(choices []catalog.Selection) { c.scope = slices.Clone(choices) }
 
 func (c *controller) SystemPrompt() string { return c.client.System }
 
-func (c *controller) CycleChoices() []env.Selection { return c.scope }
+func (c *controller) CycleChoices() []catalog.Selection { return slices.Clone(c.scope) }
 
 func (c *controller) modelRoutes(provider string) bool {
 	if provider == c.initial.Provider && c.fixedEndpoint {
@@ -37,9 +40,9 @@ func (c *controller) modelRoutes(provider string) bool {
 	return env.ModelRoutes(provider) && custom.API == "" && c.registry.BuiltinEndpoint(provider)
 }
 
-func (c *controller) Available() []rpc.Model {
+func (c *controller) Available() []catalog.Model {
 	first := c.initial
-	models := []rpc.Model{c.describe(first.Provider, first.Model, first.API)}
+	models := []catalog.Model{c.describe(first.Provider, first.Model, first.API)}
 	providers := env.Providers()
 	for provider := range c.registry.Custom {
 		providers[provider] = env.Provider{}
@@ -53,7 +56,7 @@ func (c *controller) Available() []rpc.Model {
 	return models
 }
 
-func (c *controller) appendProvider(models []rpc.Model, name string) []rpc.Model {
+func (c *controller) appendProvider(models []catalog.Model, name string) []catalog.Model {
 	custom := c.registry.Custom[name]
 	api := env.DefaultAPI(name)
 	if custom.API != "" {
@@ -91,7 +94,7 @@ func (c *controller) appendProvider(models []rpc.Model, name string) []rpc.Model
 	return models
 }
 
-func (c *controller) describe(provider, id, api string) rpc.Model {
+func (c *controller) describe(provider, id, api string) catalog.Model {
 	if m, ok := c.registry.Custom[provider].Chat(id); ok {
 		m.Provider, m.API = provider, api
 		m.Headers = nil
@@ -102,23 +105,23 @@ func (c *controller) describe(provider, id, api string) rpc.Model {
 	return m
 }
 
-func (c *controller) CurrentModel() rpc.Model {
+func (c *controller) CurrentModel() catalog.Model {
 	return c.describe(c.client.Provider, c.client.Model, c.client.API)
 }
 
 // Select never forwards credentials from a different provider or custom endpoint.
-func (c *controller) Select(provider, id string) (rpc.Model, error) {
+func (c *controller) Select(provider, id string) (catalog.Model, error) {
 	if strings.TrimSpace(id) == "" {
-		return rpc.Model{}, errors.New("missing model ID")
+		return catalog.Model{}, errors.New("missing model ID")
 	}
 	next := c.initial
 	if provider != next.Provider {
 		if !c.registry.Authenticated(provider) {
-			return rpc.Model{}, errors.New("provider not configured")
+			return catalog.Model{}, errors.New("provider not configured")
 		}
 		endpoint, err := c.registry.Resolve(provider, id, "")
 		if err != nil {
-			return rpc.Model{}, err
+			return catalog.Model{}, err
 		}
 		next.Token = endpoint.Token
 		next.Bedrock = endpoint.Bedrock
@@ -126,7 +129,7 @@ func (c *controller) Select(provider, id string) (rpc.Model, error) {
 	} else if c.modelRoutes(provider) {
 		api, base, err := c.registry.ModelRoute(provider, id)
 		if err != nil {
-			return rpc.Model{}, err
+			return catalog.Model{}, err
 		}
 		next.API, next.BaseURL = api, base
 	}

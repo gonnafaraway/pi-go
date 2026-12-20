@@ -5,8 +5,9 @@ import (
 	"fmt"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
-	"github.com/gonnafaraway/pi-go/internal/api/env"
+	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 	"github.com/gonnafaraway/pi-go/internal/api/repository/session"
+	"github.com/gonnafaraway/pi-go/internal/api/usecase/chat"
 )
 
 func (s *server) sessionCommand(r request) (any, error) {
@@ -62,10 +63,10 @@ func (s *server) sessionCommand(r request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	choice := RestoreSelection(
+	choice := chat.RestoreSelection(
 		s.state.Models,
-		next,
-		env.Selection{Provider: s.state.Provider, ID: s.state.Model, Thinking: s.state.Thinking},
+		next.Selection(),
+		catalog.Selection{Provider: s.state.Provider, ID: s.state.Model, Thinking: s.state.Thinking},
 		false,
 		false,
 	)

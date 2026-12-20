@@ -4,6 +4,7 @@ linters:
     - asciicheck
     - bodyclose
     - copyloopvar
+    - depguard
     - durationcheck
     - errname
     - errorlint
@@ -15,6 +16,28 @@ linters:
     - unparam
     - usetesting
     - whitespace
+  settings:
+    depguard:
+      rules:
+        domain:
+          files: ["**/internal/api/domain/**/*.go", "!$test"]
+          allow:
+            - $gostd
+            - "github.com/gonnafaraway/pi-go/internal/api/domain/"
+        usecases:
+          files: ["**/internal/api/usecase/**/*.go", "!$test"]
+          allow:
+            - $gostd
+            - "github.com/gonnafaraway/pi-go/internal/api/domain/"
+            - "github.com/gonnafaraway/pi-go/internal/api/usecase/"
+            - "github.com/gonnafaraway/pi-go/internal/api/validator$"
+        transports:
+          files: ["**/internal/api/transport/**/*.go", "!$test"]
+          deny:
+            - pkg: "github.com/gonnafaraway/pi-go/internal/api/transport/"
+              desc: "share behavior through the use case, keep CLI, RPC and TUI independent"
+            - pkg: "github.com/gonnafaraway/pi-go/internal/api/app$"
+              desc: "wire implementations in app"
 formatters:
   enable:
     - gofumpt
