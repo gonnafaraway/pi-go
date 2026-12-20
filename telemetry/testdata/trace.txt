@@ -1,0 +1,5 @@
+agent\u001b k\u009f="<data>" tool=["read","grep"] (2.123ms)
+  · ready value="new\nline" (+1.124ms)
+  file\u000aread bytes=456 (0.5ms) error IO: bad\u000dname
+    → link trace b\u0009 span b:2 test=true
+recovered (0.05ms)

@@ -271,7 +271,7 @@ An explicit API key takes precedence over an `api_key` entry in the agent direct
 
 ## Telemetry
 
-The optional `telemetry` package provides callback-scoped tracing, explicit carriers, links, counters and histograms. Use `recorder := new(telemetry.Memory)` with `telemetry.WithAdapter(ctx, recorder)` on model requests or `durable.Options{Telemetry: recorder}` on a harness. Retrieve detached snapshots with `recorder.Spans()` and `recorder.Measurements("")`. There is no network exporter or implicit global recorder. Built-in instrumentation excludes prompt and output text. Treat attributes supplied by your own code as potentially sensitive.
+The optional `telemetry` package provides callback-scoped tracing, explicit carriers, links, counters and histograms. Use `recorder := new(telemetry.Memory)` with `telemetry.WithAdapter(ctx, recorder)` on model requests or `durable.Options{Telemetry: recorder}` on a harness. Retrieve detached snapshots with `recorder.Spans()` and `recorder.Measurements("")`. Use `recorder.FindTraces(telemetry.TraceQuery{Errors: true})` for failed traces, newest first. Continue with the returned cursor and the same filters. `recorder.GetTrace(id)` returns the complete recorded trace. `telemetry.RenderTrace(trace.Spans)` formats the call tree with events, links and durations. `recorder.FindMetrics` returns one row per measurement. Time bounds are inclusive Unix milliseconds. There is no network exporter or implicit global recorder. Built-in instrumentation excludes prompt and output text. Treat attributes supplied by your own code as potentially sensitive.
 
 ## Durable Go SDK
 

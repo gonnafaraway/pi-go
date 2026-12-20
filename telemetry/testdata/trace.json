@@ -1,0 +1,71 @@
+[
+  {
+    "id": "s:3",
+    "traceId": "abc",
+    "parentId": "missing",
+    "name": "recovered",
+    "startedMs": 13,
+    "endedMs": 13.05,
+    "attributes": {},
+    "events": [],
+    "links": [],
+    "status": {
+      "status": "ok"
+    }
+  },
+  {
+    "id": "s:2",
+    "traceId": "abc",
+    "parentId": "s:1",
+    "name": "file\nread",
+    "startedMs": 11,
+    "endedMs": 11.5,
+    "attributes": {
+      "bytes": 456
+    },
+    "events": [],
+    "links": [
+      {
+        "traceId": "b\t",
+        "spanId": "b:2",
+        "attributes": {
+          "test": true
+        }
+      }
+    ],
+    "status": {
+      "status": "error",
+      "error": {
+        "name": "IO",
+        "message": "bad\rname"
+      }
+    }
+  },
+  {
+    "id": "s:1",
+    "traceId": "abc",
+    "name": "agent\u001b",
+    "startedMs": 10,
+    "endedMs": 12.12345,
+    "attributes": {
+      "k": "<data>",
+      "tool": [
+        "read",
+        "grep"
+      ]
+    },
+    "events": [
+      {
+        "name": "ready",
+        "timeMs": 1.1235,
+        "attributes": {
+          "value": "new\nline"
+        }
+      }
+    ],
+    "links": [],
+    "status": {
+      "status": "ok"
+    }
+  }
+]
