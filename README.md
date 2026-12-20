@@ -319,7 +319,7 @@ Supported operations include `registerCommand` with argument text and `ctx.ui.no
 
 Build `go build ./cmd/pi-env` for the protocol v1 stdio file and command service. The `exec` operation supports `window` and `spill`. Large remote shell results include a path on the execution host to the complete output. Treat the files as potentially sensitive and remove them when finished. The `env` package also provides a multiplexed connection over a caller-supplied duplex stream. Use only a trusted, authenticated transport. The sync token identifies the start of framing and provides no authentication. Use `env.OpenSearch` for a background file index with deferred directories and scoped fuzzy queries. Close the search when done. Use `Connection.ListFiles` for bounded directory traversal with Git ignore rules and per-request cancellation. File operations run with the process user's permissions and require absolute paths. The `exec` operation runs commands with the privileges of the service account and streams stdout and stderr. It supports argv, a shell command, working directory, environment, timeout and cancellation. The service only reads from stdin and writes to stdout.
 
-For SSH, install `pi-env` on the remote host and pin its verified host key under the selected alias in a dedicated known-hosts file. The SDK runs OpenSSH with strict key checking, batch mode and forwarding disabled. The executable and SSH config must be trusted.
+For SSH, pin the verified host key under the selected alias in a dedicated known-hosts file. Set `Daemon` to an existing remote executable or use `DeployDir` to install a trusted local build automatically. The SDK runs OpenSSH with strict key checking, batch mode and forwarding disabled. The executable and SSH config must be trusted.
 
 ```go
 remote, err := env.NewSSH(ctx, env.SSHTarget{
@@ -333,6 +333,8 @@ if err != nil {
 defer remote.Close()
 tools, err := remote.Tools(ctx, "/home/developer/project", "read", "edit")
 ```
+
+For automatic installation, replace the `Daemon` field with `DeployDir: absoluteLocalDirectory`. Use the original package layout under that directory, for example `pi-env-linux-x64/pi-env`, `pi-env-darwin-arm64/pi-env` or `pi-env-windows-x64/pi-env.exe`. Only include builds you trust and want to share with that host. The SSH client detects the remote platform, compares SHA-256 digests on each connection and uploads the matching binary to Pi's per-user tools folder when needed. A failed transfer preserves the old binary. Older versions remain on disk.
 
 Pass `tools` to the agent after checking `err`. Concurrent operations share the connection. When it drops, the interrupted tool returns an error. The next tool can reconnect. No shell command or partial edit is automatically replayed. For direct protocol calls, use `remote.Connect(ctx)` and reopen file handles after reconnecting.
 

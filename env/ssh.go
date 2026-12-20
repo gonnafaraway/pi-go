@@ -12,7 +12,7 @@ import (
 	"unicode"
 )
 
-// SSHTarget describes a trusted OpenSSH configuration and a preinstalled pi-env.
+// SSHTarget describes a trusted OpenSSH configuration and the pi-env package.
 // KnownHostsFile contains the verified host key under HostKeyAlias.
 type SSHTarget struct {
 	Host           string
@@ -26,6 +26,9 @@ type SSHTarget struct {
 	ControlPath    string
 	Executable     string
 	Daemon         string
+	// DeployDir is an absolute path to trusted local pi-env packages. Leave it
+	// empty to use a preinstalled Daemon on the host.
+	DeployDir string
 }
 
 var (
@@ -50,6 +53,9 @@ func (t SSHTarget) arguments() ([]string, error) {
 	validUser := t.User == "" || sshField.MatchString(t.User)
 	if !validHost || !validUser || !sshField.MatchString(t.HostKeyAlias) || t.Port < 0 || t.Port > 65535 {
 		return nil, errors.New("invalid SSH host, alias, user or port")
+	}
+	if t.DeployDir != "" && (t.Daemon != "" || !filepath.IsAbs(t.DeployDir)) {
+		return nil, errors.New("use either a remote Daemon or an absolute local DeployDir")
 	}
 	if t.Daemon == "" {
 		t.Daemon = "pi-env"
@@ -118,6 +124,14 @@ func NewSSH(ctx context.Context, target SSHTarget) (*Remote, error) {
 		exe = "ssh"
 	}
 	return newRemote(ctx, func(ctx context.Context) (*Connection, error) {
-		return Start(ctx, exe, args...)
+		if target.DeployDir == "" {
+			return Start(ctx, exe, args...)
+		}
+		installer := sshInstaller{executable: exe, prefix: args[:len(args)-1], directory: target.DeployDir}
+		remotePath, err := installer.deploy(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return Start(ctx, exe, append(installer.prefix, remotePath)...)
 	}), nil
 }

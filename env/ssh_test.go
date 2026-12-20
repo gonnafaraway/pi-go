@@ -18,7 +18,18 @@ import (
 
 // The helper substitutes for ssh and starts a real protocol server over pipes.
 func TestMain(m *testing.M) {
+	if len(os.Args) == 4 && os.Args[1] == "serve" && os.Args[2] == "--token" &&
+		os.Getenv("PI_DEPLOY_TEST_SERVER") != "" {
+		if Serve(context.Background(), os.Stdin, os.Stdout, os.Args[3]) != nil {
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
 	if len(os.Args) > 5 && os.Args[1] == "-T" && os.Getenv("PI_TEST_SSH_CHILD") == "yes" {
+		if shell := os.Getenv("PI_TEST_DEPLOY_SHELL"); shell != "" {
+			runDeploymentChild(shell)
+			os.Exit(0)
+		}
 		end := len(os.Args) - 1
 		if !slices.Equal(os.Args[end-5:end], []string{"--", "fixture", "pi-env", "serve", "--token"}) {
 			_, _ = fmt.Fprintln(os.Stderr, "invalid SSH arguments")
