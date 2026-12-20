@@ -52,12 +52,12 @@ A native process reduced the time spent starting a session and calling a tool. O
 
 | Task | Environment | Pi 1.10.0 | pi-go | Speedup |
 |---|---|---:|---:|---:|
-| Start, read a file, exit | Windows x64 | 360.36 ms | 39.46 ms | **9.13×** |
-| Start, read a file, exit | Ubuntu x64 under WSL | 252.42 ms | 29.83 ms | **8.46×** |
-| Run a failing Go test, edit, verify | Windows with PowerShell | 2,334.94 ms | 1,960.61 ms | **1.19×** |
-| Run a failing Go test, edit, verify | Ubuntu under WSL with Bash | 504.93 ms | 302.40 ms | **1.67×** |
+| Start, read a file, exit | Windows x64 | 358.29 ms | 39.53 ms | **9.06×** |
+| Start, read a file, exit | Ubuntu x64 under WSL | 246.00 ms | 29.59 ms | **8.31×** |
+| Run a failing Go test, edit, verify | Windows with PowerShell | 2,282.10 ms | 1,957.16 ms | **1.17×** |
+| Run a failing Go test, edit, verify | Ubuntu under WSL with Bash | 507.34 ms | 308.07 ms | **1.65×** |
 
-Medians for `67c9004`, with **11 fresh processes per CLI** after warm-up on one Ryzen 9 7900X. Both CLIs used the same local server with scripted replies. The runner verified the file contents and test outcomes. These measurements cover startup and tool execution, excluding hosted model latency and answer quality. [All samples, versions and commands](benchmarks/README.md#current-cli-comparison).
+Medians for `01011b9`, with **11 fresh processes per CLI** after warm-up on one Ryzen 9 7900X. Both CLIs used the same local server with scripted replies. The runner verified the file contents and test outcomes. These measurements cover startup and tool execution, excluding hosted model latency and answer quality. [All samples, versions and commands](benchmarks/README.md#current-cli-comparison).
 
 ### Where the Go code got faster
 
@@ -98,12 +98,15 @@ func review(ctx context.Context, model pi.Model, onEvent func(pi.Event)) error {
 
 ## Compatibility
 
+These checks cover the `main` branch. For the features in the latest tagged build, see the [release notes](https://github.com/gonnafaraway/pi-go/releases/latest).
+
 | Area | Verified behavior |
 |---|---|
 | [Model catalogs](docs/guide.md#model-catalog) | A provider restored its catalog offline after restart, then read a change made by Pi 1.10.0. Stale writes were rejected. |
 | [Accounts](docs/guide.md) | **10 provider sign-in flows**. Local fixtures cover the ChatGPT callback, client registration, token scope and refresh. |
-| [RPC](docs/port.md#upstream-rpc-client-check) | Pi's original client exercised **33 commands** against both CLIs and compared all **8 built-in tool schemas**. Its SDK also checked the split point and token estimates for each journal. A separate [schema check](benchmarks/strict-schema.mjs) compares **38 cases** with Pi AI. |
-| [MCP](docs/guide.md#mcp-tools) | Use `/mcp` to sign in or reconnect one server without restarting the others. **6 HTTP authentication scenarios** match Pi. Pi and Go read each other's saved OAuth credentials in a temporary fixture. Six simultaneous 401 responses triggered one refresh. **7 output fixtures** matched Pi for model content and saved bytes. Hidden redirect input and cancellation passed in Windows and Linux terminals. |
+| [RPC](docs/port.md#upstream-rpc-client-check) | Pi's client checked **33 commands**, all **8 built-in tool schemas** and the conversation retained after compaction. |
+| [Strict tool calls](benchmarks/strict-schema.mjs) | Pi AI and Go agreed on **38 schemas**. Local Anthropic and Bedrock fixtures verified that retries preserve required constraints. |
+| [MCP](docs/guide.md#mcp-tools) | **6 authentication scenarios** and **7 output fixtures** matched Pi. Six simultaneous HTTP 401 responses triggered one refresh. Both CLIs could read each other's saved OAuth credentials. |
 | [Evaluations](evals/testdata/report.txt) | Text and JSON reports match Pi fixtures for three evaluation sets, including missing and duplicate observations. |
 | [Sessions](benchmarks/README.md#session-interoperability) | A two-way fixture covers **11 entry types**. Extensions can [veto a switch or supply a branch summary](docs/port.md#session-navigation). |
 | [Process pipes](docs/guide.md#process-pipes) | Pi's original client round-tripped **5 MiB** of binary input on Windows and Linux with separate stderr, ordered EOF and cancellation. |
