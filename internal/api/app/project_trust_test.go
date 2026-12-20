@@ -61,8 +61,11 @@ func TestStartupTrust(t *testing.T) {
 	if err != nil || !approved {
 		t.Fatal(approved, err)
 	}
-	r := sessionRuntime{ctx: t.Context(), base: o, startup: loader, stderr: &notes}
-	if err = r.load(); err != nil {
+	r := sessionRuntime{ctx: t.Context(), base: o, stderr: &notes}
+	if err = registerProviders(t.Context(), &o, &notes, loader); err != nil {
+		t.Fatal(err)
+	}
+	if err = r.loadPrepared(o, loader); err != nil {
 		t.Fatal(err)
 	}
 	defer r.close()

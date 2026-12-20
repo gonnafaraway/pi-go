@@ -49,11 +49,20 @@ func TestAccountFiltersEveryChatSelector(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := r.RegisterProviders([]catalog.Registration{{
+		ID: provider, Models: []catalog.Model{{ID: id, Name: "Current name", ContextWindow: 999}, {ID: all[1].ID}},
+		Recommendation: all[1].ID,
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	if r.recommended(provider) != "" {
+		t.Fatal("recommended a restricted model")
+	}
 	if _, ok := r.LookupChat(provider, all[1].ID); ok {
 		t.Fatal("blocked model found")
 	}
 	m, ok := r.LookupChat(provider, id)
-	if !ok || m.ContextWindow != 123 {
+	if !ok || m.ContextWindow != 123 || m.Name != "Current name" {
 		t.Fatal(m)
 	}
 	rows := slices.Collect(r.ProviderChats(provider))

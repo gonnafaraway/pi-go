@@ -2,7 +2,6 @@ package app
 
 import (
 	"errors"
-	"maps"
 	"slices"
 	"strings"
 
@@ -49,64 +48,28 @@ func (c *controller) modelRoutes(provider string) bool {
 
 func (c *controller) Available() []catalog.Model {
 	first := c.initial
-	models := []catalog.Model{c.describe(first.Provider, first.Model, first.API)}
-	providers := env.Providers()
-	for provider := range c.registry.Custom {
-		providers[provider] = env.Provider{}
+	models := make([]catalog.Model, 0, catalog.ChatCount(first.Provider)+1)
+	if c.fixedEndpoint || c.explicitAccess || c.registry.AllowsChat(first.Provider, first.Model) {
+		models = append(models, c.describe(first.Provider, first.Model, first.API))
 	}
-	for _, name := range slices.Sorted(maps.Keys(providers)) {
+	for _, name := range c.registry.ChatProviders() {
 		if name != first.Provider && !c.registry.Authenticated(name) {
 			continue
 		}
-		models = c.appendProvider(models, name)
-	}
-	return models
-}
-
-func (c *controller) appendProvider(models []catalog.Model, name string) []catalog.Model {
-	custom := c.registry.Custom[name]
-	api := env.DefaultAPI(name)
-	if custom.API != "" {
-		api = custom.API
-	}
-	seen := make(map[string]bool, len(custom.Models)+1)
-	if name == c.initial.Provider {
-		seen[c.initial.Model] = true
-		if c.fixedEndpoint {
-			api = c.initial.API
+		for m := range c.registry.ChatModels(name) {
+			if name == first.Provider && m.ID == first.Model {
+				continue
+			}
+			if name == first.Provider && c.fixedEndpoint {
+				m.API = first.API
+			}
+			models = append(models, m)
 		}
-	}
-	for _, m := range custom.Models {
-		if m.ID == "" || (m.Type != "" && m.Type != "chat") || seen[m.ID] {
-			continue
-		}
-		seen[m.ID] = true
-		m.Provider = name
-		if m.API == "" || (name == c.initial.Provider && c.fixedEndpoint) {
-			m.API = api
-		}
-		m.Headers = nil
-		models = append(models, m)
-	}
-	routeByModel := c.modelRoutes(name)
-	for m := range c.registry.ProviderChats(name) {
-		if seen[m.ID] {
-			continue
-		}
-		if !routeByModel {
-			m.API = api
-		}
-		models = append(models, m)
 	}
 	return models
 }
 
 func (c *controller) describe(provider, id, api string) catalog.Model {
-	if m, ok := c.registry.Custom[provider].Chat(id); ok {
-		m.Provider, m.API = provider, api
-		m.Headers = nil
-		return m
-	}
 	m, _ := c.registry.LookupChat(provider, id)
 	m.Provider, m.ID, m.API = provider, id, api
 	return m

@@ -22,7 +22,7 @@ func registerProviders(ctx context.Context, o *env.Options, w io.Writer, loader 
 	if err := loadPackages(ctx, o, w); err != nil {
 		return err
 	}
-	entries, err := loader.Providers(ctx, o.Extensions)
+	entries, err := loader.Providers(ctx, o.Extensions, !o.Offline)
 	if err != nil {
 		return err
 	}

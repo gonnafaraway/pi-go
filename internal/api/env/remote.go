@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"iter"
-	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -122,8 +121,10 @@ func remoteChat(m catalog.Model, base catalog.Model) catalog.Model {
 // LookupChat overlays provider metadata without changing trusted routing.
 func (r Registry) LookupChat(provider, id string) (catalog.Model, bool) {
 	if m, ok := r.Custom[provider].Chat(id); ok && id != "" {
-		m.Provider = provider
-		m.Headers = nil
+		m.Provider, m.Type, m.Headers = provider, "chat", nil
+		if provider == "openrouter" {
+			return r.routerModels().Apply(m)
+		}
 		return m, true
 	}
 	if provider == "radius" {
@@ -211,15 +212,45 @@ func (r Registry) providerChats(provider string) iter.Seq[catalog.Model] {
 	}
 }
 
-func (r Registry) chatsWithOverrides(provider string) iter.Seq[catalog.Model] {
+// AllowsChat applies account restrictions to every selector, including
+// custom models sharing an ID with a bundled model.
+func (r Registry) AllowsChat(provider, id string) bool {
+	return provider != "openrouter" || r.routerModels().Allows(provider, id)
+}
+
+// ChatProviders returns distinct configured and bundled names in picker order.
+func (r Registry) ChatProviders() []string {
+	names := make([]string, 0, len(providerPresets)+len(r.Custom))
+	for name := range providerPresets {
+		names = append(names, name)
+	}
+	for name := range r.Custom {
+		if _, exists := providerPresets[name]; !exists {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	return names
+}
+
+// ChatModels merges extension and profile entries ahead of catalog defaults.
+func (r Registry) ChatModels(provider string) iter.Seq[catalog.Model] {
 	return func(yield func(catalog.Model) bool) {
 		custom := r.Custom[provider]
-		seen := map[string]bool{}
+		seen := make(map[string]bool, len(custom.Models))
+		var account modelstore.OpenRouterModels
+		if provider == "openrouter" && len(custom.Models) > 0 {
+			account = r.routerModels()
+		}
 		for _, m := range custom.Models {
 			if m.ID == "" || (m.Type != "" && m.Type != "chat") || seen[m.ID] {
 				continue
 			}
 			m.Provider, m.Type, m.Headers = provider, "chat", nil
+			var allowed bool
+			if m, allowed = account.Apply(m); !allowed {
+				continue
+			}
 			if m.API == "" {
 				m.API = custom.API
 			}
@@ -231,8 +262,18 @@ func (r Registry) chatsWithOverrides(provider string) iter.Seq[catalog.Model] {
 				return
 			}
 		}
+		api := custom.API
+		if api == "" && (!ModelRoutes(provider) || !r.BuiltinEndpoint(provider)) {
+			api = DefaultAPI(provider)
+		}
 		for m := range r.ProviderChats(provider) {
-			if !seen[m.ID] && !yield(m) {
+			if seen[m.ID] {
+				continue
+			}
+			if api != "" {
+				m.API = api
+			}
+			if !yield(m) {
 				return
 			}
 		}
@@ -246,12 +287,8 @@ func (r Registry) SearchChats(query string) ([]catalog.Model, error) {
 	}
 	var rows []catalog.Model
 	words := strings.Fields(strings.ToLower(query))
-	providers := maps.Clone(providerPresets)
-	for id := range r.Custom {
-		providers[id] = Provider{}
-	}
-	for _, p := range slices.Sorted(maps.Keys(providers)) {
-		for m := range r.chatsWithOverrides(p) {
+	for _, p := range r.ChatProviders() {
+		for m := range r.ChatModels(p) {
 			label := strings.ToLower(p + "/" + m.ID + " " + m.Name)
 			if !slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(label, w) }) {
 				rows = append(rows, m)

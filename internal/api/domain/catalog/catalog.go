@@ -88,9 +88,10 @@ type Model struct {
 }
 
 type index struct {
-	models []Model
-	labels []string
-	byKind map[[3]string]int
+	chatCounts map[string]int
+	models     []Model
+	labels     []string
+	byKind     map[[3]string]int
 }
 
 var load = sync.OnceValues(func() (index, error) {
@@ -98,10 +99,13 @@ var load = sync.OnceValues(func() (index, error) {
 	if err := json.Unmarshal(bundled, &providers); err != nil {
 		return index{}, err
 	}
-	result := index{byKind: map[[3]string]int{}}
+	result := index{byKind: map[[3]string]int{}, chatCounts: make(map[string]int, len(providers))}
 	for _, provider := range slices.Sorted(maps.Keys(providers)) {
 		for _, m := range providers[provider] {
 			m.Provider = provider
+			if m.Type == "chat" {
+				result.chatCounts[provider]++
+			}
 			result.byKind[[3]string{m.Type, provider, m.ID}] = len(result.models)
 			result.models = append(result.models, m)
 			result.labels = append(result.labels, strings.ToLower(provider+"/"+m.ID+" "+m.Name))
@@ -176,6 +180,12 @@ func ChatReferences() (iter.Seq[Reference], error) {
 			}
 		}
 	}, nil
+}
+
+// ChatCount gives callers a capacity hint before applying profile overrides.
+func ChatCount(provider string) int {
+	db, _ := load()
+	return db.chatCounts[provider]
 }
 
 // ProviderChats clones only the matching range of the provider-sorted catalog.

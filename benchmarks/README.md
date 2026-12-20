@@ -230,6 +230,15 @@ Run `go test -run '^$' -bench '^BenchmarkSessionList$' -benchmem -count=5 -bench
 
 The main gain here was 66% fewer bytes allocated. The indexer discards decoded v3 entries after extracting searchable text, and joins the messages once. Legacy logs still need their preceding entries for migration.
 
+## Provider list refresh
+
+Run `go test -run '^$' -bench '^BenchmarkAvailableModels$' -count=5 -benchmem -benchtime=400ms ./internal/api/app`. The same 41-model fixture ran on Windows amd64, Ryzen 9 7900X, Go 1.26.12. The two builds share the same extension loader. The baseline uses the picker from `6d560ef`. This is a local Go comparison, independent of provider latency.
+
+| Picker | All samples (ns) | Median (ns) | Bytes/op | Allocations/op |
+|---|---|---:|---:|---:|
+| Before shared catalog enumeration | 69,167 / 64,878 / 60,485 / 67,172 / 60,627 | 64,878 | 88,407 | 488 |
+| Shared catalog and preallocated result | 45,578 / 45,689 / 45,057 / 42,220 / 45,240 | 45,240 | 48,334 | 471 |
+
 ## Listing available models
 
 Run `go test -run '^$' -bench '^BenchmarkAvailableModels$' -count=5 -benchmem -benchtime=400ms ./internal/api/app` on `8396a7c`. For the baseline, copy only `internal/api/app/available_benchmark_test.go` to a worktree at `bcd6c21`. The benchmark constructs the list for one provider with a warm catalog. Each run returns 41 OpenAI chat models with the same initial selection. The benchmark clears other provider credentials in its process. No network request or screen rendering is timed.

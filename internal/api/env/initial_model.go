@@ -84,15 +84,15 @@ func (r Registry) initialModel() catalog.Selection {
 		if recommended := r.recommended(provider); recommended != "" {
 			return catalog.Selection{Provider: provider, ID: recommended}
 		}
-		if model, ok := r.Custom[provider].Chat(""); ok && fallback.Provider == "" {
-			fallback = catalog.Selection{Provider: provider, ID: model.ID}
+		if fallback.Provider == "" {
+			fallback = r.firstChat(provider)
 		}
 	}
 	return fallback
 }
 
 func (r Registry) firstChat(provider string) catalog.Selection {
-	for m := range r.ProviderChats(provider) {
+	for m := range r.ChatModels(provider) {
 		return catalog.Selection{Provider: provider, ID: m.ID}
 	}
 	return catalog.Selection{}

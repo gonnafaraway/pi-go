@@ -144,12 +144,6 @@ func (r Registry) recommended(provider string) string {
 	if id == "" {
 		return ""
 	}
-	if provider == "openrouter" && !r.routerModels().Allows(provider, id) {
-		return ""
-	}
-	if _, ok := r.Custom[provider].Chat(id); ok {
-		return id
-	}
 	if _, ok := r.LookupChat(provider, id); ok {
 		return id
 	}

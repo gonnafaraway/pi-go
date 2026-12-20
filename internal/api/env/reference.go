@@ -48,13 +48,14 @@ func (r Registry) modelPool(accept func(string) bool) (modelPool, error) {
 		return nil, err
 	}
 	var models modelPool
+	personal := r.routerModels()
 	overrides := make(map[[2]string]bool)
 	for _, p := range slices.Sorted(maps.Keys(r.Custom)) {
 		if !accept(p) {
 			continue
 		}
 		for _, m := range r.Custom[p].Models {
-			if m.Type == "" || m.Type == "chat" {
+			if (m.Type == "" || m.Type == "chat") && personal.Allows(p, m.ID) {
 				models = append(models, reference(p, m.ID, m.Name, m.Rank))
 				overrides[[2]string{p, m.ID}] = true
 			}
@@ -68,7 +69,6 @@ func (r Registry) modelPool(accept func(string) bool) (modelPool, error) {
 		}
 		remote["radius"] = radiusRows
 	}
-	personal := r.routerModels()
 	for _, p := range slices.Sorted(maps.Keys(remote)) {
 		if !r.BuiltinEndpoint(p) || !accept(p) {
 			continue

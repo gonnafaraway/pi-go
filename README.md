@@ -58,7 +58,7 @@ A native process reduced the time spent starting a session and calling a tool. O
 
 Medians of **11 fresh processes per CLI** after warm-up on one Ryzen 9 7900X. Both CLIs used the same local server with scripted replies. The runner verified the file contents and test outcomes. These measurements cover startup and tool execution, excluding hosted model latency and answer quality. [All samples, versions and commands](benchmarks/README.md#release-comparison).
 
-Within pi-go, [restoring the selected model](benchmarks/README.md#session-selection) on a loaded 10,000-entry branch went from **1.09 ms to 30.76 µs**. Scanning backwards removed 5.04 MB of allocations per lookup.
+Within pi-go, [restoring the selected model](benchmarks/README.md#session-selection) on a loaded 10,000-entry branch went from **1.09 ms to 30.76 µs**. Scanning backwards removed 5.04 MB of allocations per lookup. Building a [41-model picker](benchmarks/README.md#provider-list-refresh) took 45.24 µs after the latest refactor, down from 64.88 µs, with 45% fewer bytes allocated.
 
 ## Go API
 

@@ -31,7 +31,6 @@ type runtimeResources struct {
 	library  *resources.Index
 }
 type sessionRuntime struct {
-	startup extensions.Loader
 	ctx     context.Context
 	base    env.Options
 	stderr  io.Writer
@@ -65,19 +64,24 @@ func (r *sessionRuntime) close() {
 
 func (r *sessionRuntime) load() error {
 	o := r.base
-	if err := loadPackages(r.ctx, &o, r.stderr); err != nil {
+	registry, err := env.LoadRegistry(o.AgentDir)
+	if err != nil {
 		return err
 	}
-	return r.loadPrepared(o)
+	o.Registry = registry
+	loader := make(extensions.Loader)
+	if err := registerProviders(r.ctx, &o, r.stderr, loader); err != nil {
+		return err
+	}
+	return r.loadPrepared(o, loader)
 }
 
-func (r *sessionRuntime) loadPrepared(o env.Options) error {
-	next, err := prepareRuntime(r.ctx, o, r.startup)
+func (r *sessionRuntime) loadPrepared(o env.Options, loader extensions.Loader) error {
+	next, err := prepareRuntime(r.ctx, o, loader)
 	if err != nil {
 		return err
 	}
 	r.close()
-	r.startup = nil
 	r.current = next
 	return nil
 }
@@ -94,6 +98,9 @@ func (r *sessionRuntime) bind(c *chat.Chat, control *controller) {
 		if err := r.load(); err != nil {
 			return nil, err
 		}
+		control.registry = r.current.options.Registry
+		control.client.Lookup = control.registry.LookupChat
+		control.initial.Lookup = control.registry.LookupChat
 		c.SetTools(r.current.active)
 		r.bind(c, control)
 		return append([]string{}, r.current.options.ThemeFiles...), nil
