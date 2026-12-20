@@ -158,7 +158,13 @@ func (c *Client) replaySystem(history []agent.Message) []agent.Message {
 	filtered = append(filtered, history[:first]...)
 	for i := first; i < len(history); i++ {
 		if history[i].Role == "system" {
-			state.Apply(&history[i])
+			// Request routing always uses live tools. Avoid decoding every
+			// saved tool schema while rebuilding just the instruction text.
+			msg := history[i]
+			if msg.SystemFields != nil {
+				msg.SystemFields = &agent.SystemFields{Sections: msg.Sections}
+			}
+			state.Apply(&msg)
 			continue
 		}
 		filtered = append(filtered, history[i])

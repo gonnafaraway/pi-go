@@ -22,6 +22,7 @@ type Tools interface {
 type Journal interface{ Append(agent.Message) error }
 
 type Chat struct {
+	initialSystem             func() string
 	usageStart                int
 	awaitingUsage             bool
 	maxTurns                  int
@@ -215,6 +216,9 @@ func (c *Chat) loop(ctx context.Context, pending []Input, emit func(agent.Event)
 			}
 			if text == "" {
 				return errors.New("empty prompt")
+			}
+			if err := c.recordInitialSystem(emit); err != nil {
+				return err
 			}
 			content := append(agent.Text(text), input.Images...)
 			if err := c.record(agent.Message{Role: "user", Content: content}, emit); err != nil {

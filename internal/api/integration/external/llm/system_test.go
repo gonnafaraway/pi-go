@@ -9,6 +9,22 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 )
 
+func TestReplayedPromptIsNotDuplicated(t *testing.T) {
+	c := Client{System: "current"}
+	system := agent.Message{Role: "system", SystemFields: &agent.SystemFields{
+		Sections:   json.RawMessage(`{"preamble":"current"}`),
+		ToolsAdded: []json.RawMessage{json.RawMessage(`{"name":"unregistered"}`)},
+	}}
+	history := []agent.Message{system, {Role: "user", Content: agent.Text("go")}}
+	for range 2 {
+		filtered := c.replaySystem(history)
+		if c.System != "current" || len(filtered) != 1 || filtered[0].Role != "user" ||
+			len(history[0].ToolsAdded) != 1 {
+			t.Fatal("duplicated prompt or mutated history")
+		}
+	}
+}
+
 func TestCollapseTranscriptSystem(t *testing.T) {
 	var history []agent.Message
 	raw := `[{"role":"system","content":"start","sections":{"z":"old","a":"keep","b":"delete"},"toolsAdded":[{"name":"unregistered"}]},

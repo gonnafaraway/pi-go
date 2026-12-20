@@ -262,7 +262,12 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 		o.ExplicitThinking,
 	)
 	o.Provider, o.Model, o.Thinking = choice.Provider, choice.ID, choice.Thinking
-	if !o.Resume && o.Thinking != "" && (o.ExplicitThinking || o.Thinking != "off") {
+	if o.Mode == "rpc" {
+		c.SetInitialSystem(control.SystemPrompt)
+		if err := log.SaveModel(o.Provider, o.Model, o.Thinking); err != nil {
+			return err
+		}
+	} else if !o.Resume && o.Thinking != "" && (o.ExplicitThinking || o.Thinking != "off") {
 		if err = log.SaveThinking(o.Thinking); err != nil {
 			return err
 		}

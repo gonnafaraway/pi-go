@@ -135,7 +135,7 @@ func TestRPCWorkflow(t *testing.T) {
 		}
 	}
 	state := send("get_state")
-	if state["messageCount"] != float64(4) || send("get_last_assistant_text")["text"] != "Local reply" {
+	if state["messageCount"] != float64(5) || send("get_last_assistant_text")["text"] != "Local reply" {
 		t.Fatal(state)
 	}
 	entries, ok := send("get_fork_messages")["messages"].([]any)

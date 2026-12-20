@@ -69,6 +69,11 @@ func (s *server) sessionCommand(r request) (any, error) {
 		false,
 		false,
 	)
+	if r.Type == "new_session" && choice.Provider != "" && choice.ID != "" {
+		if err := next.SaveModel(choice.Provider, choice.ID, choice.Thinking); err != nil {
+			return nil, err
+		}
+	}
 	s.state.Provider, s.state.Model, s.state.Thinking = choice.Provider, choice.ID, choice.Thinking
 	removed := s.queue.Clear()
 	if len(removed.Steering)+len(removed.FollowUp) > 0 {

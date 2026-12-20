@@ -78,6 +78,8 @@ async function checkSessions(client, events, dir) {
     assert.equal(original.sessionName, "RPC test");
     const messages = await client.getMessages();
     assert.equal(original.messageCount, messages.length);
+    assert.deepEqual(messages.map(m => m.role),
+        ["system", "user", "assistant", "user", "assistant", "user", "assistant"]);
     assert.equal(messages.find(m => m.role === "user").content[0].text, "first");
     if (process.env.PI_TEST_RPC_DEBUG) console.error("roles", messages.map(m => [m.role, m.stopReason]), Object.keys(messages[0]));
     const stats = await client.getSessionStats();
@@ -102,6 +104,8 @@ async function checkSessions(client, events, dir) {
     assert.deepEqual((await client.getForkMessages()).map(m => m.text), ["first"]);
     assert.deepEqual(await client.newSession(original.sessionFile), { cancelled: false });
     assert.equal((await client.getMessages()).length, 0);
+    assert.deepEqual((await client.getEntries()).entries.slice(0, 2).map(e => e.type),
+        ["model_change", "thinking_level_change"]);
     assert.deepEqual(await client.switchSession(original.sessionFile), { cancelled: false });
     assert.equal((await client.getState()).sessionId, original.sessionId);
     assert.deepEqual(await client.getMessages(), messages);
@@ -189,6 +193,10 @@ async function check(npmCLI) {
     try {
         await client.start();
         if (process.env.PI_TEST_RPC_DEBUG) console.error("connected", npmCLI ? "Pi" : "Go", (await client.getState()).model?.id);
+        const initial = await client.getEntries();
+        assert.deepEqual(initial.entries.map(e => e.type), ["model_change", "thinking_level_change"]);
+        assert.equal(initial.entries[0].modelId, "chat-a");
+        assert.deepEqual(await client.getMessages(), []);
         for (const prompt of ["first", "second"]) {
             const events = await client.promptAndWait(prompt, undefined, 5000);
             assert.equal(events.at(-2).type, "agent_end");
@@ -207,7 +215,17 @@ async function check(npmCLI) {
         const { entries } = await client.getEntries();
         assert.equal(entries.filter(e => e.message?.role === "user").length, 2);
         assert.equal(all.filter(e => e.type === "entry_appended").length, 0);
-        if (process.env.PI_TEST_RPC_DEBUG) console.error("entries", entries.map(e => e.type));
+        const system = entries.find(e => e.message?.role === "system")?.message;
+        assert(system?.sections?.preamble);
+        assert.equal(entries.filter(e => e.message?.role === "system").length, 1);
+        assert(system.toolsAdded.some(t => t.name === "bash" && t.parameters && t.description));
+        assert.deepEqual(entries.slice(0, 3).map(e => e.type), ["model_change", "thinking_level_change", "message"]);
+        if (process.env.PI_TEST_RPC_DEBUG) {
+            console.error("entries", entries.map(e => e.type), "system", JSON.stringify({
+                sections: Object.keys(system?.sections ?? {}), tool: Object.keys(system?.toolsAdded?.[0] ?? {}),
+                content: typeof system?.content, size: system?.content?.length,
+            }));
+        }
         const waiting = once(provider, "waiting", { signal: AbortSignal.timeout(5000) });
         const cancelled = client.collectEvents(5000);
         await client.prompt("cancel");
