@@ -100,7 +100,7 @@ The Go key map recognizes **all 90 action names** in the pinned Pi source. The o
 
 In `/tree` use Ctrl+O to cycle through five filters, Ctrl+Left or Ctrl+Right to fold or navigate branches, Shift+L to edit a label and Shift+T to toggle its timestamp. Save the initial `treeFilterMode` in `/settings`. Ctrl+Up and Ctrl+Down jump between user prompts.
 
-Ctrl+V pastes a clipboard image or text. On Windows, Alt+V also works. The image reader uses Windows PowerShell, `pngpaste` on macOS, `wl-paste` on Wayland or `xclip` on X11. Delete the image marker before submitting to omit that attachment. Clipboard images are limited to 32 MiB before resizing.
+Ctrl+V pastes a clipboard image or text. On macOS, Finder file selections take priority. Pi-go inserts one path per line in a prompt and quotes paths in a `!` shell command. It reads file URLs through AppKit using the system `osascript` command. On Windows, Alt+V also works. The image reader uses Windows PowerShell, `pngpaste` on macOS, `wl-paste` on Wayland or `xclip` on X11. Delete the image marker before submitting to omit that attachment. Clipboard images are limited to 32 MiB before resizing.
 
 Use `/hotkeys` to inspect active full-screen shortcuts and `/reload` to reread the theme and `<agent-dir>/keybindings.json`. Supported action names accept a key, a list of alternatives or an empty list to disable the shortcut. Ctrl+Shift+F (also Ctrl+F on Windows and WSL) searches the transcript. Enter and Shift+Enter move through matches. Escape returns to the draft.
 

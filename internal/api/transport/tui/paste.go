@@ -29,6 +29,7 @@ type pasteResult struct {
 	id    uint64
 	image pastedImage
 	text  string
+	files []string
 	err   error
 }
 
@@ -39,6 +40,12 @@ func (s *screen) pasteClipboard() tea.Cmd {
 	id, ctx := s.pasteID, s.ctx
 	return func() tea.Msg {
 		result := pasteResult{id: id}
+		if runtime.GOOS == "darwin" {
+			result.files, result.err = clipboardFiles(ctx)
+			if result.err != nil || len(result.files) > 0 {
+				return result
+			}
+		}
 		data, err := clipboardPNG(ctx)
 		if err != nil {
 			result.err = err
@@ -140,6 +147,9 @@ func (s *screen) acceptPaste(v pasteResult) tea.Cmd {
 	if v.err != nil {
 		s.status = "Clipboard unavailable: " + safe(v.err.Error())
 		return nil
+	}
+	if len(v.files) > 0 {
+		v.text = pathsAtCursor(s.snapshot(), v.files)
 	}
 	if v.image.block.Type == "image" {
 		if s.cancel != nil {
