@@ -70,6 +70,11 @@ func (c Client) Stream(
 	m, err := c.Complete(ctx, h, tools, nil)
 	if err == nil {
 		c.updates.finish(m)
+	} else if ctx.Err() != nil {
+		// Keep the latest text snapshot for the journal without finalizing any tool.
+		partial := c.updates.partial
+		partial.Usage = m.Usage
+		m = partial
 	}
 	return m, err
 }

@@ -142,10 +142,11 @@ func (c *Chat) SetTurnLimit(limit int) error {
 
 // Continue retries an interrupted model turn without duplicating any input or tool call.
 func (c *Chat) Continue(ctx context.Context, emit func(agent.Event), next func(bool) []Input) error {
-	if len(c.history) == 0 {
+	history := modelHistory(c.history)
+	if len(history) == 0 {
 		return errors.New("cannot continue an empty conversation")
 	}
-	role := c.history[len(c.history)-1].Role
+	role := history[len(history)-1].Role
 	if role != "user" && role != "toolResult" {
 		return fmt.Errorf("cannot continue from message role %q", role)
 	}
@@ -227,6 +228,9 @@ func (c *Chat) loop(ctx context.Context, pending []Input, emit func(agent.Event)
 			return err
 		}
 		m, err := c.completeTurn(ctx, emit)
+		if errors.Is(ctx.Err(), context.Canceled) {
+			return c.recordAborted(m, emit)
+		}
 		if err != nil {
 			return fmt.Errorf("complete turn: %w", err)
 		}

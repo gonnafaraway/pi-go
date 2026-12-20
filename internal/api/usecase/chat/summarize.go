@@ -51,6 +51,7 @@ func (c *Chat) summarize(ctx context.Context, messages []agent.Message, purpose,
 	if c.model == nil {
 		return Summary{}, errors.New("no model available for summarization")
 	}
+	messages = modelHistory(messages)
 	transcript := make([]agent.Message, len(messages))
 	for i, m := range messages {
 		transcript[i] = m

@@ -151,8 +151,8 @@ func (c *controller) Select(provider, id string) (rpc.Model, error) {
 }
 
 func (c *controller) Levels() []string {
-	if c.client.API == "anthropic-messages" || c.client.API == "mistral-conversations" {
-		return c.CurrentModel().ThinkingLevels()
+	if m, ok := c.registry.LookupChat(c.client.Provider, c.client.Model); ok {
+		return m.ThinkingLevels()
 	}
 	return []string{"off", "minimal", "low", "medium", "high", "xhigh", "max"}
 }

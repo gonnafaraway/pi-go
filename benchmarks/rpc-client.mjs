@@ -58,8 +58,13 @@ async function checkControls(client) {
     const next = await client.cycleModel();
     assert(next.model.id && next.model.id !== "chat-a");
     assert.equal((await client.getState()).model.id, next.model.id);
+    assert.deepEqual(await client.getAvailableThinkingLevels(), ["off"]);
+    await client.setThinkingLevel("high");
+    assert.equal((await client.getState()).thinkingLevel, "off");
+    assert.equal(await client.cycleThinkingLevel(), null);
     assert.equal((await client.setModel("fixture", "chat-a")).id, "chat-a");
     const levels = await client.getAvailableThinkingLevels();
+    assert.deepEqual(levels, ["off", "minimal", "low", "medium", "high"]);
     assert(levels.includes("off"));
     await client.setThinkingLevel("off");
     const cycled = await client.cycleThinkingLevel();
@@ -77,7 +82,9 @@ async function checkSessions(client, events, dir) {
     if (process.env.PI_TEST_RPC_DEBUG) console.error("roles", messages.map(m => [m.role, m.stopReason]), Object.keys(messages[0]));
     const stats = await client.getSessionStats();
     assert.equal(stats.sessionId, original.sessionId);
-    assert.equal(stats.assistantMessages, messages.filter(m => m.role === "assistant").length);
+    assert.equal(stats.assistantMessages, 3);
+    assert.equal(messages.at(-1).stopReason, "aborted");
+    assert.equal(messages.at(-1).errorMessage, "Request aborted");
     const forks = await client.getForkMessages();
     assert.deepEqual(forks.slice(0, 2).map(m => m.text), ["first", "second"]);
     const { entries, leafId } = await client.getEntries();
@@ -153,7 +160,7 @@ async function check(npmCLI) {
     });
     provider.listen(0, "127.0.0.1");
     await once(provider, "listening");
-    const model = id => ({ id, name: id, reasoning: true, input: ["text"], contextWindow: 65536, maxTokens: 1024 });
+    const model = id => ({ id, name: id, reasoning: id === "chat-a", input: ["text"], contextWindow: 65536, maxTokens: 1024 });
     const fixture = {
         api: "openai-completions",
         apiKey: "fixture",
@@ -211,6 +218,9 @@ async function check(npmCLI) {
         await client.abort();
         const events = await cancelled;
         assert.deepEqual(events.at(-1), { type: "agent_settled", aborted: true });
+        const turn = events.find(e => e.type === "turn_end");
+        assert.equal(turn.message.stopReason, "aborted");
+        assert.equal(events.at(-2).messages.at(-1).stopReason, "aborted");
         const queue = events.filter(e => e.type === "queue_update");
         assert.deepEqual(queue.at(-1), { type: "queue_update", steering: [], followUp: [] });
         assert.equal((await client.getState()).isStreaming, false);
