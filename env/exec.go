@@ -74,6 +74,20 @@ func shellArgs(shell, command string) []string {
 	return nil
 }
 
+func (q commandOptions) environment() ([]string, error) {
+	environ := []string{}
+	if q.InheritEnv == nil || *q.InheritEnv {
+		environ = os.Environ()
+	}
+	for k, v := range q.Env {
+		if k == "" || strings.ContainsAny(k, "=\x00") || strings.ContainsRune(v, 0) {
+			return nil, errors.New("invalid environment variable")
+		}
+		environ = append(environ, k+"="+v)
+	}
+	return environ, nil
+}
+
 func execFrame(parent context.Context, id uint32, q operation, send func(Frame) error) Frame {
 	sink := &outputSink{id: id, send: send, window: q.Window, spill: q.Spill}
 	fail := func(code, msg string) Frame {
@@ -100,15 +114,9 @@ func execFrame(parent context.Context, id uint32, q operation, send func(Frame) 
 		ctx, cancel = context.WithTimeout(parent, time.Duration(min(*q.TimeoutMS, 2147483647))*time.Millisecond)
 		defer cancel()
 	}
-	environ := []string{}
-	if q.InheritEnv == nil || *q.InheritEnv {
-		environ = os.Environ()
-	}
-	for k, v := range q.Env {
-		if k == "" || strings.ContainsAny(k, "=\x00") {
-			return fail("EINVAL", "invalid environment variable")
-		}
-		environ = append(environ, k+"="+v)
+	environ, err := q.environment()
+	if err != nil {
+		return fail("EINVAL", err.Error())
 	}
 	var cmd *exec.Cmd
 	if len(args) == 0 {

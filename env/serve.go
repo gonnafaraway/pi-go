@@ -20,6 +20,8 @@ type (
 	object    = map[string]any
 	operation struct {
 		Targets            []WatchTarget
+		Cols, Rows         int
+		Target             uint32
 		MaxDirectories     *int
 		PollIntervalMS     int64
 		Query              *string
@@ -94,7 +96,7 @@ func hello() object {
 		"driveCwds": map[string]string{},
 		"pid":       os.Getpid(),
 		"exe":       exe,
-		"features":  []string{"listFiles", "search", "watch"},
+		"features":  []string{"listFiles", "search", "watch", "pty"},
 	}
 	if platform == "windows" {
 		result["dataHome"] = os.Getenv("LOCALAPPDATA")
@@ -364,6 +366,7 @@ func Serve(ctx context.Context, in io.ReadCloser, out io.Writer, token string) e
 	}()
 	var jobs sync.WaitGroup
 	var running sync.Map
+	terminals := &terminalSet{active: make(map[uint32]*activeTerminal)}
 	defer func() { cancel(); jobs.Wait() }()
 	ready := false
 	for {
@@ -400,7 +403,7 @@ func Serve(ctx context.Context, in io.ReadCloser, out io.Writer, token string) e
 			err = syscall.EINVAL
 		} else {
 			if q.Op == "listFiles" || q.Op == "exec" || q.Op == "scanLines" || q.Op == "searchQuery" ||
-				q.Op == "watch" {
+				q.Op == "watch" || q.Op == "pty" {
 				search := fs.searches[q.Handle]
 				file := fs.handles[q.Handle]
 				task, abort := context.WithCancelCause(ctx)
@@ -413,6 +416,8 @@ func Serve(ctx context.Context, in io.ReadCloser, out io.Writer, token string) e
 					defer running.Delete(f.ID)
 					var response Frame
 					switch q.Op {
+					case "pty":
+						response = terminals.run(task, f.ID, q, send)
 					case "watch":
 						response = watchFrame(task, f.ID, q, send)
 					case "exec":
@@ -430,7 +435,12 @@ func Serve(ctx context.Context, in io.ReadCloser, out io.Writer, token string) e
 				})
 				continue
 			}
-			result, reply.Data, err = fs.run(q, f.Data)
+			switch q.Op {
+			case "ptyWrite", "ptyResize", "ptyForeground":
+				result, err = terminals.control(q, f.Data)
+			default:
+				result, reply.Data, err = fs.run(q, f.Data)
+			}
 			if q.Op == "hello" && err == nil {
 				ready = true
 			}

@@ -12,7 +12,7 @@ The CLI builds as a native executable. Basic agent and file operations run witho
 
 The [session interoperability test](benchmarks/README.md#session-interoperability) passes one Pi v3 file between Pi 1.10.0 and Go twice. It covers **11 entry types**, including branch summaries, context edits and a second compaction. Only tools registered in the current process are available to the model.
 
-The original Pi RPC client exercised **33 commands** against both CLIs. The original file watcher also ran against the Go environment daemon. The Windows suite covered **37 packages**, including hidden WebView2 launches with disposable profiles. Ubuntu under WSL covered **36 packages**. Both platforms passed separate race-detector runs. [Test scope and remaining differences](docs/port.md) explain what these checks cover.
+The original Pi RPC client exercised **33 commands** against both CLIs. The original file watcher and interactive terminal also ran against the Go environment daemon. The Windows suite covered **37 packages**, including hidden WebView2 launches with disposable profiles. Ubuntu under WSL covered **36 packages**. Both platforms passed separate race-detector runs. [Test scope and remaining differences](docs/port.md) explain what these checks cover.
 
 ### Compared with upstream Pi
 
@@ -391,6 +391,14 @@ for change := range watcher.Changes() {
 ```
 
 The default directory budget is 10,000. Windows and known network or FUSE file systems on Linux default to polling every two seconds. Edits undone between snapshots can be missed. Other hosts prefer native notifications with snapshot reconciliation. Connection loss, native fallback or a slow consumer can produce `overflow`. Local tests use the original TypeScript watcher against the Go daemon and the Go client against a loopback OpenSSH connection. See [the reproduction steps](docs/port.md#file-watcher-compatibility).
+
+### Interactive terminals
+
+Use `conn.OpenTerminal(ctx, env.TerminalOptions{CWD: dir, Cols: 100, Rows: 30, OnData: onData})` on a trusted daemon. The same method works on `*env.Remote` over SSH. Omit `Argv` for the user's shell or specify a program and arguments. The callback receives raw terminal bytes and their offset. Return promptly so other requests can progress. Treat terminal control sequences as untrusted output.
+
+Call `term.WriteInput(ctx, data)`, `term.Resize(ctx, cols, rows)` or `term.Foreground(ctx)` to control it. `term.Wait(ctx)` returns the exit code after output delivery. Cancelling just the wait leaves the program running. `term.Close()`, cancelling the opening context or losing the connection ends the terminal. The client never replays input after reconnecting. This implementation uses a Unix PTY or Windows ConPTY. Windows reports an unknown foreground job. Persistent terminals and reattachment remain open.
+
+### Local environment service
 
 Use `env.Start(ctx, executable)` to launch a trusted local daemon or `env.Connect` for an existing duplex stream. Call `conn.Tools(cwd, "read", "edit", "write", "bash")` and pass the result to `pi.New` or `durable.Options.Tools`. Select `powershell` on Windows. Close the connection when finished. The working directory does not restrict filesystem access. Reads and edits are limited to 32 MiB, and remote writes are not atomic.
 

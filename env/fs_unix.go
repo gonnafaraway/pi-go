@@ -12,7 +12,7 @@ func identity(stat os.FileInfo) (uint64, uint64) {
 	if !ok {
 		return 0, 0
 	}
-	return uint64(raw.Dev), uint64(raw.Ino)
+	return uint64(raw.Dev), uint64(raw.Ino) //nolint:unconvert // Field widths and signedness depend on the target OS.
 }
 
 func syncDirectory(path string) error {

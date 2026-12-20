@@ -183,11 +183,18 @@ func TestOpenSSHLoopback(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer watcher.Stop()
+	disconnected, err := remote.OpenTerminal(ctx, terminalFixture(t))
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := tools.connection.Close(); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(project, "during-disconnect"), []byte("change"), 0o600); err != nil {
 		t.Fatal(err)
+	}
+	if _, err := disconnected.Wait(ctx); err == nil || ctx.Err() != nil {
+		t.Fatal("terminal survived lost connection", err)
 	}
 	value, err := tools.Execute(ctx, "read", []byte(`{"path":"sample"}`))
 	if err != nil || value != "Привет" {
@@ -201,6 +208,7 @@ func TestOpenSSHLoopback(t *testing.T) {
 	}
 	waitPath(t, watcher, filepath.Join(project, "sample"))
 	watcher.Stop()
+	checkRemoteTerminal(t, ctx, remote)
 	if err := remote.Close(); err != nil {
 		t.Fatal(err)
 	}

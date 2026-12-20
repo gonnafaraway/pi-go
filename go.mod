@@ -15,7 +15,9 @@ require (
 	github.com/bmatcuk/doublestar/v4 v4.9.1
 	github.com/charmbracelet/colorprofile v0.4.3
 	github.com/charmbracelet/x/ansi v0.12.0
+	github.com/charmbracelet/x/conpty v0.2.0
 	github.com/charmbracelet/x/term v0.2.2
+	github.com/creack/pty v1.1.24
 	github.com/dop251/goja v0.0.0-20261218234239-9cb56fad7b37
 	github.com/evanw/esbuild v0.28.2
 	github.com/fastschema/qjs v0.0.6
