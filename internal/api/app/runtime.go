@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
@@ -184,6 +185,9 @@ func prepareRuntime(
 		o.MCP = strings.Join(paths, string(os.PathListSeparator))
 	}
 	files := mcp.Files{Paths: o.MCP, AgentDir: o.AgentDir}
+	if !o.ExplicitMCP && slices.Contains(o.ResourceDirs, ".pi") {
+		files.ProjectFile = filepath.Join(".pi", "mcp.json")
+	}
 	var set *mcp.Set
 	var session *mcp.Session
 	if interactive && o.MCP != "" {

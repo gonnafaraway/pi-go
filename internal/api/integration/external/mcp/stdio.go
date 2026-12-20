@@ -21,22 +21,24 @@ import (
 )
 
 type config struct {
-	auth                  AuthProvider
-	OAuth                 oauthSettings
-	callbacks             callbacks
-	literal               bool
-	source                string
-	Exposure, Description string
-	ToolExposure          rules `json:"toolExposure,omitempty"`
-	Protocol              string
-	Timeout               int
-	URL                   string
-	Headers               map[string]string
-	Command, CWD          string
-	Args                  []string
-	Env                   map[string]string
-	Enabled               *bool
-	ShareRoots            *bool `json:"shareRoots,omitempty"`
+	auth                       AuthProvider
+	OAuth                      oauthSettings
+	callbacks                  callbacks
+	literal                    bool
+	source                     string
+	override                   string
+	sourceEntry, overrideEntry json.RawMessage
+	Exposure, Description      string
+	ToolExposure               rules `json:"toolExposure,omitempty"`
+	Protocol                   string
+	Timeout                    int
+	URL                        string
+	Headers                    map[string]string
+	Command, CWD               string
+	Args                       []string
+	Env                        map[string]string
+	Enabled                    *bool
+	ShareRoots                 *bool `json:"shareRoots,omitempty"`
 }
 type server struct {
 	incoming      incomingRequests
@@ -83,8 +85,9 @@ type object = map[string]any
 // Files separates trusted server configuration from the user's credential directory.
 // Project files can define servers but never select where tokens are persisted.
 type Files struct {
-	Paths    string
-	AgentDir string
+	Paths       string
+	AgentDir    string
+	ProjectFile string
 }
 
 func newToolSet(local chat.Tools) *Set {
@@ -116,7 +119,7 @@ func (set *Set) load(files Files) (map[string]config, error) {
 			return nil, err
 		}
 		var cfg struct {
-			MCPServers         map[string]config
+			MCPServers         map[string]json.RawMessage
 			AutoEnableCodemode *bool
 		}
 		if err = json.Unmarshal(b, &cfg); err != nil {
@@ -125,8 +128,13 @@ func (set *Set) load(files Files) (map[string]config, error) {
 		if cfg.AutoEnableCodemode != nil {
 			set.auto = cfg.AutoEnableCodemode
 		}
-		for name, spec := range cfg.MCPServers {
+		for name, raw := range cfg.MCPServers {
+			var spec config
+			if err := json.Unmarshal(raw, &spec); err != nil {
+				return nil, fmt.Errorf("%s: server %q: %w", path, name, err)
+			}
 			spec.source = path
+			spec.sourceEntry = raw
 			if old, ok := servers[name]; ok && spec.Command == "" && spec.URL == "" {
 				if spec.Enabled != nil {
 					old.Enabled = spec.Enabled
@@ -137,6 +145,8 @@ func (set *Set) load(files Files) (map[string]config, error) {
 				if spec.ToolExposure != nil {
 					old.ToolExposure = spec.ToolExposure
 				}
+				old.override = path
+				old.overrideEntry = raw
 				spec = old
 			}
 			if files.AgentDir != "" && spec.canSignIn() {

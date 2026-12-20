@@ -79,6 +79,29 @@ func (files Files) Inspect(ctx context.Context) ([]Status, error) {
 
 // Edit atomically replaces one entry, preserving other servers and ordered rules.
 func Edit(path, name string, entry map[string]any) error {
+	return changeServer(path, name, func(previous json.RawMessage) (json.RawMessage, error) {
+		if entry == nil {
+			if previous == nil {
+				return nil, fmt.Errorf("unknown MCP server %q", name)
+			}
+			return nil, nil
+		}
+		raw, err := json.Marshal(entry)
+		if err != nil {
+			return nil, err
+		}
+		var spec config
+		if err := json.Unmarshal(raw, &spec); err != nil {
+			return nil, err
+		}
+		if !validExposure(spec.Exposure) {
+			return nil, errors.New("invalid MCP exposure")
+		}
+		return raw, nil
+	})
+}
+
+func changeServer(path, name string, change func(json.RawMessage) (json.RawMessage, error)) error {
 	doc := map[string]json.RawMessage{}
 	servers := map[string]json.RawMessage{}
 	data, err := os.ReadFile(path)
@@ -94,24 +117,15 @@ func Edit(path, name string, entry map[string]any) error {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	if entry == nil {
-		if _, ok := servers[name]; !ok {
-			return fmt.Errorf("unknown MCP server %q", name)
-		}
+
+	updated, err := change(servers[name])
+	if err != nil {
+		return err
+	}
+	if updated == nil {
 		delete(servers, name)
 	} else {
-		raw, err := json.Marshal(entry)
-		if err != nil {
-			return err
-		}
-		var spec config
-		if err = json.Unmarshal(raw, &spec); err != nil {
-			return err
-		}
-		if !validExposure(spec.Exposure) {
-			return errors.New("invalid MCP exposure")
-		}
-		servers[name] = raw
+		servers[name] = updated
 	}
 	doc["mcpServers"], err = json.Marshal(servers)
 	if err != nil {

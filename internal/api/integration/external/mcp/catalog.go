@@ -59,21 +59,9 @@ func (p *server) listTools(ctx context.Context) (*listing, error) {
 				out.descriptions = append(out.descriptions, t)
 				continue
 			}
-			key := invalidToolChar.ReplaceAllString("mcp__"+p.name+"__"+t.Name, "_")
-			if _, ok := out.names[key]; ok {
-				return nil, fmt.Errorf("duplicate tool %q", key)
+			if err := out.register(p, t, p.exposure); err != nil {
+				return nil, err
 			}
-			mode := p.rules.mode(t.Name, p.exposure)
-			if mode == "direct" && !declarable(t.InputSchema) {
-				mode = "codemode"
-			}
-			out.info = append(out.info, ToolInfo{Name: t.Name, Exposure: mode, Description: t.Description})
-			if mode == "hidden" {
-				continue
-			}
-			out.names[key] = t.Name
-			out.modes[key] = mode
-			out.tools = append(out.tools, agent.Tool{Name: key, Description: t.Description, Parameters: t.InputSchema})
 		}
 		if page.NextCursor == "" {
 			return out, nil
@@ -84,6 +72,26 @@ func (p *server) listTools(ctx context.Context) (*listing, error) {
 		seen[page.NextCursor] = true
 		params["cursor"] = page.NextCursor
 	}
+}
+
+func (out *listing) register(p *server, t ToolDescription, exposure string) error {
+	out.descriptions = append(out.descriptions, t)
+	key := invalidToolChar.ReplaceAllString("mcp__"+p.name+"__"+t.Name, "_")
+	if _, ok := out.names[key]; ok {
+		return fmt.Errorf("duplicate tool %q", key)
+	}
+	mode := p.rules.mode(t.Name, exposure)
+	if mode == "direct" && !declarable(t.InputSchema) {
+		mode = "codemode"
+	}
+	out.info = append(out.info, ToolInfo{Name: t.Name, Exposure: mode, Description: t.Description})
+	if mode == "hidden" {
+		return nil
+	}
+	out.names[key] = t.Name
+	out.modes[key] = mode
+	out.tools = append(out.tools, agent.Tool{Name: key, Description: t.Description, Parameters: t.InputSchema})
+	return nil
 }
 
 func (s *Set) merge(p *server, data *listing) error {

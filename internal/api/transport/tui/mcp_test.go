@@ -96,7 +96,7 @@ func TestMCPServerAndToolPicker(t *testing.T) {
 	s.Update(tea.PasteMsg{Content: "local"})
 	key(tea.KeyEnter)
 	server := s.picker
-	if server == nil || len(server.visible) != 2 || server.visible[0].id != "tools" ||
+	if server == nil || len(server.visible) != 4 || server.visible[0].id != "tools" ||
 		!strings.Contains(server.command, "stdio") {
 		t.Fatal(server)
 	}
@@ -127,5 +127,36 @@ func TestMCPServerAndToolPicker(t *testing.T) {
 	}
 	if cmd := key(tea.KeyEnter); cmd == nil || s.picker != nil || control.called != "" {
 		t.Fatal("expected deferred sign-in")
+	}
+}
+
+func TestMCPExposureSelection(t *testing.T) {
+	log := new(session.Log)
+	control := new(testMCP)
+	s := newScreen(t.Context(), env.Options{}, chat.New(echo{}, echo{}, log, nil), log, control)
+	s.submit("/mcp", false)
+	root := s.picker
+	server := MCPServer{Name: "docs", State: "connected", Exposure: "deferred", ProjectOverride: true}
+	s.openMCPServer(root, server)
+	actions := s.picker
+	if actions.visible[len(actions.visible)-1].id != "disable-project" {
+		t.Fatal(actions)
+	}
+	actions.selectRow("exposure")
+	p := s.picker
+	if p.visible[p.cursor].id != "deferred" || len(p.visible) != 3 {
+		t.Fatal(p)
+	}
+	if p.selectRow("deferred") != nil || s.picker != actions {
+		t.Fatal("unchanged exposure should return to server menu")
+	}
+	actions.selectRow("exposure")
+	if s.picker.selectRow("direct") == nil || s.picker != nil || control.called != "" {
+		t.Fatal("expected deferred update")
+	}
+	server.State = "disabled"
+	s.openMCPServer(root, server)
+	if len(s.picker.visible) != 2 || s.picker.visible[0].id != "enable" || s.picker.visible[1].id != "enable-project" {
+		t.Fatal(s.picker)
 	}
 }

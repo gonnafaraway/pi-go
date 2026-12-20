@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/gonnafaraway/pi-go/internal/api/usecase/chat"
 )
@@ -17,22 +18,25 @@ import (
 // between turns. Use the configuration the user already trusted at startup.
 // Only an explicit reload can introduce new commands, URLs or headers.
 type Session struct {
-	Set      *Set
-	ctx      context.Context
-	dir      string
-	specs    map[string]config
-	failures map[string]string
-	pending  map[string][sha256.Size]byte
+	Set         *Set
+	ctx         context.Context
+	dir         string
+	projectFile string
+	specs       map[string]config
+	failures    map[string]string
+	pending     map[string][sha256.Size]byte
 }
 
 type ServerState struct {
-	Name      string
-	State     string
-	Tools     int
-	Inventory []ToolInfo
-	Transport string
-	Exposure  string
-	OAuth     bool
+	Name            string
+	State           string
+	Tools           int
+	Inventory       []ToolInfo
+	Transport       string
+	Exposure        string
+	OAuth           bool
+	ProjectOverride bool
+	InProject       bool
 }
 
 func connectionState(err error) string {
@@ -51,7 +55,14 @@ func (files Files) OpenSession(ctx context.Context, local chat.Tools) (*Session,
 	if err != nil {
 		return nil, err
 	}
-	s := &Session{Set: set, ctx: ctx, dir: files.AgentDir, specs: specs, failures: make(map[string]string)}
+	s := &Session{
+		Set:         set,
+		ctx:         ctx,
+		dir:         files.AgentDir,
+		projectFile: files.ProjectFile,
+		specs:       specs,
+		failures:    make(map[string]string),
+	}
 	if _, err := set.connect(ctx, specs, s.failures); err != nil {
 		return nil, err
 	}
@@ -150,8 +161,15 @@ func (s *Session) Servers() []ServerState {
 			transport = "HTTP"
 		}
 		rows = append(rows, ServerState{
-			Name: name, State: state, Tools: len(inventory[name]), Inventory: inventory[name],
-			Transport: transport, Exposure: rules(nil).mode("", c.Exposure), OAuth: c.canSignIn(),
+			Name:            name,
+			State:           state,
+			Tools:           len(inventory[name]),
+			Inventory:       inventory[name],
+			Transport:       transport,
+			Exposure:        rules(nil).mode("", c.Exposure),
+			OAuth:           c.canSignIn(),
+			ProjectOverride: s.canOverride(c),
+			InProject:       s.projectFile != "" && (c.source == s.projectFile || c.override == s.projectFile),
 		})
 	}
 	return rows
@@ -159,10 +177,15 @@ func (s *Session) Servers() []ServerState {
 
 func (s *Session) Manage(ctx context.Context, action, name string, prompt LoginPrompt) error {
 	c, ok := s.specs[name]
-	if !ok || c.Enabled != nil && !*c.Enabled {
+	if !ok || c.Enabled != nil && !*c.Enabled && action != "enable" && action != "enable-project" {
 		return fmt.Errorf("unknown or disabled MCP server %q", name)
 	}
+	if strings.HasPrefix(action, "exposure:") {
+		return s.changeExposure(name, c, strings.TrimPrefix(action, "exposure:"))
+	}
 	switch action {
+	case "disable", "enable", "disable-project", "enable-project":
+		return s.setEnabled(name, c, strings.HasPrefix(action, "enable"), strings.HasSuffix(action, "-project"))
 	case "login", "logout":
 		if !c.canSignIn() {
 			return errors.New("OAuth requires an HTTP server without an Authorization header")
@@ -195,7 +218,10 @@ func (s *Session) Manage(ctx context.Context, action, name string, prompt LoginP
 func (s *Session) reconnect(ctx context.Context, name string, c config) error {
 	current := s.Set
 	next := newToolSet(current.local)
-	err := next.add(ctx, name, c)
+	var err error
+	if c.Enabled == nil || *c.Enabled {
+		err = next.add(ctx, name, c)
+	}
 	if ctx.Err() != nil {
 		next.Close()
 		return ctx.Err()

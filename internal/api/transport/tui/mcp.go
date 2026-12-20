@@ -16,12 +16,13 @@ type MCPTool struct {
 }
 
 type MCPServer struct {
-	Transport, Exposure string
-	Inventory           []MCPTool
-	Name                string
-	State               string
-	Tools               int
-	OAuth               bool
+	ProjectOverride, InProject bool
+	Transport, Exposure        string
+	Inventory                  []MCPTool
+	Name                       string
+	State                      string
+	Tools                      int
+	OAuth                      bool
 }
 
 type mcpControl interface {
@@ -124,6 +125,15 @@ func (s *screen) mcp(arg string) tea.Cmd {
 		}
 		return nil
 	}
+	return s.runMCP(action, name)
+}
+
+func (s *screen) runMCP(action, name string) tea.Cmd {
+	control, ok := s.model.(mcpControl)
+	if !ok {
+		s.status = "MCP management unavailable"
+		return nil
+	}
 	cmd := &mcpCommand{control: control, ctx: s.ctx, action: action, name: name}
 	return tea.Exec(cmd, func(err error) tea.Msg { return mcpResult{name, action, err} })
 }
@@ -150,7 +160,10 @@ func (s *screen) openMCPServer(parent *treePicker, server MCPServer) {
 	title := oneLine(server.Name + "  ·  " + server.Transport + "  ·  " + server.State + "  ·  " + server.Exposure)
 	var rows []treeRow
 	if server.State == "disabled" {
-		rows = append(rows, treeRow{"back", "Disabled in the current configuration. Return to servers"})
+		rows = append(rows, treeRow{"enable", "Enable  ·  " + server.saveLocation()})
+		if server.ProjectOverride {
+			rows = append(rows, treeRow{"enable-project", "Enable in this project"})
+		}
 	} else {
 		if server.OAuth && server.State == "needs-auth" {
 			rows = append(rows, treeRow{"login", "Sign in"})
@@ -166,19 +179,60 @@ func (s *screen) openMCPServer(parent *treePicker, server MCPServer) {
 				treeRow{"logout", "Sign out and remove saved credentials"},
 			)
 		}
+		rows = append(
+			rows,
+			treeRow{"exposure", "Change tool exposure  ·  " + server.Exposure},
+			treeRow{"disable", "Disable  ·  " + server.saveLocation()},
+		)
+		if server.ProjectOverride {
+			rows = append(rows, treeRow{"disable-project", "Disable in this project"})
+		}
 	}
 	p := &treePicker{command: title, previous: parent, rows: rows, visible: rows}
 	p.selectRow = func(action string) tea.Cmd {
 		switch action {
-		case "back":
-			s.picker = parent
+		case "exposure":
+			s.openMCPExposure(p, server)
 		case "tools":
 			s.openMCPTools(p, server)
 		default:
 			s.picker = nil
-			return s.mcp(action + " " + server.Name)
+			return s.runMCP(action, server.Name)
 		}
 		return nil
+	}
+	s.picker = p
+}
+
+func (server MCPServer) saveLocation() string {
+	if server.InProject {
+		return "save to project mcp.json"
+	}
+	return "save to source mcp.json"
+}
+
+func (s *screen) openMCPExposure(parent *treePicker, server MCPServer) {
+	rows := []treeRow{
+		{"codemode", "codemode  ·  Call from scripts"},
+		{"deferred", "deferred  ·  Load with tool_search before direct calls"},
+		{"direct", "direct  ·  Declare tools to the model immediately"},
+	}
+	p := &treePicker{
+		command: "Exposure of " + oneLine(server.Name), previous: parent, rows: rows, visible: rows,
+		hint: "Enter to " + server.saveLocation() + "   Esc back",
+	}
+	for i, row := range rows {
+		if row.id == server.Exposure {
+			p.cursor = i
+		}
+	}
+	p.selectRow = func(mode string) tea.Cmd {
+		if mode == server.Exposure {
+			s.picker = parent
+			return nil
+		}
+		s.picker = nil
+		return s.runMCP("exposure:"+mode, server.Name)
 	}
 	s.picker = p
 }
@@ -204,6 +258,10 @@ func (s *screen) mcpDone(result mcpResult) {
 	switch {
 	case result.err != nil:
 		s.status = safe(result.err.Error())
+	case strings.HasPrefix(result.action, "disable"):
+		s.status = "Disabled MCP server " + safe(result.name)
+	case strings.HasPrefix(result.action, "exposure:"):
+		s.status = "Updated tool exposure for " + safe(result.name)
 	case result.action == "logout":
 		s.status = "Removed MCP credentials for " + safe(result.name)
 	default:
