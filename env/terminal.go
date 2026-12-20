@@ -7,6 +7,7 @@ import (
 	"io"
 	"slices"
 	"sync"
+	"time"
 )
 
 // TerminalOptions describes an interactive program on the daemon host. Omitting
@@ -18,6 +19,7 @@ type TerminalOptions struct {
 	Env        map[string]string
 	InheritEnv *bool
 	Cols, Rows int
+	Keep       *TerminalKeep
 	OnData     func(data []byte, offset int64)
 }
 
@@ -30,25 +32,34 @@ type TerminalForeground struct {
 // Terminal is bound to the connection that started it. It is never replayed
 // on a replacement connection.
 type Terminal struct {
-	PID    int
-	conn   *Connection
-	id     uint32
-	stop   context.CancelFunc
-	done   chan struct{}
-	writes sync.Mutex
-	exit   int
-	err    error
+	PID      int
+	Kept     string
+	Attached *TerminalAttached
+	scope    string
+	conn     *Connection
+	id       uint32
+	stop     context.CancelFunc
+	done     chan struct{}
+	writes   sync.Mutex
+	exit     int
+	err      error
 }
 
 // OpenTerminal returns after the daemon reports the PID. The context owns
-// the lifetime of the program, including after this function returns.
+// the attachment. A kept program continues after cancellation.
 func (c *Connection) OpenTerminal(ctx context.Context, o TerminalOptions) (*Terminal, error) {
 	if c.Hello.OS == "windows" && !slices.Contains(c.Hello.Features, "pty") {
 		return nil, &Error{Code: "not_supported", Message: "daemon does not support Windows terminals"}
 	}
-	run, stop := context.WithCancel(ctx)
-	t := &Terminal{conn: c, done: make(chan struct{}), stop: stop}
 	params := object{"cwd": o.CWD, "cols": o.Cols, "rows": o.Rows}
+	var scope string
+	if o.Keep != nil {
+		if err := c.requireKept(); err != nil {
+			return nil, err
+		}
+		scope = o.Keep.Scope
+		params["keep"] = o.Keep
+	}
 	if o.Argv != nil {
 		params["argv"] = o.Argv
 	}
@@ -58,8 +69,16 @@ func (c *Connection) OpenTerminal(ctx context.Context, o TerminalOptions) (*Term
 	if o.InheritEnv != nil {
 		params["inheritEnv"] = *o.InheritEnv
 	}
+	return c.startAttachment(ctx, "pty", scope, params, o.OnData)
+}
+
+func (c *Connection) startAttachment(
+	ctx context.Context, op, scope string, params object, onData func([]byte, int64),
+) (*Terminal, error) {
+	run, stop := context.WithCancel(ctx)
+	t := &Terminal{conn: c, done: make(chan struct{}), stop: stop, scope: scope}
 	started := make(chan struct{})
-	go t.follow(run, started, params, o.OnData)
+	go t.follow(run, started, op, params, onData)
 	select {
 	case <-started:
 		return t, nil
@@ -74,13 +93,21 @@ func (c *Connection) OpenTerminal(ctx context.Context, o TerminalOptions) (*Term
 	}
 }
 
-func (t *Terminal) follow(ctx context.Context, started chan struct{}, params object, onData func([]byte, int64)) {
+func (t *Terminal) follow(
+	ctx context.Context,
+	started chan struct{},
+	op string,
+	params object,
+	onData func([]byte, int64),
+) {
 	defer close(t.done)
 	defer t.stop()
 	var result struct{ ExitCode int }
 	var offset int64
-	_, t.err = t.conn.Call(ctx, "pty", params, nil, &result, func(f Frame) {
+	_, t.err = t.conn.Call(ctx, op, params, nil, &result, func(f Frame) {
 		var e struct {
+			TerminalAttached
+			Kept   string
 			Kind   string
 			PID    int
 			Offset *int64
@@ -89,9 +116,14 @@ func (t *Terminal) follow(ctx context.Context, started chan struct{}, params obj
 			return
 		}
 		switch e.Kind {
-		case "started":
+		case "started", "attached":
 			if t.id == 0 && e.PID > 0 {
-				t.id, t.PID = f.ID, e.PID
+				t.id, t.PID, t.Kept = f.ID, e.PID, e.Kept
+				if e.Kind == "attached" {
+					t.Kept, _ = params["id"].(string)
+					t.Attached = &e.TerminalAttached
+					offset = e.From
+				}
 				close(started)
 			}
 		case "output":
@@ -125,8 +157,19 @@ func (t *Terminal) Wait(ctx context.Context) (int, error) {
 	}
 }
 
-// Close requests cancellation without waiting for the daemon to reply.
-func (t *Terminal) Close() error { t.stop(); return nil }
+// Detach leaves a kept terminal running and cancels an ordinary one.
+func (t *Terminal) Detach() { t.stop() }
+
+// Close terminates the program and discards any kept output. Use Detach to reconnect later.
+func (t *Terminal) Close() error {
+	if t.Kept == "" {
+		t.Detach()
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	return t.conn.CloseTerminal(ctx, t.scope, t.Kept)
+}
 
 func (t *Terminal) control(ctx context.Context, op string, params object, data []byte, out any) error {
 	select {

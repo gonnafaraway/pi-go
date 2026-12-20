@@ -12,13 +12,16 @@ import (
 const terminalWriteChunk = 1 << 20
 
 type terminalSet struct {
-	mu     sync.Mutex
-	active map[uint32]*activeTerminal
+	mu         sync.Mutex
+	active     map[uint32]*activeTerminal
+	links      map[uint32]*holderLink
+	executable string
 }
 
 type activeTerminal struct {
-	device *nativeTerminal
-	input  chan []byte
+	device  *nativeTerminal
+	input   chan []byte
+	stopped chan struct{}
 }
 
 func validSize(cols, rows int) bool {
@@ -29,11 +32,19 @@ func validSize(cols, rows int) bool {
 // daemon's protocol reader while another operation waits for cancellation.
 func (s *terminalSet) control(q operation, data []byte) (object, error) {
 	s.mu.Lock()
+	if link := s.links[q.Target]; link != nil {
+		s.mu.Unlock()
+		return link.control(q, data)
+	}
 	defer s.mu.Unlock()
 	t := s.active[q.Target]
 	if t == nil {
 		return nil, syscall.EBADF
 	}
+	return t.control(q, data)
+}
+
+func (t *activeTerminal) control(q operation, data []byte) (object, error) {
 	switch q.Op {
 	case "ptyWrite":
 		if len(data) > terminalWriteChunk {
@@ -62,21 +73,14 @@ func (s *terminalSet) run(ctx context.Context, id uint32, q operation, send func
 		raw, _ := json.Marshal(failure(err))
 		return Frame{Type: Failure, ID: id, JSON: raw}
 	}
-	if !validSize(q.Cols, q.Rows) || !filepath.IsAbs(q.CWD) || q.Argv != nil && (len(q.Argv) == 0 || q.Argv[0] == "") {
-		return fail(syscall.EINVAL)
-	}
 	if ctx.Err() != nil {
 		return fail(ctx.Err())
 	}
-	environ, err := q.environment()
+	t, err := spawnTerminal(q)
 	if err != nil {
-		return fail(syscall.EINVAL)
+		return fail(err)
 	}
-	device, err := startTerminal(q, environ)
-	if err != nil {
-		return fail(&Error{Code: "spawn_error", Message: err.Error()})
-	}
-	t := &activeTerminal{device: device, input: make(chan []byte, 16)}
+	device := t.device
 	s.mu.Lock()
 	s.active[id] = t
 	s.mu.Unlock()
@@ -85,30 +89,13 @@ func (s *terminalSet) run(ctx context.Context, id uint32, q operation, send func
 	if err != nil {
 		device.kill()
 	}
-	var ioJobs sync.WaitGroup
-	ioJobs.Go(t.writeInput)
-	drained := make(chan struct{})
-	activity := make(chan struct{}, 1)
-	ioJobs.Go(func() {
-		defer close(drained)
-		t.readOutput(id, send, activity)
+	exit, waitErr := t.run(ctx, func(data []byte) error {
+		return send(Frame{Type: Event, ID: id, JSON: []byte(`{"kind":"output"}`), Data: data})
+	}, func() {
+		s.mu.Lock()
+		delete(s.active, id)
+		s.mu.Unlock()
 	})
-	killed := make(chan struct{})
-	stop := context.AfterFunc(ctx, func() {
-		device.kill()
-		close(killed)
-	})
-	exit, waitErr := device.wait()
-	if !stop() {
-		<-killed
-	}
-	s.mu.Lock()
-	delete(s.active, id)
-	close(t.input)
-	s.mu.Unlock()
-	drainTerminal(ctx, drained, activity)
-	_ = device.Close()
-	ioJobs.Wait()
 	if err != nil {
 		return fail(err)
 	}
@@ -122,22 +109,67 @@ func (s *terminalSet) run(ctx context.Context, id uint32, q operation, send func
 	return Frame{Type: Result, ID: id, JSON: raw}
 }
 
+func spawnTerminal(q operation) (*activeTerminal, error) {
+	if !validSize(q.Cols, q.Rows) || !filepath.IsAbs(q.CWD) || q.Argv != nil && (len(q.Argv) == 0 || q.Argv[0] == "") {
+		return nil, syscall.EINVAL
+	}
+	environ, err := q.environment()
+	if err != nil {
+		return nil, syscall.EINVAL
+	}
+	device, err := startTerminal(q, environ)
+	if err != nil {
+		return nil, &Error{Code: "spawn_error", Message: err.Error()}
+	}
+	return &activeTerminal{device: device, input: make(chan []byte, 16), stopped: make(chan struct{})}, nil
+}
+
+func (t *activeTerminal) run(ctx context.Context, emit func([]byte) error, remove func()) (int, error) {
+	device := t.device
+	var ioJobs sync.WaitGroup
+	ioJobs.Go(t.writeInput)
+	drained := make(chan struct{})
+	activity := make(chan struct{}, 1)
+	ioJobs.Go(func() {
+		defer close(drained)
+		t.readOutput(emit, activity)
+	})
+	killed := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() {
+		device.kill()
+		close(killed)
+	})
+	exit, waitErr := device.wait()
+	if !stop() {
+		<-killed
+	}
+	remove()
+	close(t.stopped)
+	drainTerminal(ctx, drained, activity)
+	_ = device.Close()
+	ioJobs.Wait()
+	return exit, waitErr
+}
+
 func (t *activeTerminal) writeInput() {
-	for data := range t.input {
-		if _, err := t.device.Write(data); err != nil {
+	for {
+		select {
+		case <-t.stopped:
 			return
+		case data := <-t.input:
+			if _, err := t.device.Write(data); err != nil {
+				return
+			}
 		}
 	}
 }
 
-func (t *activeTerminal) readOutput(id uint32, send func(Frame) error, activity chan<- struct{}) {
+func (t *activeTerminal) readOutput(emit func([]byte) error, activity chan<- struct{}) {
 	buffer := make([]byte, 32<<10)
-	frame := Frame{Type: Event, ID: id, JSON: []byte(`{"kind":"output"}`)}
 	for {
 		n, err := t.device.Read(buffer)
 		if n > 0 {
-			frame.Data = buffer[:n]
-			if send(frame) != nil {
+			if emit(buffer[:n]) != nil {
 				t.device.kill()
 				return
 			}

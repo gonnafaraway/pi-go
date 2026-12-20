@@ -20,7 +20,7 @@ registerHooks({
 });
 const { Connection } = await import(file("env/src/connection.ts"));
 const { RemoteWatcher } = await import(file("env/src/watch.ts"));
-const { openTerminal } = await import(file("env/src/terminal.ts"));
+const { openTerminal, attachTerminal, listTerminals, closeTerminal } = await import(file("env/src/terminal.ts"));
 const connection = new Connection({ command: [resolve(binary)] });
 const dir = await mkdtemp(join(tmpdir(), "pi-env-watch-"));
 const nested = join(dir, "проект");
@@ -29,6 +29,82 @@ const after = join(nested, "after.txt");
 let watcher;
 const events = [];
 const paths = () => events.flatMap(e => e.paths ?? []);
+async function checkKeptTerminal() {
+    const scope = "test/" + dir;
+    const tag = { branch: "ветка", tab: 5 };
+    const first = new Connection({ command: [resolve(binary)] });
+    let id;
+    try {
+        const program = `
+            process.stdout.write("persistent-ready");
+            process.stdin.once("data", chunk => {
+                process.stdout.write("reconnected=" + chunk.toString().trim() + "\\n", () => process.exit(17));
+            });
+            setTimeout(() => process.exit(92), 12000);
+        `;
+        let output = "";
+        let offset = 0;
+        const terminal = await openTerminal(first, {
+            cwd: nested, argv: [process.execPath, "-e", program], cols: 80, rows: 24,
+            keep: { scope, tag },
+            onData(bytes, at) {
+                assert.equal(at, offset);
+                offset += bytes.length;
+                output += Buffer.from(bytes).toString();
+            },
+        });
+        id = terminal.kept;
+        assert.match(id, /^[a-z2-7]{12}$/);
+        const deadline = Date.now() + 7000;
+        while (!output.includes("persistent-ready")) {
+            assert(Date.now() < deadline, "kept program did not start " + JSON.stringify(output.slice(-300)));
+            await delay(20);
+        }
+        terminal.resize(101, 34);
+        await terminal.foreground();
+        const lost = terminal.exited.catch(error => error);
+        await first.close();
+        assert(await lost instanceof Error);
+        assert.deepEqual(await listTerminals(connection, scope + "-other"), []);
+        const [entry] = await listTerminals(connection, scope);
+        assert.equal(entry.id, id);
+        assert.equal(entry.pid, terminal.pid);
+        assert.equal(entry.exitCode, null);
+        assert.equal(entry.cols, 101);
+        assert.deepEqual(entry.tag, tag);
+        const chunks = [];
+        const replay = await attachTerminal(connection, {
+            scope, id, from: 0, onData(bytes) { chunks.push(bytes); },
+        });
+        assert.equal(replay.attached.skipped, 0);
+        assert(replay.attached.end >= offset);
+        let next = offset;
+        const live = await attachTerminal(connection, {
+            scope, id, from: offset, onData(bytes, at) {
+                assert.equal(at, next);
+                next += bytes.length;
+            },
+        });
+        live.write("again\r");
+        assert.deepEqual(await Promise.all([live.exited, replay.exited]), [17, 17]);
+        assert(Buffer.concat(chunks).toString().includes("reconnected=again"));
+        const [ended] = await listTerminals(connection, scope);
+        assert.equal(ended.end, next);
+        assert.equal(ended.exitCode, 17);
+        const late = await attachTerminal(connection, {
+            scope, id, from: next - 3, onData() {},
+        });
+        assert.equal(late.attached.from, next - 3);
+        assert.equal(await late.exited, 17);
+        await closeTerminal(connection, scope, id);
+        id = undefined;
+        assert.deepEqual(await listTerminals(connection, scope), []);
+        console.log("PASS: kept terminal across daemon exit, two readers, offsets, replay and cleanup");
+    } finally {
+        await first.close();
+        if (id) await closeTerminal(connection, scope, id);
+    }
+}
 async function checkTerminal() {
     const program = `
         if (!process.stdin.isTTY || !process.stdout.isTTY) process.exit(91);
@@ -104,6 +180,7 @@ try {
     assert.equal(events.length, count);
     console.log("PASS: original Pi RemoteWatcher, nested Unicode paths, exclusions, rename, stop and lstat");
     await checkTerminal();
+    await checkKeptTerminal();
 } finally {
     await watcher?.stop({});
     await connection.close();

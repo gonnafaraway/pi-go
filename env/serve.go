@@ -30,14 +30,18 @@ type (
 		StartLine, EndLine *uint64
 		ListOptions
 		commandOptions
-		Op, Path, To, Mode                       string
-		Protocol                                 int
-		Handle                                   int
-		Offset                                   *int64
-		Size                                     int64
-		Length, Max                              int
-		Append, Keep, NoFollow, Recursive, Force bool
-		Parents                                  *bool
+		Op, Path, To, Mode                 string
+		Protocol                           int
+		Handle                             int
+		Offset                             *int64
+		Size                               int64
+		Length, Max                        int
+		Append, NoFollow, Recursive, Force bool
+		Keep                               json.RawMessage
+		Scope                              *string
+		ID                                 string
+		From                               int64
+		Parents                            *bool
 	}
 )
 
@@ -169,6 +173,10 @@ func (fs *files) run(q operation, data []byte) (object, []byte, error) {
 		}
 		return empty, nil, errors.Join(file.Sync(), file.Close())
 	case "write":
+		var keep bool
+		if len(q.Keep) != 0 && json.Unmarshal(q.Keep, &keep) != nil {
+			return nil, nil, syscall.EINVAL
+		}
 		if q.Parents == nil || *q.Parents {
 			if err := mkdirParents(filepath.Dir(path)); err != nil {
 				return nil, nil, err
@@ -185,7 +193,7 @@ func (fs *files) run(q operation, data []byte) (object, []byte, error) {
 			return nil, nil, err
 		}
 		_, err = f.Write(data)
-		if err == nil && q.Keep {
+		if err == nil && keep {
 			return object{"handle": fs.keep(f)}, nil, nil
 		}
 		return empty, nil, errors.Join(err, f.Close())
@@ -314,7 +322,7 @@ func failure(err error) *Error {
 	for _, item := range []struct {
 		err  error
 		code string
-	}{{os.ErrNotExist, "ENOENT"}, {os.ErrExist, "EEXIST"}, {os.ErrPermission, "EACCES"}, {syscall.EINVAL, "EINVAL"}, {syscall.EBADF, "EBADF"}, {syscall.ENOTDIR, "ENOTDIR"}, {syscall.EISDIR, "EISDIR"}, {syscall.ELOOP, "ELOOP"}, {syscall.ENOTSUP, "ENOTSUP"}} {
+	}{{os.ErrNotExist, "ENOENT"}, {os.ErrExist, "EEXIST"}, {os.ErrPermission, "EACCES"}, {syscall.EINVAL, "EINVAL"}, {syscall.EBADF, "EBADF"}, {syscall.ENOTDIR, "ENOTDIR"}, {syscall.EISDIR, "EISDIR"}, {syscall.ELOOP, "ELOOP"}, {syscall.ENOTSUP, "ENOTSUP"}, {syscall.ENAMETOOLONG, "ENAMETOOLONG"}} {
 		if errors.Is(err, item.err) {
 			e.Code = item.code
 			break
@@ -326,6 +334,22 @@ func failure(err error) *Error {
 // Serve runs a trusted stdio file and command service. A token synchronizes the stream and
 // does not authenticate peers. The caller must provide an authenticated pipe.
 func Serve(ctx context.Context, in io.ReadCloser, out io.Writer, token string) error {
+	return serve(ctx, in, out, token, "")
+}
+
+// ServeDaemon enables kept terminals when this executable also implements the hold command.
+func ServeDaemon(ctx context.Context, in io.ReadCloser, out io.Writer, token string) error {
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	if runtime.GOOS != "windows" && runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+		exe = ""
+	}
+	return serve(ctx, in, out, token, exe)
+}
+
+func serve(ctx context.Context, in io.ReadCloser, out io.Writer, token, exe string) error {
 	if token == "" || strings.ContainsAny(token, "\r\n") {
 		return errors.New("invalid sync token")
 	}
@@ -366,7 +390,11 @@ func Serve(ctx context.Context, in io.ReadCloser, out io.Writer, token string) e
 	}()
 	var jobs sync.WaitGroup
 	var running sync.Map
-	terminals := &terminalSet{active: make(map[uint32]*activeTerminal)}
+	terminals := &terminalSet{
+		active:     make(map[uint32]*activeTerminal),
+		links:      make(map[uint32]*holderLink),
+		executable: exe,
+	}
 	defer func() { cancel(); jobs.Wait() }()
 	ready := false
 	for {
@@ -403,7 +431,7 @@ func Serve(ctx context.Context, in io.ReadCloser, out io.Writer, token string) e
 			err = syscall.EINVAL
 		} else {
 			if q.Op == "listFiles" || q.Op == "exec" || q.Op == "scanLines" || q.Op == "searchQuery" ||
-				q.Op == "watch" || q.Op == "pty" {
+				q.Op == "watch" || q.Op == "pty" || q.Op == "ptyAttach" || q.Op == "ptyList" || q.Op == "ptyClose" {
 				search := fs.searches[q.Handle]
 				file := fs.handles[q.Handle]
 				task, abort := context.WithCancelCause(ctx)
@@ -416,8 +444,12 @@ func Serve(ctx context.Context, in io.ReadCloser, out io.Writer, token string) e
 					defer running.Delete(f.ID)
 					var response Frame
 					switch q.Op {
-					case "pty":
-						response = terminals.run(task, f.ID, q, send)
+					case "pty", "ptyAttach", "ptyList", "ptyClose":
+						if q.Op == "pty" && len(q.Keep) == 0 {
+							response = terminals.run(task, f.ID, q, send)
+						} else {
+							response = terminals.kept(task, f, q, send)
+						}
 					case "watch":
 						response = watchFrame(task, f.ID, q, send)
 					case "exec":
@@ -443,6 +475,9 @@ func Serve(ctx context.Context, in io.ReadCloser, out io.Writer, token string) e
 			}
 			if q.Op == "hello" && err == nil {
 				ready = true
+				if exe != "" {
+					result["features"] = append(result["features"].([]string), "keptPty")
+				}
 			}
 		}
 		if err != nil {
