@@ -194,10 +194,10 @@ func (h *Harness) read(id string) (*checkpoint, error) {
 	return &c, nil
 }
 
-func (h *Harness) create(id, parent string, history []pi.Message, start int) error {
+func newCheckpoint(id, parent string, history []pi.Message, start int) (*checkpoint, error) {
 	identity, err := uuid.NewV7()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	state := &checkpoint{
 		Format: 1,
@@ -210,6 +210,14 @@ func (h *Harness) create(id, parent string, history []pi.Message, start int) err
 			Documents:       map[string]json.RawMessage{},
 			Results:         map[string]Result{},
 		},
+	}
+	return state, nil
+}
+
+func (h *Harness) create(id, parent string, history []pi.Message, start int) error {
+	state, err := newCheckpoint(id, parent, history, start)
+	if err != nil {
+		return err
 	}
 	return h.commit(state)
 }
@@ -323,7 +331,14 @@ func (c Conversation) Commit(fn func(map[string]json.RawMessage) error) error {
 	return h.commit(state)
 }
 
-func (c Conversation) Submit(input Input) (submission Submission, err error) {
+func (c Conversation) Submit(input Input) (Submission, error) {
+	return c.traceSubmission(input, c.submit)
+}
+
+func (c Conversation) traceSubmission(
+	input Input,
+	send func(Input) (Submission, error),
+) (submission Submission, err error) {
 	ctx := telemetry.Extract(c.h.ctx, input.Carrier)
 	err = telemetry.Trace(
 		ctx,
@@ -331,7 +346,7 @@ func (c Conversation) Submit(input Input) (submission Submission, err error) {
 		func(ctx context.Context, span *telemetry.Span) error {
 			input.Carrier = telemetry.Inject(ctx)
 			var submitErr error
-			submission, submitErr = c.submit(input)
+			submission, submitErr = send(input)
 			if submitErr == nil {
 				span.AddEvent("pi.durable.submission", telemetry.Attributes{"id": submission.ID()})
 			}
@@ -339,6 +354,17 @@ func (c Conversation) Submit(input Input) (submission Submission, err error) {
 		},
 	)
 	return submission, err
+}
+
+func validateInput(input Input) error {
+	if input.Text == "" && len(input.Images) == 0 {
+		return errors.New("empty submission")
+	}
+	if !slices.Contains([]string{"", "steer", "followUp", "reject"}, input.WhenBusy) {
+		return fmt.Errorf("unknown queue mode %q", input.WhenBusy)
+	}
+
+	return nil
 }
 
 func (c Conversation) submit(input Input) (Submission, error) {
@@ -352,11 +378,8 @@ func (c Conversation) submit(input Input) (Submission, error) {
 	if err != nil {
 		return Submission{}, err
 	}
-	if input.Text == "" && len(input.Images) == 0 {
-		return Submission{}, errors.New("empty submission")
-	}
-	if !slices.Contains([]string{"", "steer", "followUp", "reject"}, input.WhenBusy) {
-		return Submission{}, fmt.Errorf("unknown queue mode %q", input.WhenBusy)
+	if err := validateInput(input); err != nil {
+		return Submission{}, err
 	}
 	id := input.RequestID
 	if id == "" {

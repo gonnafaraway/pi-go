@@ -281,6 +281,10 @@ Import `github.com/gonnafaraway/pi-go/durable` and call `durable.Open(path, dura
 
 Use `h.Root().Submit(durable.Input{Text: prompt, RequestID: id})` and `submission.Wait(ctx)`. Call `h.Resume()` on reopen, or wait on `h.Root().Submission(id)`. Closing interrupts work and leaves pending checkpoints on disk. A cancelled wait only detaches its caller. Tools interrupted after their intent was committed return an error on recovery unless `ReplaySafe` explicitly allows repetition. A repeated model attempt can incur another charge. Use concurrency-safe model and tool adapters when multiple conversations share one harness.
 
+Use `parent.Spawn(durable.Input{Text: prompt, RequestID: id})` for an independent child with a fresh history. Within one parent, reusing an ID returns the same child and submission, even after restart. Each child runs concurrently and shares the configured model and tools. These tools may access the same files. Use separate working directories or read-only tools for work that could conflict.
+
+`durable.WaitAny(ctx, a, b)` reports a settled submission and its index. `durable.WaitAll(ctx, a, b)` returns both results in input order. Cancelling either wait leaves the children running. Call `a.Conversation().Abort()` to interrupt a child. `h.TaskGraph()` and `h.WatchTaskGraph(ctx, revision)` expose the current queued and active submissions without prompts or answers. An independent read-only harness can follow commits made by a writer.
+
 ## Authentication
 
 Run `/login` or `/logout` in a full-screen session and choose a provider. You can also type `/login openai`, `/login openrouter --api-key` or `/logout openai`. Enter API keys only at the separate hidden terminal prompt. The selected account reloads without restarting the session. Logout removes only the stored entry. Environment variables, custom endpoints and keys supplied at launch still apply.
