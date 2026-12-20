@@ -1,4 +1,5 @@
 /bin/
+/dist/
 /pi
 /pi.exe
 /pi-env

@@ -1,1 +1,3 @@
 internal/api/domain/catalog/models.json -text
+*.sh text eol=lf
+*.yml text eol=lf
