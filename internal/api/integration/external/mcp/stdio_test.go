@@ -83,7 +83,7 @@ func TestStdio(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	set, err := Connect(t.Context(), local, file)
+	set, err := (Files{Paths: file}).Connect(t.Context(), local)
 	if err != nil {
 		t.Fatal(err)
 	}

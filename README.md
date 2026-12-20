@@ -101,7 +101,7 @@ func review(ctx context.Context, model pi.Model, onEvent func(pi.Event)) error {
 | Area | Verified behavior |
 |---|---|
 | [RPC](docs/port.md#upstream-rpc-client-check) | Pi's original client exercised **33 commands** against both CLIs. |
-| [MCP](docs/port.md) | Six HTTP authentication scenarios match Pi, including rejected refresh and requests for additional permissions. |
+| [MCP](docs/port.md) | **6 HTTP authentication scenarios** match Pi. Pi and Go read each other's saved OAuth credentials in a temporary fixture. Six simultaneous 401 responses triggered one refresh. |
 | [Evaluations](evals/testdata/report.txt) | Text and JSON reports match Pi fixtures for three evaluation sets, including missing and duplicate observations. |
 | [Sessions](benchmarks/README.md#session-interoperability) | A two-way fixture covers **11 entry types**. Extensions can [veto a switch or supply a branch summary](docs/port.md#session-navigation). |
 | [Persistent terminals](docs/guide.md#interactive-terminals) | Pi's client reconnected after daemon exit on **Windows and Linux**. Two readers followed the same process, with up to **4 MiB** of replay per terminal. |

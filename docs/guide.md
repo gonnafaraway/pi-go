@@ -454,7 +454,18 @@ On `notifications/tools/list_changed`, pi-go reloads every page from the affecte
 
 When a stateful HTTP server supplies event IDs and an answer stream drops, pi-go requests the remaining events with `Last-Event-ID`. It never repeats the tool POST. A missing cursor, expired session or stateless protocol ends the affected call. The reconnect test interrupts a response twice and returns one temporary HTTP 503. It verifies one tool invocation, three resume requests and one final result.
 
-Use `pi mcp add docs --url https://example.com/mcp --bearer-token-env-var DOCS_TOKEN` or `pi mcp add files -- my-server --stdio`. Add `-l` to write project configuration. `pi mcp remove files` removes one entry. Neither operation connects to a server. `pi mcp list --json` connects to enabled servers, skips untrusted project configuration, and exits with an error on connection failure. OAuth client options can be saved but MCP browser sign-in is pending.
+Use `pi mcp add docs --url https://example.com/mcp --bearer-token-env-var DOCS_TOKEN` or `pi mcp add files -- my-server --stdio`. Add `-l` to write project configuration. `pi mcp remove files` removes one entry. Neither operation connects to a server. `pi mcp list --json` connects to enabled servers, skips untrusted project configuration, and exits with an error on connection failure. For a server using OAuth, omit the Authorization header and run the following commands in a build from this checkout.
+
+```sh
+pi mcp add docs --url https://example.com/mcp
+pi mcp login docs --timeout 300
+pi mcp list
+pi mcp logout docs
+```
+
+Open the URL printed by `login` in a browser on the same machine. The callback listens on loopback only. Sign-in uses S256 PKCE, checks the callback state and issuer, and reconnects to count available tools. Ordinary tool calls never prompt. They can reuse a saved token and refresh it once on a 401. Use `-l` to require a server from a trusted project. Credentials always stay in the user agent directory's `mcp-auth.json`, keyed by server name and URL. Logout removes the local entry. Revoke any grants at the provider separately.
+
+For a registered client, set `--oauth-client-id` and optionally `--oauth-callback-port`. Without an ID, pi-go requests dynamic registration under its own name. Use `--oauth-client-registration cimd` only for servers that support Pi's public client metadata documents. The client secret setting is stored as supplied in `mcp.json`. Keep secrets out of project files and shell history. Use HTTPS for all endpoints except local loopback fixtures.
 
 Pass `--mcp-config path/to/mcp.json` to connect to trusted stdio or HTTP servers. The file format is `{"mcpServers":{"demo":{"command":"my-server","args":[]}}}`. Servers inherit the environment and run with your permissions. Server tools use names like `mcp__demo__NAME`. By default they are callable inside codemode. Set `exposure` to `direct` to declare them immediately, `deferred` for discovery through `tool_search`, or `hidden` to block them. Use `toolExposure` for exact names or ordered wildcard overrides. Search results remain available on the current session branch. Use `--exclude-tools 'mcp__demo__delete*'` to block calls from both the model and scripts. Use `--no-mcp` or `--no-tools` to prevent server startup. An explicit configuration replaces discovered MCP files. Cancelling a stdio request terminates that server for the rest of the session.
 

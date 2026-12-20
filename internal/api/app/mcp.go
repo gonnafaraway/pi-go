@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gonnafaraway/pi-go/internal/api/env"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/external/mcp"
@@ -26,14 +27,15 @@ func mcpCommand(ctx context.Context, args []string, out io.Writer) error {
 	if len(args) == 0 || args[0] == "--help" {
 		_, err := fmt.Fprintln(
 			out,
-			"pi mcp add NAME [-l] (--url URL | -- COMMAND [ARG...])\npi mcp remove NAME [-l]\npi mcp list [--json]",
+			"pi mcp add NAME [-l] (--url URL | -- COMMAND [ARG...])\npi mcp remove NAME [-l]\npi mcp list [--json]\npi mcp login NAME [-l] [--timeout SECONDS]\npi mcp logout NAME [-l]",
 		)
 		return err
 	}
 	op := args[0]
-	if !slices.Contains([]string{"add", "remove", "list"}, op) {
+	if !slices.Contains([]string{"add", "remove", "list", "login", "logout"}, op) {
 		return fmt.Errorf("unknown MCP command %q", op)
 	}
+	timeout := 5 * time.Minute
 	var local, machine bool
 	var name, dir string
 	var command []string
@@ -59,6 +61,15 @@ func mcpCommand(ctx context.Context, args []string, out io.Writer) error {
 		}
 		if !strings.HasPrefix(k, "-") && name == "" {
 			name = k
+			continue
+		}
+		if k == "--timeout" && op == "login" && i+1 < len(args) {
+			i++
+			d, err := time.ParseDuration(args[i] + "s")
+			if err != nil || d <= 0 {
+				return errors.New("--timeout must be a positive number of seconds")
+			}
+			timeout = d
 			continue
 		}
 		if i+1 >= len(args) || op != "add" && k != "--agent-dir" {
@@ -95,6 +106,12 @@ func mcpCommand(ctx context.Context, args []string, out io.Writer) error {
 				return errors.New("invalid token variable")
 			}
 			headers["Authorization"] = "Bearer ${" + v + "}"
+		case "--oauth-scope":
+			oauth["scope"] = v
+		case "--oauth-callback-url":
+			oauth["callbackUrl"] = v
+		case "--oauth-auth-server-metadata-url":
+			oauth["authServerMetadataUrl"] = v
 		case "--oauth-client-registration":
 			if !slices.Contains([]string{"auto", "cimd", "dcr"}, v) {
 				return errors.New("invalid registration mode")
@@ -124,6 +141,33 @@ func mcpCommand(ctx context.Context, args []string, out io.Writer) error {
 	}
 	if strings.TrimSpace(name) == "" {
 		return errors.New("missing server name")
+	}
+	if op == "login" || op == "logout" {
+		if len(command) > 0 {
+			return errors.New("unexpected command")
+		}
+		files, err := mcpFiles(dir)
+		if err != nil {
+			return err
+		}
+		if op == "logout" {
+			if err := files.Logout(ctx, name, local); err != nil {
+				return err
+			}
+			_, err = fmt.Fprintf(out, "Signed out of MCP server %q.\n", name)
+			return err
+		}
+		ctx, cancel := context.WithTimeout(ctx, timeout)
+		defer cancel()
+		count, err := files.Login(ctx, name, local, func(link string) error {
+			_, err := fmt.Fprintf(out, "Open this URL in your browser to sign in to %q:\n%s\n", name, link)
+			return err
+		})
+		if err != nil {
+			return err
+		}
+		_, err = fmt.Fprintf(out, "Connected to MCP server %q (%d tools).\n", name, count)
+		return err
 	}
 	if local {
 		dir = ".pi"
@@ -164,10 +208,10 @@ func mcpCommand(ctx context.Context, args []string, out io.Writer) error {
 	return err
 }
 
-func listMCP(ctx context.Context, dir string, out io.Writer, machine bool) error {
+func mcpFiles(dir string) (mcp.Files, error) {
 	trusted, err := env.ProjectTrusted(dir)
 	if err != nil {
-		return err
+		return mcp.Files{}, err
 	}
 	var files []string
 	for _, root := range []string{dir, ".pi"} {
@@ -178,10 +222,18 @@ func listMCP(ctx context.Context, dir string, out io.Writer, machine bool) error
 		if _, err := os.Stat(path); err == nil {
 			files = append(files, path)
 		} else if !errors.Is(err, os.ErrNotExist) {
-			return err
+			return mcp.Files{}, err
 		}
 	}
-	rows, err := mcp.Inspect(ctx, strings.Join(files, string(os.PathListSeparator)))
+	return mcp.Files{Paths: strings.Join(files, string(os.PathListSeparator)), AgentDir: dir}, nil
+}
+
+func listMCP(ctx context.Context, dir string, out io.Writer, machine bool) error {
+	files, err := mcpFiles(dir)
+	if err != nil {
+		return err
+	}
+	rows, err := files.Inspect(ctx)
 	problems := []string{}
 	if err != nil {
 		problems = append(problems, err.Error())

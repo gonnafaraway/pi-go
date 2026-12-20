@@ -22,6 +22,7 @@ import (
 
 type config struct {
 	auth                  AuthProvider
+	OAuth                 oauthSettings
 	callbacks             callbacks
 	literal               bool
 	source                string
@@ -79,26 +80,33 @@ type Set struct {
 }
 type object = map[string]any
 
-func Connect(ctx context.Context, local chat.Tools, file string) (*Set, error) {
+// Files separates trusted server configuration from the user's credential directory.
+// Project files can define servers but never select where tokens are persisted.
+type Files struct {
+	Paths    string
+	AgentDir string
+}
+
+func (files Files) Connect(ctx context.Context, local chat.Tools) (*Set, error) {
 	set := &Set{
 		resources: map[string]*server{},
 		local:     local,
 		defs:      slices.Clone(local.Definitions()),
 		bindings:  map[string]binding{},
 	}
-	if file == "" {
+	if files.Paths == "" {
 		return set, nil
 	}
-	servers, err := set.load(file)
+	servers, err := set.load(files)
 	if err != nil {
 		return nil, err
 	}
 	return set.connect(ctx, servers)
 }
 
-func (set *Set) load(file string) (map[string]config, error) {
+func (set *Set) load(files Files) (map[string]config, error) {
 	servers := map[string]config{}
-	for _, path := range filepath.SplitList(file) {
+	for _, path := range filepath.SplitList(files.Paths) {
 		b, err := os.ReadFile(path)
 		if err != nil {
 			return nil, err
@@ -126,6 +134,13 @@ func (set *Set) load(file string) (map[string]config, error) {
 					old.ToolExposure = spec.ToolExposure
 				}
 				spec = old
+			}
+			if files.AgentDir != "" && spec.canSignIn() {
+				account, err := newAccount(files.AgentDir, name, spec)
+				if err != nil {
+					return nil, err
+				}
+				spec.auth = account.provider()
 			}
 			servers[name] = spec
 		}

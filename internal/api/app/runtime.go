@@ -165,7 +165,7 @@ func prepareRuntime(
 		}
 		o.MCP = strings.Join(paths, string(os.PathListSeparator))
 	}
-	set, err := mcp.Connect(ctx, local, o.MCP)
+	set, err := (mcp.Files{Paths: o.MCP, AgentDir: o.AgentDir}).Connect(ctx, local)
 	if err != nil {
 		return nil, err
 	}

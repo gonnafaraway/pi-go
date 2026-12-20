@@ -97,7 +97,7 @@ func TestHTTPServer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	set, err := Connect(t.Context(), local, path)
+	set, err := (Files{Paths: path}).Connect(t.Context(), local)
 	if err != nil {
 		t.Fatal(err)
 	}

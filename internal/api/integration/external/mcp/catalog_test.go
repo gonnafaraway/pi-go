@@ -35,7 +35,7 @@ func liveSet(t *testing.T, server object) *Set {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := Connect(t.Context(), local, file)
+	s, err := (Files{Paths: file}).Connect(t.Context(), local)
 	if err != nil {
 		t.Fatal(err)
 	}

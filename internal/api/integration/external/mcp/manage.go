@@ -30,7 +30,7 @@ type Status struct {
 }
 
 // Inspect isolates connection failures so a broken server cannot hide the others.
-func Inspect(ctx context.Context, files string) ([]Status, error) {
+func (files Files) Inspect(ctx context.Context) ([]Status, error) {
 	specs, err := new(Set).load(files)
 	if err != nil {
 		return nil, err
@@ -120,8 +120,12 @@ func Edit(path, name string, entry map[string]any) error {
 	if err != nil {
 		return err
 	}
+	return writePrivate(path, data)
+}
+
+func writePrivate(path string, data []byte) error {
 	dir := filepath.Dir(path)
-	if err = os.MkdirAll(dir, 0o700); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
 	f, err := os.CreateTemp(dir, ".mcp-*")
