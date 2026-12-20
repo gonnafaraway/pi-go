@@ -41,6 +41,10 @@ Build `go build -o ./bin/pi-env ./cmd/pi-env` and run `node --experimental-strip
 
 The Go tests cover native events, polling, overlapping targets, missing files, identical timestamps, directory limits, queue overflow and UTF-16 ordering. The loopback test drops the daemon and edits the watched directory while disconnected. After reconnect the first event requests a rescan, and a later write reports its path. Native backends on macOS and Linux still need runtime checks.
 
+### Strict tool limits
+
+The Anthropic Messages and Amazon Bedrock adapters recognize three Claude schema-limit messages on HTTP 400 validation errors. When retries are enabled and at least one preferred schema was sent in strict mode, they retry once with those optional constraints removed. Required strict schemas and local argument validation stay in effect. The shared retry controller remembers the decision for that session. An error after a stream starts never triggers this retry. Both paths are covered by local HTTP fixtures.
+
 ## Upstream RPC client check
 
 Build pi-go and run `node --experimental-strip-types benchmarks/rpc-client.mjs /path/to/pi /path/to/pi-go-binary /path/to/pi-bench` with Node.js 22.23.2, the pinned Pi source checkout and the [benchmark npm prefix](../benchmarks/README.md). Omit the prefix to exercise only Go. The script imports the original TypeScript RpcClient. A Node launcher forwards bytes to each CLI and records command names, which the test compares to the original RpcCommand union. Both clients use fresh profiles, a loopback provider, and an isolated Bash working directory.

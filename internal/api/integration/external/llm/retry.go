@@ -9,8 +9,9 @@ import (
 
 // RetryControl cancels only the current backoff, never the next request.
 type RetryControl struct {
-	mu   sync.Mutex
-	stop context.CancelFunc
+	mu           sync.Mutex
+	stop         context.CancelFunc
+	strictLimits map[string]bool
 }
 
 func (r *RetryControl) Abort() {

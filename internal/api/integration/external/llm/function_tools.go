@@ -11,6 +11,7 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/external/azure"
+	"github.com/gonnafaraway/pi-go/internal/api/integration/external/bedrock"
 	"github.com/gonnafaraway/pi-go/schema"
 )
 
@@ -68,6 +69,10 @@ func (c Client) addFunctionTools(body object, tools []agent.Tool, meta catalog.M
 	}
 	var reject func(string, any) bool
 	switch c.API {
+	case bedrock.API:
+		if c.Bedrock.ToolChoice == "none" {
+			return nil
+		}
 	case "anthropic-messages":
 		reject = anthropicUnsupported
 	case "openai-completions",
@@ -104,6 +109,12 @@ func (c Client) addFunctionTools(body object, tools []agent.Tool, meta catalog.M
 			}
 			fn["parametersJsonSchema"] = params
 			validated = validated || strict
+		case bedrock.API:
+			fn["inputSchema"] = object{"json": params}
+			if strict {
+				fn["strict"] = true
+			}
+			fn = object{"toolSpec": fn}
 		case "anthropic-messages":
 			fn["input_schema"] = anthropicInputSchema(params, strict)
 			if strict {
@@ -129,6 +140,10 @@ func (c Client) addFunctionTools(body object, tools []agent.Tool, meta catalog.M
 			}
 		}
 		defs = append(defs, fn)
+	}
+	if c.API == bedrock.API {
+		body["toolConfig"] = c.Bedrock.ToolConfig(defs)
+		return nil
 	}
 	if c.API == "google-generative-ai" || c.API == vertexAPI {
 		body["tools"] = []object{{"functionDeclarations": defs}}

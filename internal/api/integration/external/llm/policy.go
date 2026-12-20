@@ -19,9 +19,10 @@ type RetryPolicy struct {
 	MaxRetryDelay            time.Duration
 }
 type statusError struct {
-	message string
-	status  int
-	delay   time.Duration
+	strictLimit bool
+	message     string
+	status      int
+	delay       time.Duration
 }
 
 func (e *statusError) Error() string { return e.message }
@@ -126,8 +127,9 @@ func (c Client) providerDelay(err error, attempt int) (time.Duration, bool) {
 
 func (c Client) responseError(resp *http.Response, msg []byte) error {
 	return &statusError{
-		fmt.Sprintf("%s: %s: %s", c.Provider, resp.Status, msg),
-		resp.StatusCode,
-		retryAfter(resp.Header, time.Now()),
+		message:     fmt.Sprintf("%s: %s: %s", c.Provider, resp.Status, msg),
+		status:      resp.StatusCode,
+		delay:       retryAfter(resp.Header, time.Now()),
+		strictLimit: c.strictLimitResponse(resp, msg),
 	}
 }

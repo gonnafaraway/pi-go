@@ -39,7 +39,7 @@ type Request struct {
 	GovCloud bool
 }
 
-func (r Request) Build(history []agent.Message, tools []agent.Tool) (string, object, error) {
+func (r Request) Build(history []agent.Message) (string, object, error) {
 	messages, err := r.messages(history)
 	if err != nil {
 		return "", nil, err
@@ -63,9 +63,6 @@ func (r Request) Build(history []agent.Message, tools []agent.Tool) (string, obj
 		}
 		body["system"] = system
 	}
-	if len(tools) > 0 && r.ToolChoice != "none" {
-		body["toolConfig"] = r.toolConfig(tools)
-	}
 	if fields := r.reasoning(); fields != nil {
 		body["additionalModelRequestFields"] = fields
 	}
@@ -88,12 +85,8 @@ func (r Request) cachePoint() object {
 	return object{"cachePoint": point}
 }
 
-func (r Request) toolConfig(tools []agent.Tool) object {
-	list := make([]object, 0, len(tools))
-	for _, t := range tools {
-		spec := object{"name": t.Name, "description": t.Description, "inputSchema": object{"json": t.Parameters}}
-		list = append(list, object{"toolSpec": spec})
-	}
+// ToolConfig wraps prepared Bedrock tool specifications with the requested choice.
+func (r Options) ToolConfig(list []map[string]any) map[string]any {
 	config := object{"tools": list}
 	switch r.ToolChoice {
 	case "":

@@ -85,6 +85,9 @@ func (c Client) complete(
 			return agent.Message{}, err
 		}
 	}
+	if c.claudeTools() && c.Retry.overStrictLimit(c.SessionID) {
+		tools = withoutPreferredSampling(tools)
+	}
 	path, data, err := c.payload(history, tools, meta)
 	if err != nil {
 		return agent.Message{}, err
@@ -99,6 +102,14 @@ func (c Client) complete(
 	}
 	if !handled {
 		body, sendErr := c.send(ctx, history, path, data)
+		if sendErr != nil && !c.DisableRetry && ctx.Err() == nil && c.retryStrictLimit(sendErr, tools, meta) {
+			c.Retry.markStrictLimit(c.SessionID)
+			path, data, err = c.payload(history, withoutPreferredSampling(tools), meta)
+			if err != nil {
+				return agent.Message{}, err
+			}
+			body, sendErr = c.send(ctx, history, path, data)
+		}
 		if sendErr != nil {
 			return agent.Message{}, sendErr
 		}
@@ -207,7 +218,7 @@ func (c Client) payload(history []agent.Message, tools []agent.Tool, meta catalo
 			GovCloud: strings.Contains(c.BaseURL, ".us-gov-"),
 		}
 		var err error
-		path, body, err = input.Build(history, tools)
+		path, body, err = input.Build(history)
 		if err != nil {
 			return "", nil, err
 		}

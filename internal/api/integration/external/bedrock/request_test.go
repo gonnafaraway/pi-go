@@ -32,10 +32,13 @@ func TestBuild(t *testing.T) {
 			Content:    []agent.Block{{Type: "image", MIMEType: "image/png", Data: "YQ=="}},
 		},
 	}
-	_, body, err := r.Build(history, []agent.Tool{{Name: "read", Parameters: object{"type": "object"}}})
+	_, body, err := r.Build(history)
 	if err != nil {
 		t.Fatal(err)
 	}
+	body["toolConfig"] = r.ToolConfig(
+		[]object{{"toolSpec": object{"name": "read", "inputSchema": object{"json": object{"type": "object"}}}}},
+	)
 	rows := body["messages"].([]object)
 	if len(rows) != 2 || len(rows[1]["content"].([]object)) != 4 {
 		t.Fatal(rows)
