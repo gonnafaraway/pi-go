@@ -1,6 +1,7 @@
 package replica
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -93,7 +94,8 @@ func (d *Document) change(c *content, archive bool) error {
 	return nil
 }
 
-func applyWrite(docs map[int64]Document, seq int64, raw json.RawMessage) error {
+func (s *state) applyWrite(ctx context.Context, prior tableSet, seq int64, raw json.RawMessage) error {
+	docs := s.docs
 	var w write
 	if err := json.Unmarshal(raw, &w); err != nil {
 		return err
@@ -144,7 +146,7 @@ func applyWrite(docs map[int64]Document, seq int64, raw json.RawMessage) error {
 		}
 		docs[w.ID] = d
 	default:
-		return fmt.Errorf("unsupported store write %q", w.Kind)
+		return s.tables.apply(ctx, prior, w.Kind, raw)
 	}
 	return nil
 }

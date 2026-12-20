@@ -12,7 +12,7 @@ node --experimental-transform-types benchmarks/upstream.mjs ../pi-bench ../pi-re
 
 ## Chord synchronization fixtures
 
-Run `node --experimental-transform-types benchmarks/chord-sync.mjs ../pi-reference` from the repository root with the pinned Pi checkout. The script imports the original Chord encoder and decoder, resolves the two workspace dependencies from that same checkout, verifies both round trips and rewrites the binary fixtures in `chord/replica/testdata`. Run `go test -count=1 ./chord/replica` to check snapshot import, incremental edits, retransmission and rejected input.
+Run `node --experimental-transform-types benchmarks/chord-sync.mjs ../pi-reference` from the repository root with the pinned Pi checkout. The script imports the original Chord encoder and decoder, resolves the two workspace dependencies from that same checkout, verifies all four round trips and rewrites the binary fixtures in `chord/replica/testdata`. Run `go test -count=1 ./chord/replica` to check snapshot import, incremental edits, retransmission and rejected input. The mixed table and document fixtures include two commits. Tests exercise composite keys, JSON cell versions, column edits, filtered changes and rollback on a mismatched write count.
 
 ## CLI file read
 

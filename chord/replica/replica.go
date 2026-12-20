@@ -16,11 +16,11 @@ type state struct {
 	head   int64
 	nextID int64
 	docs   map[int64]Document
+	tables tableSet
 }
 
-// Replica is a read-only projection of a Chord document store. Imports are
+// Replica is a read-only projection of Chord documents and tables. Imports are
 // staged outside the lock and published once the entire body is verified.
-// Table writes are rejected, never silently skipped.
 type Replica struct {
 	mu      sync.RWMutex
 	current *state
@@ -81,11 +81,14 @@ func (r *Replica) publish(ctx context.Context, previous, next *state) error {
 // of a retransmitted batch are skipped.
 func (r *Replica) Apply(ctx context.Context, body io.Reader, to int64) error {
 	previous := r.read()
-	next := &state{docs: map[int64]Document{}, nextID: 1}
+	var prior tableSet
+	next := &state{docs: map[int64]Document{}, nextID: 1, tables: make(tableSet)}
 	if previous != nil {
 		next.head = previous.head
 		next.nextID = previous.nextID
 		next.docs = maps.Clone(previous.docs)
+		prior = previous.tables
+		next.tables = maps.Clone(prior)
 	}
 	err := DecodeBatch(ctx, body, func(c Commit) error {
 		if c.Seq > to {
@@ -101,7 +104,7 @@ func (r *Replica) Apply(ctx context.Context, body io.Reader, to int64) error {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			if err := applyWrite(next.docs, c.Seq, raw); err != nil {
+			if err := next.applyWrite(ctx, prior, c.Seq, raw); err != nil {
 				return fmt.Errorf("write %d: %w", i, err)
 			}
 		}

@@ -32,6 +32,8 @@ func DecodeSnapshot(ctx context.Context, r io.Reader, visit func(json.RawMessage
 
 type archive struct {
 	state
+	ctx      context.Context
+	table    string
 	manifest bool
 	ended    bool
 	count    int64
@@ -77,6 +79,19 @@ func (a *archive) accept(data json.RawMessage) error {
 		return errors.New("unexpected data after end of snapshot")
 	}
 	switch part.Kind {
+	case "table", "put", "index":
+		var item struct{ Table string }
+		if err := json.Unmarshal(data, &item); err != nil {
+			return err
+		}
+		if a.id != 0 || part.Kind == "table" && a.tables[item.Table] != nil ||
+			part.Kind != "table" && item.Table != a.table {
+			return errors.New("unexpected table archive order")
+		}
+		if err := a.tables.apply(a.ctx, nil, part.Kind, data); err != nil {
+			return err
+		}
+		a.table = item.Table
 	case "document.create":
 		if err := a.completeDocument(); err != nil {
 			return err
@@ -113,10 +128,10 @@ func (a *archive) accept(data json.RawMessage) error {
 	return nil
 }
 
-// Restore replaces the projection with a complete format 1 document archive.
+// Restore replaces the projection with a complete format 1 archive.
 func (r *Replica) Restore(ctx context.Context, body io.Reader) error {
 	before := r.read()
-	a := archive{state: state{docs: map[int64]Document{}}}
+	a := archive{ctx: ctx, state: state{docs: map[int64]Document{}, tables: make(tableSet)}}
 	if err := DecodeSnapshot(ctx, body, a.accept); err != nil {
 		return err
 	}
