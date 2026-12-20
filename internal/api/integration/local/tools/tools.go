@@ -196,7 +196,7 @@ func (w *output) String() string {
 }
 
 func (s Set) shell(ctx context.Context, name string, a args) (string, error) {
-	result, err := s.runShell(ctx, name, a)
+	result, err := s.runShell(ctx, name, a, nil)
 	if err != nil {
 		return "", err
 	}
@@ -215,20 +215,26 @@ type ShellResult = agent.ShellResult
 func (s Set) Shell(ctx context.Context, command string) (ShellResult, error) {
 	for _, def := range s.defs {
 		if def.Name == "bash" || def.Name == "powershell" {
-			return s.runShell(ctx, def.Name, args{Command: command})
+			return s.runShell(ctx, def.Name, args{Command: command}, nil)
 		}
 	}
 	return ShellResult{}, errors.New("shell disabled")
 }
 
 func (s Set) Bash(ctx context.Context, command string) (ShellResult, error) {
+	return s.StreamBash(ctx, command, nil)
+}
+
+// StreamBash publishes combined stdout and stderr while retaining the
+// bounded result and overflow file used by non-streaming callers.
+func (s Set) StreamBash(ctx context.Context, command string, emit func(string)) (ShellResult, error) {
 	if !slices.ContainsFunc(s.defs, func(t agent.Tool) bool { return t.Name == "bash" }) {
 		return ShellResult{}, errors.New("bash disabled")
 	}
-	return s.runShell(ctx, "bash", args{Command: command})
+	return s.runShell(ctx, "bash", args{Command: command}, emit)
 }
 
-func (s Set) runShell(ctx context.Context, name string, a args) (ShellResult, error) {
+func (s Set) runShell(ctx context.Context, name string, a args, emit func(string)) (ShellResult, error) {
 	if a.Command == "" {
 		return ShellResult{}, errors.New("missing command")
 	}
@@ -249,8 +255,8 @@ func (s Set) runShell(ctx context.Context, name string, a args) (ShellResult, er
 	cmd.WaitDelay = time.Second
 	var out shellOutput
 	defer out.close()
-	cmd.Stdout = &out
-	cmd.Stderr = &out
+	cmd.Stdout = out.stream(emit)
+	cmd.Stderr = cmd.Stdout
 	err = processgroup.Run(ctx, cmd)
 	if errors.Is(err, context.DeadlineExceeded) {
 		return ShellResult{}, fmt.Errorf("command timed out after %s: %w", timeout, err)

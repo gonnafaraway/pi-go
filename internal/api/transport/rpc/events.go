@@ -20,7 +20,16 @@ func (s *server) resetEntryOffset() {
 func (s *server) publishEntries() {
 	if log := s.state.Log; log != nil {
 		s.publishedEntries = log.WalkFrom(s.publishedEntries, func(entry *session.Entry) {
-			s.send(object{"type": "entry_appended", "entry": entry})
+			// Ordinary messages and session changes have their own events.
+			// Pi reserves entry_appended for extension and accounting entries.
+			switch entry.Type {
+			case "custom", "custom_message", "context_edit", "usage":
+				s.send(object{"type": "entry_appended", "entry": entry})
+			case "compaction":
+				if entry.FromHook {
+					s.send(object{"type": "entry_appended", "entry": entry})
+				}
+			}
 			if entry.Type == "session_info" && entry.Name != s.publishedName {
 				s.publishedName = entry.Name
 				s.send(object{"type": "session_info_changed", "name": entry.Name})

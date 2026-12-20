@@ -3,18 +3,42 @@ package tools
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"os"
 	"strings"
+
+	"golang.org/x/text/encoding/unicode"
+	"golang.org/x/text/transform"
 )
 
 // shellOutput keeps the tail in memory. On overflow it also persists the
 // complete stream so skipped diagnostics can be read with the read tool.
 type shellOutput struct {
+	decoder   io.WriteCloser
 	tail      []byte
 	file      *os.File
 	err       error
 	lines     int
 	truncated bool
+}
+
+type shellUpdate func(string)
+
+func (emit shellUpdate) Write(p []byte) (int, error) {
+	if len(p) > 0 {
+		emit(string(p))
+	}
+	return len(p), nil
+}
+
+func (w *shellOutput) stream(emit func(string)) io.Writer {
+	if emit == nil {
+		return w
+	}
+	// A process may split a multibyte character between writes. Decode before
+	// converting to JSON so the output stream does not gain replacement runes.
+	w.decoder = transform.NewWriter(shellUpdate(emit), unicode.UTF8.NewDecoder())
+	return io.MultiWriter(w, w.decoder)
 }
 
 func (w *shellOutput) Write(p []byte) (int, error) {
@@ -37,6 +61,9 @@ func (w *shellOutput) Write(p []byte) (int, error) {
 }
 
 func (w *shellOutput) close() {
+	if w.decoder != nil {
+		_ = w.decoder.Close()
+	}
 	if w.file != nil {
 		_ = w.file.Close()
 	}

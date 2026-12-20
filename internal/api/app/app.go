@@ -276,7 +276,7 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 			out,
 			c,
 			rpc.State{
-				Bash:       runtime.current.local.Bash,
+				Bash:       runtime.current.local.StreamBash,
 				AbortRetry: client.Retry.Abort,
 				Steering:   o.Steering,
 				FollowUp:   o.FollowUp,

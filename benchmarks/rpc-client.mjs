@@ -2,25 +2,131 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, rm } from "node:fs/promises";
+import { appendFileSync } from "node:fs";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createInterface } from "node:readline";
+import { setTimeout as delay } from "node:timers/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-// RpcClient starts its CLI with Node. Bridge bytes unmodified to the Go process.
+// RpcClient starts its CLI with Node. Bridge bytes unmodified to either implementation.
 if (process.argv[2] === "--mode") {
-    const child = spawn(process.env.PI_TEST_BINARY, process.argv.slice(2), {
+    const env = { HOME: process.cwd(), USERPROFILE: process.cwd(), NO_PROXY: "127.0.0.1" };
+    for (const k of ["PATH", "SystemRoot", "ComSpec", "TEMP", "TMP", "TMPDIR", "PATHEXT",
+        "ProgramFiles", "ProgramFiles(x86)", "WINDIR", "SystemDrive"]) {
+        if (process.env[k]) env[k] = process.env[k];
+    }
+    const args = process.argv.slice(2);
+    const original = process.env.PI_TEST_NPM_CLI;
+    if (original) args.unshift(original);
+    const child = spawn(original ? process.execPath : process.env.PI_TEST_BINARY, args, {
+        env, windowsHide: true,
         stdio: ["pipe", "pipe", "inherit"],
+    });
+    // Record names only. Forward the original request bytes, including IDs.
+    createInterface({ input: process.stdin, crlfDelay: Infinity }).on("line", line => {
+        appendFileSync("commands.txt", JSON.parse(line).type + "\n");
     });
     process.stdin.pipe(child.stdin);
     child.stdout.pipe(process.stdout);
     child.on("exit", code => process.exit(code ?? 1));
 } else {
-    await check();
+    const prefix = process.argv[4];
+    if (prefix) {
+        await check(resolve(prefix, "node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js"));
+    }
+    await check("");
 }
 
-async function check() {
+async function checkControls(client) {
+    await client.setSteeringMode("all");
+    await client.setFollowUpMode("one-at-a-time");
+    await client.setAutoCompaction(false);
+    await client.setAutoRetry(false);
+    await client.abortRetry();
+    const state = await client.getState();
+    assert.equal(state.steeringMode, "all");
+    assert.equal(state.followUpMode, "one-at-a-time");
+    assert.equal(state.autoCompactionEnabled, false);
+    await client.setAutoRetry(true);
+    await client.setAutoCompaction(true);
+    assert(Array.isArray(await client.getCommands()));
+    const available = await client.getAvailableModels();
+    assert(available.some(m => m.id === "chat-a" && m.provider === "fixture"));
+    const next = await client.cycleModel();
+    assert(next.model.id && next.model.id !== "chat-a");
+    assert.equal((await client.getState()).model.id, next.model.id);
+    assert.equal((await client.setModel("fixture", "chat-a")).id, "chat-a");
+    const levels = await client.getAvailableThinkingLevels();
+    assert(levels.includes("off"));
+    await client.setThinkingLevel("off");
+    const cycled = await client.cycleThinkingLevel();
+    assert.equal(cycled?.level, levels[1]);
+    assert.equal((await client.getState()).thinkingLevel, levels[1]);
+    await client.setThinkingLevel("off");
+}
+
+async function checkSessions(client, events, dir) {
+    const original = await client.getState();
+    assert.equal(original.sessionName, "RPC test");
+    const messages = await client.getMessages();
+    assert.equal(original.messageCount, messages.length);
+    assert.equal(messages.find(m => m.role === "user").content[0].text, "first");
+    if (process.env.PI_TEST_RPC_DEBUG) console.error("roles", messages.map(m => [m.role, m.stopReason]), Object.keys(messages[0]));
+    const stats = await client.getSessionStats();
+    assert.equal(stats.sessionId, original.sessionId);
+    assert.equal(stats.assistantMessages, messages.filter(m => m.role === "assistant").length);
+    const forks = await client.getForkMessages();
+    assert.deepEqual(forks.slice(0, 2).map(m => m.text), ["first", "second"]);
+    const { entries, leafId } = await client.getEntries();
+    const tree = await client.getTree();
+    assert.equal(tree.leafId, leafId);
+    assert(tree.tree.length > 0);
+    const tail = await client.getEntries(entries.at(-2).id);
+    assert.deepEqual(tail.entries.map(e => e.id), [entries.at(-1).id]);
+    const exported = await client.exportHtml(join(dir, "session.html"));
+    assert.match(await readFile(exported.path, "utf8"), /first/);
+    assert.deepEqual(await client.clone(), { cancelled: false });
+    assert.notEqual((await client.getState()).sessionId, original.sessionId);
+    assert.deepEqual(await client.getMessages(), messages);
+    assert.deepEqual(await client.fork(forks[1].entryId), { cancelled: false, text: "second" });
+    assert.deepEqual((await client.getForkMessages()).map(m => m.text), ["first"]);
+    assert.deepEqual(await client.newSession(original.sessionFile), { cancelled: false });
+    assert.equal((await client.getMessages()).length, 0);
+    assert.deepEqual(await client.switchSession(original.sessionFile), { cancelled: false });
+    assert.equal((await client.getState()).sessionId, original.sessionId);
+    assert.deepEqual(await client.getMessages(), messages);
+    const summary = await client.compact("preserve the goal");
+    assert(summary.firstKeptEntryId && summary.tokensBefore > 0);
+    assert(summary.summary.endsWith("hello мир\u2028🌍"));
+    assert(events.some(e => e.type === "compaction_start" && e.reason === "manual"));
+    assert(events.some(e => e.type === "compaction_end" && !e.error));
+    assert.equal((await client.getState()).isCompacting, false);
+}
+
+async function checkShell(client, dir, events) {
+    const result = await client.bash("printf rpc-ok");
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.output, "rpc-ok");
+    const updates = events.filter(e => e.type === "bash_execution_update");
+    assert(updates.length > 0 && updates.every(e => e.id && e.id === updates[0].id));
+    assert.equal(updates.map(e => e.delta).join(""), "rpc-ok");
+    const running = client.bash("printf ready > rpc-started && exec sleep 15");
+    try {
+        const deadline = Date.now() + 5000;
+        while (await readFile(join(dir, "rpc-started"), "utf8").catch(() => "") !== "ready") {
+            assert(Date.now() < deadline, "bash did not start");
+            await delay(25);
+        }
+    } finally {
+        await client.abortBash();
+    }
+    assert.equal((await running).cancelled, true);
+}
+
+async function check(npmCLI) {
     const [source, binary] = process.argv.slice(2);
     assert(source && binary, "Expected a Pi source checkout and the pi-go executable");
     const path = resolve(source, "packages/coding-agent/src/modes/rpc/rpc-client.ts");
@@ -29,7 +135,12 @@ async function check() {
     const chunks = ["hello ", "мир\u2028🌍"];
     let requests = 0;
     const provider = createServer(async (req, res) => {
-        for await (const _ of req) { /* drain the request */ }
+        let body = "";
+        for await (const part of req) body += part;
+        const request = JSON.parse(body);
+        if (process.env.PI_TEST_RPC_DEBUG) console.error("http", requests, req.url);
+        assert.equal(req.headers.authorization, "Bearer fixture");
+        if (requests === 3) assert.match(JSON.stringify(request.messages), /preserve the goal/);
         if (++requests === 3) {
             provider.emit("waiting");
             return;
@@ -38,27 +149,39 @@ async function check() {
         for (const content of chunks) {
             res.write("data: " + JSON.stringify({ choices: [{ delta: { content } }] }) + "\n\n");
         }
-        res.end("data: [DONE]\n\n");
+        res.end('data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n');
     });
     provider.listen(0, "127.0.0.1");
     await once(provider, "listening");
+    const model = id => ({ id, name: id, reasoning: true, input: ["text"], contextWindow: 65536, maxTokens: 1024 });
+    const fixture = {
+        api: "openai-completions",
+        apiKey: "fixture",
+        baseUrl: "http://127.0.0.1:" + provider.address().port + "/v1",
+        models: [model("chat-a"), model("chat-b")],
+    };
+    await writeFile(join(dir, "models.json"), JSON.stringify({ providers: { fixture } }));
+    await writeFile(join(dir, "settings.json"), JSON.stringify({ compaction: { keepRecentTokens: 8 } }));
     const client = new RpcClient({
         cwd: dir,
         cliPath: fileURLToPath(import.meta.url),
-        env: { PI_TEST_BINARY: resolve(binary) },
-        provider: "openai",
-        model: "gpt-4o",
+        env: { PI_TEST_BINARY: resolve(binary), PI_TEST_NPM_CLI: npmCLI },
+        provider: "fixture",
+        model: "chat-a",
         args: [
             "--agent-dir", dir, "--session-dir", dir,
-            "--base-url", "http://127.0.0.1:" + provider.address().port + "/v1",
-            "--api-key", "fixture", "--no-extensions", "--no-mcp",
-            "--no-context-files", "--no-approve", "--no-tools",
+            "--no-extensions", "--no-mcp",
+            "--no-context-files", "--no-approve", "--tools", "bash", "--offline",
         ],
     });
     const all = [];
-    client.onEvent(event => all.push(event));
+    client.onEvent(event => {
+        if (process.env.PI_TEST_RPC_DEBUG) console.error(event.type, event.message?.errorMessage ?? "");
+        all.push(event);
+    });
     try {
         await client.start();
+        if (process.env.PI_TEST_RPC_DEBUG) console.error("connected", npmCLI ? "Pi" : "Go", (await client.getState()).model?.id);
         for (const prompt of ["first", "second"]) {
             const events = await client.promptAndWait(prompt, undefined, 5000);
             assert.equal(events.at(-2).type, "agent_end");
@@ -75,9 +198,9 @@ async function check() {
         await client.setSessionName("RPC test");
         assert(all.some(e => e.type === "session_info_changed" && e.name === "RPC test"));
         const { entries } = await client.getEntries();
-        const ids = all.filter(e => e.type === "entry_appended").map(e => e.entry.id);
-        assert.equal(new Set(ids).size, ids.length);
-        assert.deepEqual(ids, entries.slice(-ids.length).map(e => e.id));
+        assert.equal(entries.filter(e => e.message?.role === "user").length, 2);
+        assert.equal(all.filter(e => e.type === "entry_appended").length, 0);
+        if (process.env.PI_TEST_RPC_DEBUG) console.error("entries", entries.map(e => e.type));
         const waiting = once(provider, "waiting", { signal: AbortSignal.timeout(5000) });
         const cancelled = client.collectEvents(5000);
         await client.prompt("cancel");
@@ -92,7 +215,19 @@ async function check() {
         assert.deepEqual(queue.at(-1), { type: "queue_update", steering: [], followUp: [] });
         assert.equal((await client.getState()).isStreaming, false);
         assert.equal(requests, 3);
-        console.log("PASS: two prompts, Unicode deltas, journal, rename, queue, abort and idle state");
+        await checkControls(client);
+        await checkSessions(client, all, dir);
+        await checkShell(client, dir, all);
+        assert.equal(requests, 4);
+        assert.equal(all.filter(e => e.type === "entry_appended").length, 0);
+        const typesPath = resolve(source, "packages/coding-agent/src/modes/rpc/rpc-types.ts");
+        const types = (await readFile(typesPath, "utf8")).replaceAll("\r\n", "\n")
+            .split("export type RpcCommand =")[1].split(";\n\n")[0];
+        const expected = new Set(Array.from(types.matchAll(/id\?: string; type: "([^"]+)"/g), m => m[1]));
+        const observed = new Set((await readFile(join(dir, "commands.txt"), "utf8")).trim().split("\n"));
+        assert.equal(expected.size, 33);
+        assert.deepEqual(observed, expected);
+        console.log((npmCLI ? "Pi" : "Go") + " PASS: all " + expected.size + " RPC command names via the original RpcClient");
     } finally {
         await client.stop();
         provider.closeAllConnections();

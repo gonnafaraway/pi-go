@@ -21,7 +21,7 @@ import (
 )
 
 type State struct {
-	Bash                                func(context.Context, string) (tools.ShellResult, error)
+	Bash                                func(context.Context, string, func(string)) (tools.ShellResult, error)
 	AbortRetry                          func()
 	Steering, FollowUp                  string
 	Models                              ModelControl

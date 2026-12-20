@@ -76,9 +76,6 @@ func TestRPCManualCompaction(t *testing.T) {
 			}
 		} else {
 			close(model.release)
-			if entry := receive("entry_appended")["entry"].(object); entry["type"] != "compaction" {
-				t.Fatal(entry)
-			}
 		}
 		end := receive("compaction_end")
 		if end["aborted"] != abort || end["willRetry"] != false || end["reason"] != "manual" {
@@ -93,6 +90,10 @@ func TestRPCManualCompaction(t *testing.T) {
 				t.Fatal(end)
 			}
 		} else {
+			entries, err := log.Entries("")
+			if err != nil || len(entries) == 0 || entries[len(entries)-1].Type != "compaction" {
+				t.Fatal("missing compaction in journal", err)
+			}
 			result := end["result"].(object)
 			data, _ := json.Marshal(end)
 			if result["summary"] != "summary text" || result["firstKeptEntryId"] == "" ||
