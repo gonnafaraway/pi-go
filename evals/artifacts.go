@@ -97,5 +97,7 @@ func (d *Docker) Evaluate(ctx context.Context, files []string, pattern string) (
 	if err != nil {
 		return Report{}, err
 	}
-	return report, errors.Join(d.save("report.json", report), errors.Join(failures...))
+	jsonErr := d.save("report.json", report)
+	textErr := os.WriteFile(filepath.Join(d.options.Artifacts, "report.txt"), []byte(report.Text()+"\n"), 0o600)
+	return report, errors.Join(jsonErr, textErr, errors.Join(failures...))
 }

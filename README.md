@@ -102,6 +102,7 @@ func review(ctx context.Context, model pi.Model, onEvent func(pi.Event)) error {
 |---|---|
 | [RPC](docs/port.md#upstream-rpc-client-check) | Pi's original client exercised **33 commands** against both CLIs. |
 | [MCP](docs/port.md) | Six HTTP authentication scenarios match Pi, including rejected refresh and requests for additional permissions. |
+| [Evaluations](evals/testdata/report.txt) | Text and JSON reports match Pi fixtures for three evaluation sets, including missing and duplicate observations. |
 | [Sessions](benchmarks/README.md#session-interoperability) | A two-way fixture covers **11 entry types**. Extensions can [veto a switch or supply a branch summary](docs/port.md#session-navigation). |
 | [Terminal](docs/guide.md) | **90 keybinding actions**, clickable Markdown links, hardware cursor and adjustable scrolling. |
 | [Durable tasks](docs/guide.md#durable-go-sdk) | One transaction saves a result and notifies a waiting task. A wait on multiple signals remembers which one won across restarts. |

@@ -7,6 +7,7 @@ import (
 	"math"
 	"os"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -52,6 +53,29 @@ func TestUpstreamComparison(t *testing.T) {
 	}
 	check(tasks, fixture.Tasks)
 	check(report, fixture.Report)
+	// Output from the original formatEvalComparisonReport with NO_COLOR=1.
+	text, err := os.ReadFile("testdata/report.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := report.Text() + "\n"; got != strings.ReplaceAll(string(text), "\r\n", "\n") {
+		t.Fatalf("text report mismatch:\n%s", got)
+	}
+}
+
+func TestReportFormatting(t *testing.T) {
+	if (Report{}).Text() != "" {
+		t.Fatal("empty report")
+	}
+	if signed(1.25, false) != "+1.3" || signed(-1.25, false) != "-1.3" || signed(-0.03125, true) != "-$0.0313" {
+		t.Fatal("incorrect tie rounding")
+	}
+	if got := formatTotal(Total{}, 4, "tokens"); got != "unavailable (0/4 measured)" {
+		t.Fatal(got)
+	}
+	if got := formatTotal(Total{AvailableRuns: 2, Total: new(1250.0)}, 4, "seconds"); got != "1.25s (2/4 measured)" {
+		t.Fatal(got)
+	}
 }
 
 func TestFailureAndCancellation(t *testing.T) {

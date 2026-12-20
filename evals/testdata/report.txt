@@ -1,0 +1,30 @@
+Documentation Eval Comparisons
+  edit
+         Pairs  1/2 eligible
+     Pass rate  withheld because pairs are blocked
+        Tokens  -11.0 (with 154.0, without 165.0, 1 pairs)
+         Tools  -1.0 (with 14.0, without 15.0, 1 pairs)
+       Latency  -12.0ms (with 168.0ms, without 180.0ms, 1 pairs)
+     Est. cost  -$0.0100 (with $0.1400, without $0.1500, 1 pairs)
+  read
+         Pairs  2/2 eligible
+     Pass rate  +100.0 pp (with 100.0%, without 0.0%)
+         Flags  treatment-saturated
+        Tokens  +0.0 (with 16.5, without 16.5, 2 pairs)
+         Tools  +0.0 (with 1.5, without 1.5, 2 pairs)
+       Latency  +0.0ms (with 18.0ms, without 18.0ms, 2 pairs)
+     Est. cost  -$0.0100 (with $0.0200, without $0.0300, 1 pairs)
+  tools
+         Pairs  2/4 eligible
+     Pass rate  withheld because pairs are blocked
+        Tokens  +0.0 (with 82.5, without 82.5, 2 pairs)
+         Tools  +0.0 (with 7.5, without 7.5, 2 pairs)
+       Latency  +0.0ms (with 90.0ms, without 90.0ms, 2 pairs)
+     Est. cost  -$0.0100 (with $0.1000, without $0.1100, 1 pairs)
+  Operational totals
+    without_docs: 8 runs, 616 tokens, 56 tools, 0.67s, $0.3600 cost (4/8 measured)
+    with_docs: 8 runs, 660 tokens, 60 tools, 0.72s, $0.6000 cost
+  Blocked pairs
+    edit/empty/local/test/run-1: without_docs: expected 1 observation, found 0
+    tools/grep/local/test/run-1: without_docs: expected 1 observation, found 2
+    tools/write/local/test/run-2: with_docs: skipped

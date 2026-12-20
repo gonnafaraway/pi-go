@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
-	"path/filepath"
 
 	"github.com/gonnafaraway/pi-go/evals"
 )
@@ -46,7 +45,10 @@ func run(ctx context.Context, args []string) error {
 	}
 	report, err := d.Evaluate(ctx, flags.Args(), pattern)
 	if report.ProtocolDigest != "" {
-		_, _ = fmt.Fprintln(os.Stdout, filepath.Join(options.Artifacts, "report.json"))
+		_, _ = fmt.Fprintf(os.Stdout, "\n%s\n\nArtifacts: %s\n", report.Text(), options.Artifacts)
+		if len(report.BlockedPairs) > 0 {
+			err = errors.Join(err, fmt.Errorf("%d blocked evaluation pairs", len(report.BlockedPairs)))
+		}
 	}
 	return err
 }

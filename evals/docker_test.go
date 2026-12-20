@@ -118,12 +118,16 @@ func TestDockerWorkflow(t *testing.T) {
 	if err != nil || len(report.BlockedPairs) != 1 || runs != 4 || builds != 2 {
 		t.Fatal(err, report, runs, builds)
 	}
-	for _, name := range []string{"expected-runs.json", "protocol.json", "report.json", "observations.jsonl"} {
+	for _, name := range []string{"expected-runs.json", "protocol.json", "report.json", "report.txt", "observations.jsonl"} {
 		data, err := os.ReadFile(filepath.Join(root, "run", name))
 		if err != nil {
 			t.Fatal(name, err)
 		}
-		if name == "observations.jsonl" {
+		if name == "report.txt" {
+			if string(data) != report.Text()+"\n" {
+				t.Fatal("text report diverges from JSON")
+			}
+		} else if name == "observations.jsonl" {
 			if bytes.Count(data, []byte("\n")) != 4 || !bytes.Contains(data, []byte(`"outcome":"errored"`)) {
 				t.Fatal("missing failed observation")
 			}
