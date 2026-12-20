@@ -14,6 +14,10 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 )
 
+func (p palette) markdown(value string) string {
+	return markdownRenderer{palette: p, codeIndent: "  "}.render(value)
+}
+
 func TestMarkdownBlocks(t *testing.T) {
 	p := palette{}
 	for _, test := range []struct{ source, plain string }{

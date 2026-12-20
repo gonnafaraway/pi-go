@@ -83,22 +83,22 @@ func (p *picture) layout(row, columns int) {
 // viewport contains extra rows, recomputed at the current wrap width.
 func (s *screen) wrapTranscript(text string) string {
 	if len(s.pictures) == 0 {
-		return ansi.Hardwrap(text, s.width, true)
+		return ansi.Hardwrap(text, s.view.Width(), true)
 	}
 	var out strings.Builder
 	line, offset := 0, 0
 	for i := range s.pictures {
 		p := &s.pictures[i]
-		chunk := ansi.Hardwrap(text[offset:p.offset], s.width, true)
+		chunk := ansi.Hardwrap(text[offset:p.offset], s.view.Width(), true)
 		out.WriteString(chunk)
 		line += strings.Count(chunk, "\n")
-		p.layout(line, min(s.width, s.imageWidth()))
+		p.layout(line, min(s.view.Width(), s.imageWidth()))
 		out.WriteString("▧")
 		out.WriteString(strings.Repeat("\n", p.height))
 		line += p.height
 		offset = p.offset + len(imageMarker)
 	}
-	out.WriteString(ansi.Hardwrap(text[offset:], s.width, true))
+	out.WriteString(ansi.Hardwrap(text[offset:], s.view.Width(), true))
 	return out.String()
 }
 
@@ -135,7 +135,8 @@ func (s *screen) visiblePictures() []tea.Image {
 	}
 	// The first row belongs to the title. Completion candidates and the
 	// editor below the viewport must remain fully interactive.
-	clip := image.Rect(0, 1, s.width, 1+height)
+	padding := s.options.Display.OutputPadding
+	clip := image.Rect(padding, 1, s.width-padding, 1+height)
 	var visible []tea.Image
 	for i := range s.pictures {
 		p := &s.pictures[i]
@@ -145,7 +146,10 @@ func (s *screen) visiblePictures() []tea.Image {
 			continue
 		}
 		if src := p.decode(); src != nil {
-			visible = append(visible, tea.Image{Image: src, Y: y, Width: p.width, Height: p.height, Clip: &clip})
+			visible = append(
+				visible,
+				tea.Image{Image: src, X: padding, Y: y, Width: p.width, Height: p.height, Clip: &clip},
+			)
 		}
 	}
 	return visible

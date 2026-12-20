@@ -34,7 +34,7 @@ func (s *screen) redrawCompaction(result *agent.Compaction) {
 		s.transcript.WriteString(kept)
 	}
 	s.transcript.WriteString("\n" + s.colors.style("accent").Bold(true).Render("Compaction summary") + "\n")
-	s.transcript.WriteString(s.colors.markdown(safe(result.Summary)) + "\n")
+	s.transcript.WriteString(s.markdown(safe(result.Summary)) + "\n")
 	if result.Usage != nil {
 		s.tokens += result.Usage.TotalTokens
 		if cost := result.Usage.Cost; cost != nil && cost.Total > 0 {

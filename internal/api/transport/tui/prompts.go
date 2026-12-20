@@ -17,7 +17,7 @@ func (s *screen) jumpPrompt(forward bool) {
 		if end > len(text) {
 			break
 		}
-		line += strings.Count(ansi.Hardwrap(text[offset:end], s.width, true), "\n")
+		line += strings.Count(ansi.Hardwrap(text[offset:end], s.view.Width(), true), "\n")
 		for len(pictures) > 0 && pictures[0].offset < end {
 			line += pictures[0].height - 1
 			pictures = pictures[1:]

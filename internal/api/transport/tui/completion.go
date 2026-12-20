@@ -224,7 +224,7 @@ func (s *screen) transcriptView() string {
 			style = s.colors.style("accent").Bold(true)
 			label = "› "
 		}
-		lines[len(lines)-n+i] = style.MaxWidth(s.width).MaxHeight(1).Render(label + item.text)
+		lines[len(lines)-n+i] = style.MaxWidth(s.view.Width()).MaxHeight(1).Render(label + item.text)
 	}
 	return strings.Join(lines, "\n")
 }

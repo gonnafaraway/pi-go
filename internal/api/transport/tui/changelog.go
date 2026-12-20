@@ -29,7 +29,7 @@ func (s *screen) showExtensionUpdates() {
 	}
 	s.transcript.WriteString("\nExtension Updates\n\n")
 	for _, u := range updates {
-		s.transcript.WriteString(s.colors.markdown(safe(u.Markdown)) + "\n\n")
+		s.transcript.WriteString(s.markdown(safe(u.Markdown)) + "\n\n")
 	}
 	s.refresh(true)
 }

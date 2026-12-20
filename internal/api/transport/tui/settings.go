@@ -36,6 +36,16 @@ func (s *screen) openSettings() {
 	add("steeringMode", "Steering", steer)
 	add("followUpMode", "Follow-up", follow)
 	add("doubleEscapeAction", "Double Escape", s.escapeAction())
+	d := s.options.Display
+	toggle("showHardwareCursor", "Hardware cursor", d.HardwareCursor)
+	add("editorPaddingX", "Editor padding", strconv.Itoa(d.EditorPadding))
+	add("outputPad", "Output padding", strconv.Itoa(d.OutputPadding))
+	wheel := "auto"
+	if d.WheelLines > 0 {
+		wheel = strconv.Itoa(d.WheelLines)
+	}
+	add("fullscreenWheelScrollLines", "Wheel scroll lines", wheel)
+	toggle("markdown.showLinkUrls", "Show link URLs", d.ShowLinkURLs)
 	add("autocompleteMaxVisible", "Completion rows", strconv.Itoa(s.completionRows()))
 	theme := s.options.Theme
 	if theme == "" {
@@ -146,6 +156,32 @@ func (s *screen) updateSetting(key string) {
 		next := cycle(s.escapeAction(), "tree", "fork", "none")
 		value = next
 		apply = func() { s.options.DoubleEscapeAction = next }
+	case "showHardwareCursor":
+		on := !s.options.Display.HardwareCursor
+		value = on
+		apply = func() {
+			s.options.Display.HardwareCursor = on
+			s.editor.SetVirtualCursor(!on)
+		}
+	case "editorPaddingX":
+		next := cycle(s.options.Display.EditorPadding, 0, 1, 2, 3)
+		value = next
+		apply = func() { s.options.Display.EditorPadding = next; s.resize(s.width, s.height) }
+	case "outputPad":
+		next := cycle(s.options.Display.OutputPadding, 0, 1)
+		value = next
+		apply = func() { s.options.Display.OutputPadding = next; s.resize(s.width, s.height) }
+	case "fullscreenWheelScrollLines":
+		next := cycle(s.options.Display.WheelLines, 0, 1, 2, 3, 5, 10, 20, 50, 100)
+		value = next
+		if next == 0 {
+			value = "auto"
+		}
+		apply = func() { s.setWheelLines(next) }
+	case "markdown.showLinkUrls":
+		on := !s.options.Display.ShowLinkURLs
+		value = on
+		apply = func() { s.options.Display.ShowLinkURLs = on; s.restore() }
 	case "autocompleteMaxVisible":
 		next := cycle(s.completionRows(), 3, 5, 7, 10, 15, 20)
 		value = next
@@ -162,6 +198,14 @@ func (s *screen) updateSetting(key string) {
 	s.picker.query = p.query
 	s.picker.filter()
 	s.picker.cursor = max(0, min(p.cursor, len(s.picker.visible)-1))
+}
+
+func (s *screen) setWheelLines(lines int) {
+	s.options.Display.WheelLines = lines
+	if lines == 0 {
+		lines = 3
+	}
+	s.view.MouseWheelDelta = lines
 }
 
 func (s *screen) completionRows() int {

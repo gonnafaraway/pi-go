@@ -167,14 +167,28 @@ func (s *screen) layoutWidgets() {
 	s.view.SetHeight(available - len(e.above) - len(e.below))
 }
 
+func padLines(value string, padding int) string {
+	if padding <= 0 {
+		return value
+	}
+	pad := strings.Repeat(" ", padding)
+	return prefixLines(value, pad, pad)
+}
+
 func (s *screen) conversationView(bar, line, footer string) tea.View {
 	e := &s.extensions
-	parts := []string{bar, s.transcriptView(), line}
+	display := s.options.Display
+	parts := []string{bar, padLines(s.transcriptView(), display.OutputPadding), line}
 	parts = append(parts, e.above...)
-	parts = append(parts, s.editor.View())
+	parts = append(parts, padLines(s.editor.View(), display.EditorPadding))
 	parts = append(parts, e.below...)
 	parts = append(parts, line, footer)
 	v := tea.NewView(strings.Join(parts, "\n"))
+	if cursor := s.editor.Cursor(); cursor != nil && !s.searching {
+		cursor.X += display.EditorPadding
+		cursor.Y += s.view.Height() + 2 + len(e.above)
+		v.Cursor = cursor
+	}
 	v.Images = s.visiblePictures()
 	v.WindowTitle = e.title
 	v.AltScreen = true

@@ -20,14 +20,23 @@ var markdownParser = goldmark.New(goldmark.WithExtensions(
 
 type markdownRenderer struct {
 	palette
-	source []byte
+	source              []byte
+	links, showLinkURLs bool
+	codeIndent          string
 }
 
-func (p palette) markdown(value string) string {
+func (s *screen) markdown(value string) string {
+	display := s.options.Display
+	return markdownRenderer{
+		palette: s.colors, links: s.links, showLinkURLs: display.ShowLinkURLs, codeIndent: display.CodeIndent,
+	}.render(value)
+}
+
+func (r markdownRenderer) render(value string) string {
 	if !strings.ContainsAny(value, "#*_-+~`<>&.![\\|=\t") && !strings.Contains(value, "    ") {
 		return value
 	}
-	r := markdownRenderer{p, []byte(value)}
+	r.source = []byte(value)
 	root := markdownParser.Parse(text.NewReader(r.source))
 	return r.blocks(root, lipgloss.NewStyle())
 }
@@ -93,7 +102,7 @@ func prefixLines(value, first, continuation string) string {
 func (r markdownRenderer) code(n ast.Node, lang string) string {
 	const marker = "```"
 	body := strings.TrimSuffix(string(n.Lines().Value(r.source)), "\n")
-	body = prefixLines(r.highlight(body, lang), "  ", "  ")
+	body = prefixLines(r.highlight(body, lang), r.codeIndent, r.codeIndent)
 	border := r.style("mdCodeBlockBorder")
 	return border.Render(marker+lang) + "\n" + body + "\n" + border.Render(marker)
 }
@@ -162,13 +171,14 @@ func (r markdownRenderer) inline(parent ast.Node, style lipgloss.Style) string {
 			out.WriteString(r.style("mdCode").Render(strings.ReplaceAll(body.String(), "\n", " ")))
 		case *ast.Link:
 			label := r.inline(n, r.style("mdLink").Underline(true))
-			out.WriteString(label)
-			link := markdownText(n.Destination)
-			if plain := ansi.Strip(label); link != plain && link != "mailto:"+plain {
-				out.WriteString(r.style("mdLinkUrl").Render(" (" + link + ")"))
-			}
+			out.WriteString(r.link(label, markdownText(n.Destination)))
 		case *ast.AutoLink:
-			out.WriteString(r.style("mdLink").Underline(true).Render(string(n.Label(r.source))))
+			label := r.style("mdLink").Underline(true).Render(safe(string(n.Label(r.source))))
+			target := safe(string(n.URL(r.source)))
+			if n.AutoLinkType == ast.AutoLinkEmail && !strings.HasPrefix(target, "mailto:") {
+				target = "mailto:" + target
+			}
+			out.WriteString(r.link(label, target))
 		case *ast.Image:
 			out.WriteString(r.style("mdLink").Render("[image: " + ansi.Strip(r.inline(n, style)) + "]"))
 		case *ast.RawHTML:

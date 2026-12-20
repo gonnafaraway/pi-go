@@ -19,6 +19,14 @@ type BranchSummarySettings struct {
 }
 
 type settings struct {
+	EditorPaddingX             int
+	OutputPad                  *int
+	FullscreenWheelScrollLines json.RawMessage
+	ShowHardwareCursor         *bool
+	Markdown                   struct {
+		CodeBlockIndent *string
+		ShowLinkURLs    bool
+	}
 	Images struct {
 		AutoResize  *bool
 		BlockImages bool
@@ -32,6 +40,7 @@ type settings struct {
 	HideThinkingBlock       bool
 	CollapseChangelog       bool
 	Terminal                struct {
+		Hyperlinks      json.RawMessage
 		ShowImages      *bool
 		ImageWidthCells int
 	}
@@ -216,6 +225,7 @@ func (o *Options) configure(f *flag.FlagSet, trust *TrustPolicy) error {
 	o.SessionShareDestination = cfg.SessionShareDestination
 	o.HideThinkingBlock = cfg.HideThinkingBlock
 	o.CollapseChangelog = cfg.CollapseChangelog
+	o.Display = cfg.display()
 	o.BlockImages = cfg.Images.BlockImages
 	o.ImagePolicy = new(attachment.Policy)
 	if cfg.Images.AutoResize != nil {

@@ -61,6 +61,7 @@ type screen struct {
 	searching, showThinking bool
 	query                   string
 	matches                 int
+	links                   bool
 	colors                  palette
 	dark                    bool
 	stream                  strings.Builder
@@ -118,12 +119,14 @@ func newScreen(ctx context.Context, o env.Options, c *chat.Chat, log *session.Lo
 	editor.CharLimit = 0
 	editor.MaxWidth = 0
 	editor.MaxHeight = 0
-	editor.SetVirtualCursor(true)
+	editor.SetVirtualCursor(!o.Display.HardwareCursor)
 	editor.SetHeight(3)
 	view := viewport.New()
 	view.FillHeight = true
 	s := &screen{ctx: ctx, options: o, chat: c, log: log, model: models, editor: editor, view: view}
 	s.showThinking = !o.HideThinkingBlock
+	s.links = terminalLinks(o.Display.Hyperlinks)
+	s.setWheelLines(o.Display.WheelLines)
 	s.dark = terminalDark()
 	colors, err := loadPalette(themeDir(o), o.Theme, s.dark, o.ThemeFiles...)
 	if err != nil {
@@ -178,11 +181,11 @@ func (s *screen) Init() tea.Cmd {
 
 func (s *screen) resize(w, h int) {
 	s.width = max(12, w)
-	s.view.SetWidth(s.width)
+	s.view.SetWidth(s.width - 2*s.options.Display.OutputPadding)
 	s.height = h
 	s.layoutWidgets()
 	s.resizeDialog()
-	s.editor.SetWidth(s.width)
+	s.editor.SetWidth(s.width - 2*s.options.Display.EditorPadding)
 	s.refresh(true)
 }
 
@@ -224,7 +227,7 @@ func (s *screen) message(m agent.Message) {
 			"\n" + s.colors.style("accent").
 				Bold(true).
 				Render("Pi") +
-				"   " + s.colors.markdown(
+				"   " + s.markdown(
 				safe(session.Text(m)),
 			) + "\n",
 		)
@@ -476,7 +479,7 @@ func (s *screen) View() tea.View {
 	if s.searching {
 		status = fmt.Sprintf("Search %s   ·   %d matches", s.query, s.matches)
 	}
-	bar := s.colors.style("accent").Bold(true).MaxWidth(s.width).Render(safe(title))
+	bar := s.colors.style("accent").Bold(true).MaxWidth(s.width).MaxHeight(1).Render(safe(title))
 	line := s.colors.style("borderMuted").Render(strings.Repeat("─", s.width))
 	if showExtensionStatus && !s.searching {
 		status = s.extensions.footer(status)

@@ -39,6 +39,8 @@ func TestSettingsRoundTrip(t *testing.T) {
 		cfg.DoubleEscapeAction != "fork" ||
 		cfg.AutocompleteMaxVisible != 7 || !cfg.HideImages || cfg.ImageWidthCells != 80 ||
 		!cfg.BlockImages || cfg.ImagePolicy.AutoResize() ||
+		!cfg.Display.HardwareCursor || cfg.Display.EditorPadding != 1 || cfg.Display.OutputPadding != 1 ||
+		cfg.Display.WheelLines != 1 || !cfg.Display.ShowLinkURLs ||
 		cfg.Theme != "dark" || cfg.TreeFilterMode != "no-tools" {
 		t.Error("profile did not round-trip")
 	}

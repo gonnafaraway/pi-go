@@ -21,6 +21,7 @@ import (
 
 // Options holds the merged command line, profile and trusted project settings.
 type Options struct {
+	Display                 DisplayOptions
 	ImagePolicy             *attachment.Policy
 	BlockImages             bool
 	Transport               string
