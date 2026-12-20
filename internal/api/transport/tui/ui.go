@@ -37,6 +37,8 @@ type finished struct {
 }
 
 type screen struct {
+	extensions              extensionState
+	height                  int
 	edits                   editHistory
 	watcher                 *themeWatcher
 	paletteChanged          bool
@@ -171,7 +173,9 @@ func (s *screen) Init() tea.Cmd {
 func (s *screen) resize(w, h int) {
 	s.width = max(12, w)
 	s.view.SetWidth(s.width)
-	s.view.SetHeight(max(1, h-7))
+	s.height = h
+	s.layoutWidgets()
+	s.resizeDialog()
 	s.editor.SetWidth(s.width)
 	s.refresh(true)
 }
@@ -304,7 +308,20 @@ func (s *screen) activity(e agent.Event) {
 }
 
 func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if s.extensions.dialog != nil {
+		switch msg.(type) {
+		case tea.KeyPressMsg, tea.PasteMsg, tea.MouseWheelMsg:
+			return s, s.dialogInput(msg)
+		}
+	}
 	switch v := msg.(type) {
+	case *extensionRequest:
+		return s, s.receiveExtension(v)
+	case withdrawDialog:
+		if d := s.extensions.dialog; d != nil && d.request == v.request {
+			s.extensions.dialog = nil
+		}
+		return s, nil
 	case themeUpdate:
 		if v.source != nil && s.watcher == v.source {
 			s.colors = v.colors
@@ -410,6 +427,9 @@ func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (s *screen) View() tea.View {
+	if s.extensions.dialog != nil {
+		return s.dialogView()
+	}
 	if s.picker != nil {
 		return s.treeView()
 	}
@@ -423,6 +443,7 @@ func (s *screen) View() tea.View {
 	}
 	title := fmt.Sprintf(" π  %s / %s   ·   %d tokens   %s", s.options.Provider, s.options.Model, s.tokens, name)
 	status := s.status
+	showExtensionStatus := status == "" || s.cancel != nil
 	if status == "" {
 		status = strings.Join(
 			s.keys["tui.input.submit"],
@@ -444,9 +465,9 @@ func (s *screen) View() tea.View {
 	}
 	bar := s.colors.style("accent").Bold(true).MaxWidth(s.width).Render(safe(title))
 	line := s.colors.style("borderMuted").Render(strings.Repeat("─", s.width))
+	if showExtensionStatus && !s.searching {
+		status = s.extensions.footer(status)
+	}
 	footer := s.colors.style("muted").MaxWidth(s.width).MaxHeight(1).Render(safe(status))
-	v := tea.NewView(strings.Join([]string{bar, s.transcriptView(), line, s.editor.View(), line, footer}, "\n"))
-	v.AltScreen = true
-	v.MouseMode = tea.MouseModeCellMotion
-	return v
+	return s.conversationView(bar, line, footer)
 }

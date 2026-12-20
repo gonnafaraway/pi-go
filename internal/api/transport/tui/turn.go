@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 )
 
 func (s *screen) submit(text string, follow bool) tea.Cmd {
@@ -53,7 +55,7 @@ func (s *screen) submit(text string, follow bool) tea.Cmd {
 
 // Queued text is always model input. Never reinterpret it as a slash command.
 func (s *screen) startPrompt(text string) tea.Cmd {
-	ctx, cancel := context.WithCancel(s.ctx)
+	ctx, cancel := context.WithCancel(agent.WithExtensionUI(s.ctx, s.extensionUI))
 	s.cancel = cancel
 	s.status = "Working…"
 	s.view.GotoBottom()
