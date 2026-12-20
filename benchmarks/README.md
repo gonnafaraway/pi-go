@@ -247,6 +247,8 @@ Run `go test ./internal/api/transport/tui -run '^$' -bench '^BenchmarkReplyFrame
 | Recompute every block | 9948.652, 9934.457, 9938.071, 9895.979, 9932.379 | 756,655 |
 | Reuse unchanged blocks | 972.700, 990.238, 987.473, 1031.443, 1016.469 | 319,213 |
 
+`TestWritePrefixAgainstPi` checks [Pi AI's streaming parser](write-stream.mjs) after every Unicode character of four write calls. With `PI_TEST_PI_NPM` set, run `go test -count=1 -v ./internal/api/transport/tui -run TestWritePrefixAgainstPi`. Paths and contents matched in 264 partial snapshots. This checks argument previews, independent of syntax colors and terminal emulation.
+
 ## Full-screen streaming
 
 Run `go test -timeout 240s -run '^$' -bench '^BenchmarkTerminalStream$' -benchmem -count=5 -benchtime=500ms ./internal/api/transport/tui`. Compare `74f787e` with `8caf4a4` plus the same test file. Each iteration creates a 100 × 30 screen, sends a prompt to a scripted Go model, processes 1,024 immediately available 16-byte fragments and renders the final view. The test checks the whole transcript and a visible portion of the reply. It includes the agent loop and Go viewport layout, excluding network, model latency and output to a physical terminal.

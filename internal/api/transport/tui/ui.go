@@ -244,7 +244,7 @@ func (s *screen) refresh(bottom bool) {
 	// Wrapping once avoids repeatedly cutting an entire long line for
 	// each visible row. Keep the original text for search and resizing.
 	s.view.SoftWrap = false
-	text := s.transcript.String() + s.stream.preview
+	text := s.transcript.String() + s.stream.preview + s.stream.writeText
 	s.view.SetContent(s.wrapTranscript(text))
 	if bottom {
 		s.view.GotoBottom()
@@ -408,6 +408,10 @@ func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return s, nil
 	case tea.WindowSizeMsg:
 		s.resize(v.Width, v.Height)
+		return s, nil
+	case writePreviews:
+		s.renderWrites(v)
+		s.refresh(s.view.AtBottom())
 		return s, nil
 	case agent.Event:
 		s.event(v)

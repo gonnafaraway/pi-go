@@ -88,7 +88,7 @@ func TestWritePreviewAndErrors(t *testing.T) {
 	}
 	s.transcript.Reset()
 	s.expanded = true
-	s.filePreview("out.go", body)
+	s.transcript.WriteString(s.filePreview("out.go", body))
 	if ansi.Strip(s.transcript.String()) != strings.TrimSuffix(body, "\n") {
 		t.Fatal(s.transcript.String())
 	}

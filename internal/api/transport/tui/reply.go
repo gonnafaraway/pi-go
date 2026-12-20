@@ -5,9 +5,11 @@ import "strings"
 // Keep the model's text separate from the terminal markup. A later delta can
 // complete a link, a list or a fence and change how earlier text renders.
 type replyStream struct {
-	source  strings.Builder
-	preview string
-	blocks  map[codeBlock]string
+	files     writePreviews
+	writeText string
+	source    strings.Builder
+	preview   string
+	blocks    map[codeBlock]string
 }
 
 type codeBlock struct{ language, body string }

@@ -99,8 +99,10 @@ func (s *screen) restoreQueued() int {
 }
 
 func (s *screen) finishTurn(v finished) tea.Cmd {
-	if s.stream.preview != "" {
-		s.transcript.WriteString(s.stream.preview + "\n")
+	if s.stream.preview != "" || s.stream.writeText != "" {
+		if s.stream.source.Len() != 0 {
+			s.transcript.WriteString(s.stream.preview + "\n")
+		}
 		s.stream = replyStream{}
 		s.refresh(true)
 	}

@@ -127,6 +127,10 @@ func (s *screen) rememberFiles(blocks []agent.Block) {
 	}
 }
 
+func displayPath(path string) string {
+	return strings.NewReplacer("\n", " ", "\t", " ").Replace(safe(path))
+}
+
 func (s *screen) toolMessage(m agent.Message) {
 	role, icon := "success", "✓ "
 	if m.IsError {
@@ -144,7 +148,7 @@ func (s *screen) toolMessage(m agent.Message) {
 	}
 	label := s.colors.style(role).Render(icon + safe(m.ToolName))
 	if args.Path != "" {
-		path := strings.NewReplacer("\n", " ", "\t", " ").Replace(safe(args.Path))
+		path := displayPath(args.Path)
 		label += " " + s.colors.style("accent").Render(path)
 		if m.ToolName == "read" {
 			label += s.colors.style("warning").Render(args.lineRange())
@@ -152,22 +156,22 @@ func (s *screen) toolMessage(m agent.Message) {
 	}
 	s.transcript.WriteString(label + "\n")
 	if m.ToolName == "write" && args.Content != "" {
-		s.filePreview(args.Path, args.Content)
+		s.transcript.WriteString(s.filePreview(args.Path, args.Content))
 	}
 	if !s.expanded && !m.IsError {
 		return
 	}
 	if m.ToolName == "read" && !m.IsError {
-		s.filePreview(args.Path, session.Text(m))
+		s.transcript.WriteString(s.filePreview(args.Path, session.Text(m)))
 		return
 	}
 	s.transcript.WriteString(safe(session.Text(m)) + "\n")
 }
 
-func (s *screen) filePreview(path, content string) {
+func (s *screen) filePreview(path, content string) string {
 	text := strings.TrimRight(safe(content), "\n")
 	if text == "" {
-		return
+		return ""
 	}
 	remaining := 0
 	total := 1 + strings.Count(text, "\n")
@@ -185,13 +189,14 @@ func (s *screen) filePreview(path, content string) {
 	} else {
 		text = s.colors.style("toolOutput").Render(text)
 	}
-	s.transcript.WriteString(text + "\n")
+	text += "\n"
 	if remaining > 0 {
 		hint := ""
 		if keys := s.keys["app.tools.expand"]; len(keys) > 0 {
 			hint = ", " + safe(keys[0]) + " to expand"
 		}
 		line := fmt.Sprintf("... (%d more lines, %d total%s)", remaining, total, hint)
-		s.transcript.WriteString(s.colors.style("muted").Render(line) + "\n")
+		text += s.colors.style("muted").Render(line) + "\n"
 	}
+	return text
 }

@@ -14,10 +14,12 @@ import (
 // extensions and RPC still receive every original event. A control event
 // cannot overtake text buffered by the preceding provider callback.
 type terminalStream struct {
-	send  func(tea.Msg)
-	mu    sync.Mutex
-	text  strings.Builder
-	timer *time.Timer
+	send          func(tea.Msg)
+	mu            sync.Mutex
+	text          strings.Builder
+	timer         *time.Timer
+	writes        map[int][]byte
+	writesChanged bool
 }
 
 func (s *terminalStream) emit(e agent.Event) {
@@ -25,10 +27,13 @@ func (s *terminalStream) emit(e agent.Event) {
 	defer s.mu.Unlock()
 	if e.Type != "message_update" {
 		s.flushLocked()
+		if e.Type == "message_start" || e.Type == "message_end" {
+			s.writes = nil
+		}
 		s.send(e)
 		return
 	}
-	if e.Delta == "" {
+	if e.Delta == "" && !s.acceptWrite(e.AssistantMessageEvent) {
 		return
 	}
 	s.text.WriteString(e.Delta)
@@ -49,6 +54,10 @@ func (s *terminalStream) flushLocked() {
 	if s.timer != nil {
 		s.timer.Stop()
 		s.timer = nil
+	}
+	if s.writesChanged {
+		s.writesChanged = false
+		s.send(s.writeFrame())
 	}
 	if s.text.Len() == 0 {
 		return

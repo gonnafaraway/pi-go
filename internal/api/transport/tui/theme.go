@@ -49,6 +49,7 @@ func (s *screen) applyPalette(colors palette) {
 	s.colors = colors
 	if s.stream.preview != "" {
 		s.stream.blocks = nil
+		s.renderWrites(s.stream.files)
 		s.appendReply("")
 		s.refresh(s.view.AtBottom())
 	}
