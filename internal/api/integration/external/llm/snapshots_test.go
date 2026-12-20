@@ -64,7 +64,7 @@ data: {"candidates":[{"content":{"parts":[{"thought":true,"text":" more"},{"text
 		if !same {
 			c.Model = "other"
 		}
-		_, body := c.google([]agent.Message{m}, nil)
+		_, body := c.google([]agent.Message{m})
 		raw, err := json.Marshal(body)
 		if err != nil || !strings.Contains(string(raw), "includeThoughts") ||
 			strings.Contains(string(raw), "YWJj") != same ||

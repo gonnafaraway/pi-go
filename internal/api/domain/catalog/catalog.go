@@ -17,6 +17,9 @@ import (
 var bundled []byte
 
 type Compatibility struct {
+	StrictMode              *bool  `json:"supportsStrictMode,omitempty"`
+	StrictTools             bool   `json:"supportsStrictTools,omitempty"`
+	EagerToolInput          bool   `json:"supportsEagerToolInputStreaming,omitempty"`
 	ThinkingFormat          string `json:"thinkingFormat,omitempty"`
 	ReasoningEffort         *bool  `json:"supportsReasoningEffort,omitempty"`
 	StreamUsage             *bool  `json:"supportsUsageInStreaming,omitempty"`
@@ -135,6 +138,7 @@ func (m Model) clone() Model {
 		c.SendImageOptInHeader = cloneBool(c.SendImageOptInHeader)
 		c.ReasoningEffort = cloneBool(c.ReasoningEffort)
 		c.StreamUsage = cloneBool(c.StreamUsage)
+		c.StrictMode = cloneBool(c.StrictMode)
 		m.Compat = &c
 	}
 	m.ThinkingLevelMap = maps.Clone(m.ThinkingLevelMap)

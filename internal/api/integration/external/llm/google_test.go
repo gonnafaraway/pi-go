@@ -42,7 +42,6 @@ func TestGoogleGenerateContent(t *testing.T) {
 			m,
 			{Role: "toolResult", ToolCallID: m.Content[1].ID, ToolName: "read", Content: agent.Text("result")},
 		},
-		nil,
 	)
 	b, err := json.Marshal(body)
 	if err != nil || !strings.Contains(string(b), "opaque") || strings.Contains(string(b), "pi_generated_") ||
@@ -50,7 +49,7 @@ func TestGoogleGenerateContent(t *testing.T) {
 		t.Fatal(string(b), err)
 	}
 	c.Model = "other"
-	_, body = c.google([]agent.Message{m}, nil)
+	_, body = c.google([]agent.Message{m})
 	b, err = json.Marshal(body)
 	if err != nil || strings.Contains(string(b), "opaque") {
 		t.Fatal("cross-model signature replay")

@@ -13,8 +13,8 @@ import (
 
 const codexAPI = "openai-codex-responses"
 
-func (c Client) codex(history []agent.Message, tools []agent.Tool, meta catalog.Model) (string, object) {
-	_, body := c.responses(history, tools)
+func (c Client) codex(history []agent.Message, meta catalog.Model) (string, object) {
+	_, body := c.responses(history)
 	delete(body, "instructions")
 	if c.System != "" {
 		developer := object{"role": "developer", "content": []object{{"type": "input_text", "text": c.System}}}

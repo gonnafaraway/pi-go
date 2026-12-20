@@ -212,23 +212,26 @@ func (c Client) payload(history []agent.Message, tools []agent.Tool, meta catalo
 			return "", nil, err
 		}
 	case mistralAPI:
-		path, body = c.mistral(history, tools, meta)
+		path, body = c.mistral(history, meta)
 	case piMessagesAPI:
 		path, body = c.piMessages(history, tools)
 	case "google-generative-ai", vertexAPI:
-		path, body = c.google(history, tools)
+		path, body = c.google(history)
 	case codexAPI:
-		path, body = c.codex(history, tools, meta)
+		path, body = c.codex(history, meta)
 	case interactionsAPI:
 		path, body = c.interactions(history, tools, meta)
 	case "openai-responses", azure.Responses:
-		path, body = c.responses(history, tools)
+		path, body = c.responses(history)
 	case "anthropic-messages":
-		path, body = c.anthropic(history, tools)
+		path, body = c.anthropic(history)
 	case "openai-completions":
-		path, body = c.completions(history, tools, meta)
+		path, body = c.completions(history, meta)
 	default:
 		return "", nil, fmt.Errorf("unknown API %q", c.API)
+	}
+	if err := c.addFunctionTools(body, tools, meta); err != nil {
+		return "", nil, err
 	}
 	base := strings.TrimRight(c.BaseURL, "/")
 	if c.API == codexAPI && base == "" {

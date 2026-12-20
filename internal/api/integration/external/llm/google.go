@@ -11,7 +11,7 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 )
 
-func (c Client) google(history []agent.Message, tools []agent.Tool) (string, object) {
+func (c Client) google(history []agent.Message) (string, object) {
 	var contents []object
 	for _, m := range history {
 		role := "user"
@@ -78,16 +78,6 @@ func (c Client) google(history []agent.Message, tools []agent.Tool) (string, obj
 	body := object{"contents": contents}
 	if c.System != "" {
 		body["systemInstruction"] = object{"parts": []object{{"text": c.System}}}
-	}
-	if len(tools) > 0 {
-		var functions []object
-		for _, t := range tools {
-			functions = append(
-				functions,
-				object{"name": t.Name, "description": t.Description, "parametersJsonSchema": t.Parameters},
-			)
-		}
-		body["tools"] = []object{{"functionDeclarations": functions}}
 	}
 	meta, _ := c.metadata()
 	if thinking := googleThinking(meta, c.Model, c.Thinking); thinking != nil {

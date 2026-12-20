@@ -7,7 +7,7 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 )
 
-func (c Client) completions(history []agent.Message, tools []agent.Tool, meta catalog.Model) (string, object) {
+func (c Client) completions(history []agent.Message, meta catalog.Model) (string, object) {
 	messages := []object{{"role": "system", "content": c.System}}
 	var images []agent.Block
 	for _, m := range history {
@@ -69,13 +69,5 @@ func (c Client) completions(history []agent.Message, tools []agent.Tool, meta ca
 	}
 	body := object{"model": c.Model, "messages": messages, "stream": true}
 	completionSettings(body, meta, c.Thinking)
-	var functions []object
-	for _, t := range tools {
-		fn := object{"name": t.Name, "description": t.Description, "parameters": t.Parameters}
-		functions = append(functions, object{"type": "function", "function": fn})
-	}
-	if len(functions) > 0 {
-		body["tools"] = functions
-	}
 	return "/chat/completions", body
 }

@@ -56,7 +56,7 @@ data: {"type":"response.completed","response":{"output":[{"type":"reasoning","id
 	m.Content = blocks
 	for _, model := range []string{"m", "other"} {
 		c := Client{Provider: "test", Model: model, API: m.API, Thinking: "high"}
-		_, body := c.responses([]agent.Message{m}, nil)
+		_, body := c.responses([]agent.Message{m})
 		input, err := json.Marshal(body["input"])
 		if err != nil || strings.Contains(string(input), "opaque") != (model == "m") {
 			t.Fatal(string(input), err)

@@ -13,8 +13,8 @@ func TestTextBlockBoundaries(t *testing.T) {
 	h := []agent.Message{{Role: "toolResult", ToolCallID: "c1", ToolName: "codemode", Content: []agent.Block{
 		{Type: "text", Text: "Script completed"}, {Type: "text", Text: "42"},
 	}}}
-	for _, encode := range []func([]agent.Message, []agent.Tool) (string, object){c.openAI, c.responses, c.google} {
-		path, body := encode(h, nil)
+	for _, encode := range []func([]agent.Message) (string, object){c.openAI, c.responses, c.google} {
+		path, body := encode(h)
 		raw, err := json.Marshal(body)
 		if err != nil || !strings.Contains(string(raw), `Script completed\n42`) {
 			t.Fatal(path, string(raw), err)

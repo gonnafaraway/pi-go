@@ -21,7 +21,7 @@ type MistralOptions struct {
 	CacheRetention  string
 }
 
-func (c Client) mistral(history []agent.Message, tools []agent.Tool, meta catalog.Model) (string, object) {
+func (c Client) mistral(history []agent.Message, meta catalog.Model) (string, object) {
 	images := slices.Contains(meta.Input, "image")
 	ids := mistralIDs{}
 	messages := make([]object, 0, len(history)+1)
@@ -48,14 +48,6 @@ func (c Client) mistral(history []agent.Message, tools []agent.Tool, meta catalo
 		}
 	}
 	body := object{"model": c.Model, "stream": true, "messages": messages}
-	var functions []object
-	for _, tool := range tools {
-		fn := object{"name": tool.Name, "description": tool.Description, "parameters": tool.Parameters, "strict": false}
-		functions = append(functions, object{"type": "function", "function": fn})
-	}
-	if len(functions) > 0 {
-		body["tools"] = functions
-	}
 	c.mistralSettings(body, meta)
 	path := "/v1/chat/completions"
 	if strings.HasSuffix(strings.TrimRight(c.BaseURL, "/"), "/v1") {

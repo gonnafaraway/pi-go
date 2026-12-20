@@ -184,14 +184,14 @@ func TestMistralTerminalEvents(t *testing.T) {
 func TestMistralOptionsAndOmittedImage(t *testing.T) {
 	c := Client{SessionID: "session", Mistral: MistralOptions{CacheRetention: "none"}, Thinking: "high"}
 	h := []agent.Message{{Role: "user", Content: []agent.Block{{Type: "image", MIMEType: "image/png", Data: "abcd"}}}}
-	_, body := c.mistral(h, nil, catalog.Model{Reasoning: true})
+	_, body := c.mistral(h, catalog.Model{Reasoning: true})
 	if body["prompt_cache_key"] != nil || body["prompt_mode"] != "reasoning" ||
 		body["messages"].([]object)[0]["content"] != "(image omitted: model does not support images)" {
 		t.Fatal(body)
 	}
 	meta, _ := catalog.Lookup("mistral", "mistral-small-latest")
 	c.Thinking = "off"
-	_, body = c.mistral(nil, nil, meta)
+	_, body = c.mistral(nil, meta)
 	if body["reasoning_effort"] != "none" || body["prompt_mode"] != nil {
 		t.Fatal(body)
 	}

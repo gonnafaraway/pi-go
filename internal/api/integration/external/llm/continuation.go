@@ -68,7 +68,7 @@ func (c Client) remember(req codexRequest, answer agent.Message) continuation {
 	if answer.ResponseID == "" || len(answer.Content) == 0 {
 		return continuation{}
 	}
-	_, body := c.responses([]agent.Message{answer}, nil)
+	_, body := c.responses([]agent.Message{answer})
 	tail := body["input"].([]object)
 	if len(tail) == 0 {
 		return continuation{}

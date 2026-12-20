@@ -9,7 +9,7 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 )
 
-func (c Client) anthropic(history []agent.Message, tools []agent.Tool) (string, object) {
+func (c Client) anthropic(history []agent.Message) (string, object) {
 	var messages []object
 	for _, m := range history {
 		role := m.Role
@@ -83,16 +83,6 @@ func (c Client) anthropic(history []agent.Message, tools []agent.Tool) (string, 
 			body["max_tokens"] = maximum
 			body["thinking"] = object{"type": "enabled", "budget_tokens": min(budget, maximum-1024)}
 		}
-	}
-	var functions []object
-	for _, t := range tools {
-		functions = append(
-			functions,
-			object{"name": t.Name, "description": t.Description, "input_schema": t.Parameters},
-		)
-	}
-	if len(functions) > 0 {
-		body["tools"] = functions
 	}
 	return "/messages", body
 }

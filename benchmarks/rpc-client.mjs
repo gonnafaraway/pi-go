@@ -176,6 +176,12 @@ async function check(npmCLI) {
         assert.equal(req.headers.authorization, "Bearer fixture");
         if (requests < 3) {
             assert.deepEqual(request.tools.map(t => t.function.name), toolNames);
+            assert.deepEqual(request.tools.map(t => t.function.strict), [true, true, true, true, true, false, false, false]);
+            const read = request.tools[0].function.parameters;
+            assert.equal(read.additionalProperties, false);
+            assert.deepEqual([...read.required].sort(), ["limit", "offset", "path"]);
+            assert.deepEqual(read.properties.limit.anyOf.map(v => v.type), ["number", "null"]);
+            assert.equal(request.tools[3].function.parameters.properties.edits.items.additionalProperties, false);
             for (const { function: fn } of request.tools) {
                 for (const key of ["promptSnippet", "promptGuidelines", "constrainedSampling"]) {
                     assert(!(key in fn), key + " leaked to the provider");
@@ -195,7 +201,10 @@ async function check(npmCLI) {
     });
     provider.listen(0, "127.0.0.1");
     await once(provider, "listening");
-    const model = id => ({ id, name: id, reasoning: id === "chat-a", input: ["text"], contextWindow: 65536, maxTokens: 1024 });
+    const model = id => ({
+        id, name: id, reasoning: id === "chat-a", input: ["text"], contextWindow: 65536, maxTokens: 1024,
+        compat: { supportsStrictMode: true },
+    });
     const fixture = {
         api: "openai-completions",
         apiKey: "fixture",

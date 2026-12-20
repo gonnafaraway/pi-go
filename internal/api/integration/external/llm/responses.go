@@ -81,7 +81,7 @@ func userParts(blocks []agent.Block, responses bool) []object {
 	return parts
 }
 
-func (c Client) responses(history []agent.Message, tools []agent.Tool) (string, object) {
+func (c Client) responses(history []agent.Message) (string, object) {
 	input := []object{}
 	for _, m := range history {
 		switch m.Role {
@@ -132,22 +132,6 @@ func (c Client) responses(history []agent.Message, tools []agent.Tool) (string, 
 	if c.Thinking != "" && c.Thinking != "off" {
 		body["reasoning"] = object{"effort": c.Thinking, "summary": "auto"}
 		body["include"] = []string{"reasoning.encrypted_content"}
-	}
-	var defs []object
-	for _, t := range tools {
-		defs = append(
-			defs,
-			object{
-				"type":        "function",
-				"name":        t.Name,
-				"description": t.Description,
-				"parameters":  t.Parameters,
-				"strict":      false,
-			},
-		)
-	}
-	if len(defs) > 0 {
-		body["tools"] = defs
 	}
 	return "/responses", body
 }

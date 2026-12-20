@@ -9,9 +9,9 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 )
 
-func (c Client) openAI(history []agent.Message, tools []agent.Tool) (string, object) {
+func (c Client) openAI(history []agent.Message) (string, object) {
 	meta, _ := catalog.Lookup(c.Provider, c.Model)
-	return c.completions(history, tools, meta)
+	return c.completions(history, meta)
 }
 
 func readOpenAI(r io.Reader, delta func(string)) ([]agent.Block, error) {
@@ -79,10 +79,10 @@ data: {"choices":[{"delta":{"reasoning_details":[{"type":"reasoning.text","text"
 				t.Fatal(blocks, err)
 			}
 			m.Content = blocks
-			_, body := c.openAI([]agent.Message{m}, nil)
+			_, body := c.openAI([]agent.Message{m})
 			tc.check(t, body["messages"].([]object)[1])
 			c.Model = "other"
-			_, body = c.openAI([]agent.Message{m}, nil)
+			_, body = c.openAI([]agent.Message{m})
 			if item := body["messages"].([]object)[1]; len(item) != 2 || item["content"] != "ok" {
 				t.Fatal(item)
 			}
@@ -163,7 +163,7 @@ func TestProviderThinkingSettings(t *testing.T) {
 		{"baseten", "nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B", func(b object) bool { return b["chat_template_args"].(object)["enable_thinking"] == true }},
 	} {
 		c := Client{Provider: tc.provider, Model: tc.id, Thinking: "high"}
-		_, body := c.openAI([]agent.Message{{Role: "assistant", Content: agent.Text("previous")}}, nil)
+		_, body := c.openAI([]agent.Message{{Role: "assistant", Content: agent.Text("previous")}})
 		if !tc.check(body) || body["stream_options"] == nil {
 			t.Fatal(tc.provider, body)
 		}
