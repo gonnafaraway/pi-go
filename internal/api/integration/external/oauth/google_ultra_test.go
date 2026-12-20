@@ -21,7 +21,7 @@ import (
 
 func inspectProof(t *testing.T, raw string) (proofClaims, string) {
 	t.Helper()
-	signed, err := jose.ParseSigned(raw, []jose.SignatureAlgorithm{jose.ES256})
+	signed, err := jose.ParseSignedCompact(raw, []jose.SignatureAlgorithm{jose.ES256})
 	if err != nil || len(signed.Signatures) != 1 {
 		t.Fatal("invalid DPoP header")
 	}
