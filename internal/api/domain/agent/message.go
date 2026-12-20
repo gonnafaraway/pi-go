@@ -72,9 +72,30 @@ type Message struct {
 }
 
 type Tool struct {
-	Name        string         `json:"name"`
-	Description string         `json:"description"`
-	Parameters  map[string]any `json:"parameters"`
+	PromptSnippet       string          `json:"-"`
+	PromptGuidelines    []string        `json:"-"`
+	ConstrainedSampling json.RawMessage `json:"constrainedSampling,omitempty"`
+	Name                string          `json:"name"`
+	Description         string          `json:"description"`
+	Parameters          map[string]any  `json:"parameters"`
+}
+
+// UnmarshalJSON reads local registration metadata. Only the provider-facing
+// schema is serialized into API requests and the session journal.
+func (t *Tool) UnmarshalJSON(data []byte) error {
+	type plain Tool
+	var v struct {
+		plain
+		PromptSnippet    string   `json:"promptSnippet"`
+		PromptGuidelines []string `json:"promptGuidelines"`
+	}
+	if err := json.Unmarshal(data, &v); err != nil {
+		return err
+	}
+	*t = Tool(v.plain)
+	t.PromptSnippet = v.PromptSnippet
+	t.PromptGuidelines = v.PromptGuidelines
+	return nil
 }
 
 type Update struct {

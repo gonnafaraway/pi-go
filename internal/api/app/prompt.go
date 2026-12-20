@@ -27,14 +27,44 @@ func modelSection(m catalog.Model) string {
 	return section("model", fmt.Sprintf("You are powered by the model %s (%s).", name, details))
 }
 
+func promptRules(tools []agent.Tool, has map[string]bool) string {
+	var rules []string
+	seen := make(map[string]bool)
+	add := func(rule string) {
+		rule = strings.TrimSpace(rule)
+		if rule != "" && !seen[rule] {
+			rules = append(rules, "- "+rule)
+			seen[rule] = true
+		}
+	}
+	if !has["grep"] && !has["find"] && !has["ls"] {
+		switch {
+		case has["bash"] && has["powershell"]:
+			add("Use bash or PowerShell for file operations like listing, searching, and finding files")
+		case has["powershell"]:
+			add("Use PowerShell for file operations like listing, searching, and finding files")
+		case has["bash"]:
+			add("Use bash for file operations like ls, rg, find")
+		}
+	}
+	for _, tool := range tools {
+		for _, rule := range tool.PromptGuidelines {
+			add(rule)
+		}
+	}
+	add("Be concise in your responses")
+	add("Show file paths clearly when working with files")
+	return strings.Join(rules, "\n")
+}
+
 func buildPrompt(o env.Options, tools []agent.Tool, cwd, instructions, skills, discovery string) agent.PromptSections {
 	p := agent.PromptSections{Preamble: o.System, CWD: section("cwd", filepath.ToSlash(cwd))}
 	has := make(map[string]bool, len(tools))
 	var listed []string
 	for _, tool := range tools {
 		has[tool.Name] = true
-		if o.System == "" && tool.Description != "" {
-			listed = append(listed, "- "+tool.Name+": "+tool.Description)
+		if snippet := strings.Join(strings.Fields(tool.PromptSnippet), " "); snippet != "" {
+			listed = append(listed, "- "+tool.Name+": "+snippet)
 		}
 	}
 	if p.Preamble == "" {
@@ -43,12 +73,7 @@ func buildPrompt(o env.Options, tools []agent.Tool, cwd, instructions, skills, d
 			listed = append(listed, "(none)")
 		}
 		p.Tools = section("tools", strings.Join(listed, "\n")+"\n\nAdditional tools may be available.")
-		var rules []string
-		if has["bash"] && !has["grep"] && !has["find"] && !has["ls"] {
-			rules = append(rules, "- Use bash for file operations like ls, rg, find")
-		}
-		rules = append(rules, "- Be concise in your responses", "- Show file paths clearly when working with files")
-		p.Rules = section("rules", strings.Join(rules, "\n"))
+		p.Rules = section("rules", promptRules(tools, has))
 		p.Docs = section(
 			"docs",
 			"For questions about pi-go itself, see https://github.com/gonnafaraway/pi-go#readme and docs/port.md in the pi-go repository.",

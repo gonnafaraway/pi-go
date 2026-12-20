@@ -3,6 +3,7 @@ package tools
 
 import (
 	"context"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,26 +20,24 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/processgroup"
 )
 
-type schema = map[string]any
+// Pi's eight built-in schemas and prompt contributions, checked by the
+// upstream RpcClient in benchmarks/rpc-client.mjs.
+//
+//go:embed builtins.json
+var definitions []byte
 
-func fields(required []string, optional ...string) schema {
-	props := schema{}
-	for _, name := range append(slices.Clone(required), optional...) {
-		kind := "string"
-		switch name {
-		case "timeout":
-			kind = "number"
-		case "offset", "limit", "context":
-			kind = "integer"
-		case "literal", "ignoreCase":
-			kind = "boolean"
-		case "edits":
-			props[name] = schema{"type": "array", "minItems": 1, "items": fields([]string{"oldText", "newText"})}
-			continue
-		}
-		props[name] = schema{"type": kind}
+// Each set owns its schemas. Extensions and request adapters can safely
+// transform one set without modifying another conversation.
+func builtins() (map[string]agent.Tool, error) {
+	var list []agent.Tool
+	if err := json.Unmarshal(definitions, &list); err != nil {
+		return nil, fmt.Errorf("read built-in tools: %w", err)
 	}
-	return schema{"type": "object", "properties": props, "required": required}
+	all := make(map[string]agent.Tool, len(list))
+	for _, tool := range list {
+		all[tool.Name] = tool
+	}
+	return all, nil
 }
 
 type Set struct {
@@ -54,49 +53,12 @@ func (s Set) WithImagePolicy(images *attachment.Policy) Set {
 
 func (s Set) WithShell(path, prefix string) Set { s.shellPath = path; s.prefix = prefix; return s }
 
-func builtins() map[string]agent.Tool {
-	return map[string]agent.Tool{
-		"read": {
-			Name:        "read",
-			Description: "Read a text file or an image. Offset starts at line 1. Limit counts lines.",
-			Parameters:  fields([]string{"path"}, "offset", "limit"),
-		},
-		"write": {
-			Name:        "write",
-			Description: "Create or overwrite a text file, creating parent directories.",
-			Parameters:  fields([]string{"path", "content"}),
-		},
-		"edit": {
-			Name:        "edit",
-			Description: "Apply exact, unique, non-overlapping replacements against the original text.",
-			Parameters:  fields([]string{"path", "edits"}),
-		},
-		"bash": {
-			Name:        "bash",
-			Description: "Execute a bash command. Optional timeout in seconds.",
-			Parameters:  fields([]string{"command"}, "timeout"),
-		},
-		"powershell": {
-			Name:        "powershell",
-			Description: "Run a PowerShell command with optional timeout in seconds.",
-			Parameters:  fields([]string{"command"}, "timeout"),
-		},
-		"ls": {Name: "ls", Description: "List a directory.", Parameters: fields([]string{}, "path", "limit")},
-		"find": {
-			Name:        "find",
-			Description: "Find files by glob, including ** for nested directories.",
-			Parameters:  fields([]string{"pattern"}, "path", "limit"),
-		},
-		"grep": {
-			Name:        "grep",
-			Description: "Search file contents using a Go regular expression or literal text.",
-			Parameters:  fields([]string{"pattern"}, "path", "glob", "limit", "literal", "ignoreCase", "context"),
-		},
-	}
-}
-
 func Select(patterns, exclude []string) (Set, error) {
-	available := slices.Sorted(maps.Keys(builtins()))
+	all, err := builtins()
+	if err != nil {
+		return Set{}, err
+	}
+	available := slices.Sorted(maps.Keys(all))
 	var selected []string
 	for _, pattern := range patterns {
 		for _, name := range available {
@@ -105,15 +67,22 @@ func Select(patterns, exclude []string) (Set, error) {
 			}
 		}
 	}
-	return New(strings.Join(selected, ","), "")
+	return newSet(all, selected, nil)
 }
 
 func New(names, exclude string) (Set, error) {
-	all := builtins()
+	all, err := builtins()
+	if err != nil {
+		return Set{}, err
+	}
+	return newSet(all, strings.Split(names, ","), strings.Split(exclude, ","))
+}
+
+func newSet(all map[string]agent.Tool, names, exclude []string) (Set, error) {
 	var set Set
 	seen := map[string]bool{}
-	for index, list := range []string{exclude, names} {
-		for _, name := range strings.Split(list, ",") {
+	for index, list := range [][]string{exclude, names} {
+		for _, name := range list {
 			name = strings.TrimSpace(name)
 			if name == "" || seen[name] {
 				continue

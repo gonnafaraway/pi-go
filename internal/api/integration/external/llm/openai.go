@@ -71,7 +71,8 @@ func (c Client) completions(history []agent.Message, tools []agent.Tool, meta ca
 	completionSettings(body, meta, c.Thinking)
 	var functions []object
 	for _, t := range tools {
-		functions = append(functions, object{"type": "function", "function": t})
+		fn := object{"name": t.Name, "description": t.Description, "parameters": t.Parameters}
+		functions = append(functions, object{"type": "function", "function": fn})
 	}
 	if len(functions) > 0 {
 		body["tools"] = functions

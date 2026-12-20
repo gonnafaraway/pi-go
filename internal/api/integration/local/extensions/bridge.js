@@ -197,10 +197,13 @@
     if (e.type === "init") {
       await factory(pi);
       result = {
-        tools: Array.from(tools.values(), ({ name, description, parameters }) => ({
-          name,
-          description,
-          parameters,
+        tools: Array.from(tools.values(), (tool) => ({
+          name: tool.name,
+          description: tool.description,
+          parameters: tool.parameters,
+          promptSnippet: tool.promptSnippet,
+          promptGuidelines: tool.promptGuidelines,
+          constrainedSampling: tool.constrainedSampling,
         })),
         commands: Array.from(commands, ([name, spec]) => ({ name, description: spec.description || "" })),
         events: Object.keys(hooks).filter((name) => hooks[name].length),

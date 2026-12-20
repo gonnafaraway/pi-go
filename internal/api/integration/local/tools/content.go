@@ -59,7 +59,7 @@ func (s Set) imageFile(path string) ([]agent.Block, error) {
 	}
 	mime := http.DetectContentType(prefix)
 	switch mime {
-	case "image/jpeg", "image/png", "image/webp", "image/gif":
+	case "image/jpeg", "image/png", "image/webp", "image/gif", "image/bmp":
 	default:
 		return nil, nil
 	}

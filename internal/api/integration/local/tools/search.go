@@ -16,9 +16,13 @@ func search(ctx context.Context, name string, a args) (string, error) {
 		a.Path = "."
 	}
 	if a.Limit == 0 {
-		a.Limit = 500
-		if name == "grep" {
+		switch name {
+		case "find":
+			a.Limit = 1000
+		case "grep":
 			a.Limit = 100
+		default:
+			a.Limit = 500
 		}
 	}
 	if name == "ls" {

@@ -13,6 +13,7 @@ import (
 	"math"
 	"net/http"
 
+	_ "golang.org/x/image/bmp"
 	"golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
 
@@ -63,7 +64,9 @@ func Fit(data []byte, mime string, limits catalog.Resize) (agent.Block, string, 
 		return agent.Block{}, "", err
 	}
 	w, h := cfg.Width, cfg.Height
-	if w <= limits.MaxWidth && h <= limits.MaxHeight && base64.StdEncoding.EncodedLen(len(data)) <= limits.MaxBytes {
+	// BMP is accepted by read, but common image APIs require PNG or JPEG.
+	if mime != "image/bmp" && w <= limits.MaxWidth && h <= limits.MaxHeight &&
+		base64.StdEncoding.EncodedLen(len(data)) <= limits.MaxBytes {
 		return imageBlock(data, mime), "", nil
 	}
 	src, _, err := image.Decode(bytes.NewReader(data))

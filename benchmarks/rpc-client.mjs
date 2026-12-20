@@ -11,6 +11,9 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+const toolNames = ["read", "bash", "powershell", "edit", "write", "grep", "find", "ls"];
+let originalTools;
+
 // RpcClient starts its CLI with Node. Bridge bytes unmodified to either implementation.
 if (process.argv[2] === "--mode") {
     const env = { HOME: process.cwd(), USERPROFILE: process.cwd(), NO_PROXY: "127.0.0.1" };
@@ -171,6 +174,14 @@ async function check(npmCLI) {
         const request = JSON.parse(body);
         if (process.env.PI_TEST_RPC_DEBUG) console.error("http", requests, req.url);
         assert.equal(req.headers.authorization, "Bearer fixture");
+        if (requests < 3) {
+            assert.deepEqual(request.tools.map(t => t.function.name), toolNames);
+            for (const { function: fn } of request.tools) {
+                for (const key of ["promptSnippet", "promptGuidelines", "constrainedSampling"]) {
+                    assert(!(key in fn), key + " leaked to the provider");
+                }
+            }
+        }
         if (requests === 3) assert.match(JSON.stringify(request.messages), /preserve the goal/);
         if (++requests === 3) {
             provider.emit("waiting");
@@ -202,7 +213,7 @@ async function check(npmCLI) {
         args: [
             "--agent-dir", dir, "--session-dir", dir,
             "--no-extensions", "--no-mcp",
-            "--no-context-files", "--no-approve", "--tools", "bash", "--offline",
+            "--no-context-files", "--no-approve", "--tools", toolNames.join(","), "--offline",
         ],
     });
     const all = [];
@@ -244,7 +255,10 @@ async function check(npmCLI) {
         assert.equal(system.sections.model, "<model>\nYou are powered by the model chat-a (provider: fixture).\n</model>");
         assert.match(system.sections.cwd, /^<cwd>\n.+\n<\/cwd>$/);
         assert.equal(entries.filter(e => e.message?.role === "system").length, 1);
-        assert(system.toolsAdded.some(t => t.name === "bash" && t.parameters && t.description));
+        assert.deepEqual(system.toolsAdded.map(t => t.name), toolNames);
+        const tools = { schemas: system.toolsAdded, snippets: system.sections.tools, rules: system.sections.rules };
+        if (npmCLI) originalTools = tools;
+        else if (originalTools) assert.deepEqual(tools, originalTools);
         assert.deepEqual(entries.slice(0, 3).map(e => e.type), ["model_change", "thinking_level_change", "message"]);
         if (process.env.PI_TEST_RPC_DEBUG) {
             console.error("entries", entries.map(e => e.type), "system", JSON.stringify({

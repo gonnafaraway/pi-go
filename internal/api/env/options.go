@@ -366,7 +366,7 @@ func ParseWithProviders(
 				return o, err
 			}
 			mime := http.DetectContentType(b)
-			if slices.Contains([]string{"image/png", "image/jpeg", "image/gif", "image/webp"}, mime) {
+			if slices.Contains([]string{"image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp"}, mime) {
 				block, note, err := o.ImagePolicy.Prepare(b, mime)
 				if err != nil {
 					return o, err
