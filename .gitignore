@@ -4,6 +4,8 @@
 /pi-env
 /pi-env.exe
 /pi-app.exe
+/pi-evals
+/pi-evals.exe
 /.idea/
 *.jsonl
 .env

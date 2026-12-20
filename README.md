@@ -367,6 +367,14 @@ The `schema` package builds JSON Schemas and compiles validators. Use `Check` fo
 
 ## Evaluations
 
+`go build -o bin/pi-evals ./cmd/pi-evals` builds the paired Docker runner. It requires a trusted checkout of the original Pi repository, Docker with Linux containers, a new output directory and a separate evaluation-only `auth.json` outside the build context. The selected images receive the entire auth file read-only. Running these tests can incur model charges. Session artifacts may contain sensitive text.
+
+```sh
+bin/pi-evals --repo ../pi-reference --auth ../eval-auth.json --artifacts ../eval-run --provider openai --model gpt-4o --runs-per-variant 2
+```
+
+The runner builds both original documentation variants, rejects identical image IDs, compares the discovered cases in both images and runs each selected case in a fresh container. Each observation is synced to disk before the next task. The output includes `protocol.json`, `expected-runs.json`, `observations.jsonl`, saved sessions when present and `report.json`. These images run the upstream evaluation harness. The comparison measures the impact of its documentation. The [CLI benchmarks](benchmarks/README.md) compare Pi with pi-go. Local tests use a simulated Docker command and real Vitest JSON structures.
+
 Use the Go `evals` package to parse discovered cases with `Discover`, build a counterbalanced plan with `Plan`, call `Execute` with your own isolated runner, then call `Summarize` with the original plan and observations. Failed runs are recorded and execution continues unless the context is cancelled. Missing or duplicate observations suppress aggregate pass rates for the affected set. The test fixture compares the plan and schema v3 report against upstream Pi.
 
 ## MCP tools

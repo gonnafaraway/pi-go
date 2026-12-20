@@ -2,6 +2,7 @@
 build:
 	go build -o bin/pi ./cmd/pi
 	go build -o bin/pi-env ./cmd/pi-env
+	go build -o bin/pi-evals ./cmd/pi-evals
 ifeq ($(OS),Windows_NT)
 	go build -ldflags "-H=windowsgui" -o bin/pi-app.exe ./cmd/pi-app
 endif
