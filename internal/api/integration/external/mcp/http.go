@@ -1,7 +1,6 @@
 package mcp
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -11,7 +10,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"strings"
 	"time"
 )
 
@@ -61,8 +59,13 @@ func (r *remote) do(ctx context.Context, method string, body io.Reader, extra ht
 	for k, values := range extra {
 		req.Header[k] = values
 	}
-	req.Header.Set("Accept", "application/json, text/event-stream")
-	req.Header.Set("Content-Type", "application/json")
+	if method == http.MethodGet {
+		req.Header.Set("Accept", "text/event-stream")
+		req.Header.Del("Content-Type")
+	} else {
+		req.Header.Set("Accept", "application/json, text/event-stream")
+		req.Header.Set("Content-Type", "application/json")
+	}
 	if r.session != "" {
 		req.Header.Set("Mcp-Session-Id", r.session)
 	}
@@ -104,6 +107,12 @@ func (r *remote) send(ctx context.Context, call *request, dst any) error {
 	if err != nil {
 		return err
 	}
+	if call.ID != 0 && resp.StatusCode == http.StatusOK && isStream(resp) {
+		if method == "initialize" {
+			r.session = resp.Header.Get("Mcp-Session-Id")
+		}
+		return r.readStream(ctx, resp, call, dst)
+	}
 	defer func() { _ = resp.Body.Close() }()
 	if method == "initialize" && (resp.StatusCode == 400 || resp.StatusCode == 405) {
 		return &rejection{method, resp.Status}
@@ -117,41 +126,17 @@ func (r *remote) send(ctx context.Context, call *request, dst any) error {
 	if call.ID == 0 {
 		return nil
 	}
-	accept := func(raw []byte) (bool, error) {
-		var msg response
-		if err := json.Unmarshal(raw, &msg); err != nil {
-			return false, err
-		}
-		return call.accept(ctx, msg, dst)
-	}
-	reader := io.LimitReader(resp.Body, 16<<20)
-	if !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/event-stream") {
-		b, err := io.ReadAll(reader)
-		if err != nil {
-			return err
-		}
-		matched, err := accept(b)
-		if err == nil && !matched {
-			return errors.New("unexpected MCP response ID")
-		}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
+	if err != nil {
 		return err
 	}
-	scan := bufio.NewScanner(reader)
-	scan.Buffer(nil, 16<<20)
-	var lines []string
-	for scan.Scan() {
-		line := scan.Text()
-		if data, ok := strings.CutPrefix(line, "data:"); ok {
-			lines = append(lines, strings.TrimPrefix(data, " "))
-		}
-		if line != "" || len(lines) == 0 {
-			continue
-		}
-		matched, err := accept([]byte(strings.Join(lines, "\n")))
-		if err != nil || matched {
-			return err
-		}
-		lines = nil
+	var msg response
+	if err = json.Unmarshal(body, &msg); err != nil {
+		return err
 	}
-	return errors.Join(io.ErrUnexpectedEOF, scan.Err())
+	matched, err := call.accept(ctx, msg, dst)
+	if err == nil && !matched {
+		return errors.New("unexpected MCP response ID")
+	}
+	return err
 }
