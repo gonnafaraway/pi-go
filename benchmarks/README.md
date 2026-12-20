@@ -16,11 +16,11 @@ Run `node --experimental-transform-types benchmarks/chord-sync.mjs ../pi-referen
 
 ## CLI file read
 
-Use the runner in this checkout and a Go binary from the revision you want to measure. For the recorded comparison, build `38914c9` in a separate directory. On Windows, use `pi.exe` in both commands that reference the executable.
+Use the runner in this checkout and a Go binary from the revision you want to measure. For the recorded comparison, build `d3c9b76` in a separate directory. On Windows, use `pi.exe` in both commands that reference the executable.
 
 ```sh
 npm install --prefix ../pi-bench --ignore-scripts --save-exact @earendil-works/pi-coding-agent@1.10.0
-git worktree add --detach ../pi-go-measured 38914c9
+git worktree add --detach ../pi-go-measured d3c9b76
 go build -C ../pi-go-measured -o ../pi-bench/pi ./cmd/pi
 node benchmarks/cli.mjs ../pi-bench ../pi-bench/pi
 ```
@@ -33,8 +33,8 @@ Windows amd64, Ryzen 9 7900X, Node 22.23.2 and Go 1.26.2. Each row lists all 11 
 
 | CLI | Median | Samples (ms) |
 |---|---:|---|
-| Pi 1.10.0 (Node) | 362.01 | 354.05, 354.27, 357.19, 359.83, 361.88, 362.01, 363.35, 368.70, 370.07, 375.78, 376.76 |
-| pi-go `38914c9` | 39.67 | 37.40, 37.77, 39.04, 39.21, 39.66, 39.67, 40.50, 41.50, 41.80, 43.64, 79.00 |
+| Pi 1.10.0 (Node) | 359.56 | 354.17, 354.24, 356.63, 356.84, 357.40, 359.56, 360.47, 361.99, 363.03, 364.67, 365.35 |
+| pi-go `d3c9b76` | 40.16 | 38.61, 38.88, 38.98, 39.02, 39.30, 40.16, 40.25, 40.43, 41.04, 41.21, 41.74 |
 
 ## CLI project repair
 
@@ -50,8 +50,8 @@ One warm-up and 11 timed processes per client, alternating launch order. Same Wi
 
 | CLI | Median | Samples (ms) |
 |---|---:|---|
-| Pi 1.10.0 (Node) | 2326.58 | 2288.96, 2306.50, 2311.54, 2321.19, 2326.10, 2326.58, 2327.78, 2333.61, 2361.39, 2363.05, 2381.48 |
-| pi-go `38914c9` | 1988.37 | 1949.93, 1972.61, 1981.12, 1982.51, 1983.80, 1988.37, 1996.48, 2013.88, 2026.32, 2028.02, 2128.38 |
+| Pi 1.10.0 (Node) | 2337.61 | 2306.96, 2312.43, 2321.41, 2331.99, 2333.57, 2337.61, 2338.15, 2341.90, 2341.97, 2351.18, 2382.43 |
+| pi-go `d3c9b76` | 1984.86 | 1927.50, 1958.69, 1964.08, 1978.67, 1979.73, 1984.86, 1987.90, 2016.20, 2022.78, 2058.61, 2111.14 |
 
 An attempted run on `b8e2e40` failed during the repair warm-up. Go requested a summary while all messages still fit the recent-history budget. The fixture rejected that extra request. Revision `fede632` fixed the automatic compaction boundary and both scenarios were rerun with the original fixture. The failed run is excluded from paired comparisons.
 
@@ -59,6 +59,8 @@ An attempted run on `b8e2e40` failed during the repair warm-up. Go requested a s
 
 | CLI | Median | Samples (ms) |
 |---|---:|---|
+| Pi 1.10.0 (Node) | 2326.58 | 2288.96, 2306.50, 2311.54, 2321.19, 2326.10, 2326.58, 2327.78, 2333.61, 2361.39, 2363.05, 2381.48 |
+| pi-go `38914c9` | 1988.37 | 1949.93, 1972.61, 1981.12, 1982.51, 1983.80, 1988.37, 1996.48, 2013.88, 2026.32, 2028.02, 2128.38 |
 | Pi 1.10.0 (Node) | 2328.92 | 2271.74, 2272.05, 2279.45, 2322.58, 2328.08, 2328.92, 2331.16, 2332.39, 2335.02, 2343.48, 2389.06 |
 | pi-go `fede632` | 1974.43 | 1925.54, 1930.29, 1956.08, 1970.87, 1973.14, 1974.43, 1976.76, 1982.60, 2022.09, 2031.57, 2106.43 |
 | Pi 1.10.0 (Node) | 2332.20 | 2273.72, 2276.81, 2289.46, 2320.38, 2328.48, 2332.20, 2362.41, 2374.32, 2375.80, 2391.29, 2396.55 |
@@ -80,6 +82,8 @@ Compare clients within each pair. The Go revision, system load and cache state c
 
 | CLI | Median | Samples (ms) |
 |---|---:|---|
+| Pi 1.10.0 (Node) | 362.01 | 354.05, 354.27, 357.19, 359.83, 361.88, 362.01, 363.35, 368.70, 370.07, 375.78, 376.76 |
+| pi-go `38914c9` | 39.67 | 37.40, 37.77, 39.04, 39.21, 39.66, 39.67, 40.50, 41.50, 41.80, 43.64, 79.00 |
 | Pi 1.10.0 (Node) | 359.40 | 351.55, 352.25, 353.02, 355.77, 357.32, 359.40, 361.37, 364.24, 366.46, 368.17, 369.51 |
 | pi-go `fede632` | 39.75 | 37.77, 38.95, 38.96, 38.97, 38.97, 39.75, 39.80, 40.12, 42.88, 43.23, 46.95 |
 | Pi 1.10.0 (Node) | 356.97 | 350.01, 350.08, 350.35, 351.34, 352.80, 356.97, 358.78, 359.06, 361.91, 366.15, 368.92 |
