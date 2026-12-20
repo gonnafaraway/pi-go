@@ -31,9 +31,11 @@ func changeFor(method string) Changes {
 }
 
 type changeQueue struct {
-	want    Changes
-	mu      sync.Mutex
-	updates chan Changes
+	want      Changes
+	mu        sync.Mutex
+	updates   chan Changes
+	uris      []string
+	resources chan []string
 }
 
 // Coalesce unread events without blocking the transport's only reader.

@@ -22,6 +22,8 @@ type Options struct {
 	TimeoutSeconds int
 	ShareRoots     bool
 	Watch          Changes
+	// ResourceSubscriptions names exact resource URIs on a stateless server.
+	ResourceSubscriptions []string
 }
 
 // Client owns a single negotiated connection and its subscription reader.
@@ -37,8 +39,12 @@ type Client struct {
 // Dial starts a local process or connects to an HTTP endpoint. The supplied
 // context controls the whole connection. Close also cancels outstanding calls.
 func Dial(ctx context.Context, opts Options) (*Client, error) {
+	uris, err := uniqueURIs(opts.ResourceSubscriptions)
+	if err != nil {
+		return nil, err
+	}
 	life, stop := context.WithCancel(ctx)
-	q := &changeQueue{want: opts.Watch, updates: make(chan Changes, 1)}
+	q := &changeQueue{want: opts.Watch, updates: make(chan Changes, 1), uris: uris, resources: make(chan []string, 1)}
 	spec := config{
 		URL:        opts.URL,
 		Headers:    opts.Headers,
@@ -63,8 +69,13 @@ func Dial(ctx context.Context, opts Options) (*Client, error) {
 		p.close()
 		return nil, err
 	}
+	if !p.stateless && len(uris) > 0 {
+		stop()
+		p.close()
+		return nil, errors.New("resource subscriptions require a stateless MCP server")
+	}
 	c := &Client{ctx: life, stop: stop, peer: p}
-	if p.stateless && opts.Watch != (Changes{}) {
+	if p.stateless && (opts.Watch != (Changes{}) || len(uris) > 0) {
 		c.watchers.Go(func() { p.watchChanges(life) })
 	}
 	context.AfterFunc(life, c.Close)
@@ -75,6 +86,11 @@ func Dial(ctx context.Context, opts Options) (*Client, error) {
 // On a successful reconnect every acknowledged list is marked dirty.
 func (c *Client) Changes() <-chan Changes { return c.peer.events.updates }
 
+// ResourceUpdates returns the subscribed URIs whose contents may have
+// changed. Call ReadResource to fetch a current copy. A successful reconnect
+// invalidates every URI the server has acknowledged.
+func (c *Client) ResourceUpdates() <-chan []string { return c.peer.events.resources }
+
 func (c *Client) Close() {
 	c.once.Do(func() {
 		c.stop()
@@ -83,6 +99,7 @@ func (c *Client) Close() {
 		c.watchers.Wait()
 		c.peer.close()
 		close(c.peer.events.updates)
+		close(c.peer.events.resources)
 	})
 }
 

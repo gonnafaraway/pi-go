@@ -13,6 +13,7 @@ var errSubscriptionDeclined = errors.New("MCP server declined list notifications
 // their own timers and never share the long-lived subscription's response.
 type listSubscription struct {
 	accepted     Changes
+	uris         map[string]bool
 	id           int64
 	peer         *server
 	reopened     bool
@@ -45,7 +46,11 @@ func (p *server) watchChanges(ctx context.Context) {
 }
 
 func (p *server) listen(ctx context.Context, reopened bool) error {
-	call := p.newRequest("subscriptions/listen", object{"notifications": p.requestedChanges()})
+	filter := subscriptionFilter{Changes: p.requestedChanges()}
+	if p.events != nil {
+		filter.URIs = p.events.uris
+	}
+	call := p.newRequest("subscriptions/listen", object{"notifications": filter})
 	sub := &listSubscription{id: call.ID, peer: p, reopened: reopened, done: make(chan error, 1)}
 	call.subscription = sub
 	if p.remote != nil {
@@ -80,7 +85,8 @@ func (s *listSubscription) receive(msg response) (bool, error) {
 		Meta struct {
 			ID json.RawMessage `json:"io.modelcontextprotocol/subscriptionId"`
 		} `json:"_meta"`
-		Notifications Changes
+		Notifications subscriptionFilter
+		URI           string
 		RequestID     json.RawMessage
 	}
 	if len(msg.Params) > 0 && json.Unmarshal(msg.Params, &params) != nil {
@@ -97,13 +103,23 @@ func (s *listSubscription) receive(msg response) (bool, error) {
 		if s.acknowledged {
 			return false, nil
 		}
-		s.accepted = s.peer.requestedChanges().intersect(params.Notifications)
-		if s.accepted == (Changes{}) {
+		s.accepted = s.peer.requestedChanges().intersect(params.Notifications.Changes)
+		if q := s.peer.events; q != nil {
+			s.uris = q.acceptedURIs(params.Notifications.URIs)
+		}
+		if s.accepted == (Changes{}) && len(s.uris) == 0 {
 			return true, errSubscriptionDeclined
 		}
 		s.acknowledged = true
 		if s.reopened {
 			s.peer.notify(s.accepted)
+			if len(s.uris) > 0 {
+				s.peer.events.publishResources(s.uris)
+			}
+		}
+	case "notifications/resources/updated":
+		if s.acknowledged && s.uris[params.URI] {
+			s.peer.events.publishResources(map[string]bool{params.URI: true})
 		}
 	default:
 		if s.acknowledged {
@@ -127,7 +143,8 @@ func (stream *stdioStream) routeSubscription(msg response) bool {
 			"notifications/subscriptions/acknowledged",
 			"notifications/tools/list_changed",
 			"notifications/prompts/list_changed",
-			"notifications/resources/list_changed":
+			"notifications/resources/list_changed",
+			"notifications/resources/updated":
 		default:
 			return false
 		}
