@@ -111,6 +111,9 @@ func (s *Set) watch(ctx context.Context) {
 		if p.listing == nil {
 			continue
 		}
+		if p.listenChanges {
+			s.watchers.Go(func() { p.watchTools(ctx) })
+		}
 		s.watchers.Go(func() {
 			for {
 				select {

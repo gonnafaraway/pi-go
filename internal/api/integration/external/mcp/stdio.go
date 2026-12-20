@@ -35,19 +35,20 @@ type config struct {
 	ShareRoots            *bool `json:"shareRoots,omitempty"`
 }
 type server struct {
-	changed     chan struct{}
-	listing     *listing
-	stream      *stdioStream
-	root        *workspaceRoot
-	name        string
-	description string
-	exposure    string
-	rules       rules
-	stateless   bool
-	timeout     time.Duration
-	remote      *remote
-	cmd         *exec.Cmd
-	in          io.WriteCloser
+	listenChanges bool
+	changed       chan struct{}
+	listing       *listing
+	stream        *stdioStream
+	root          *workspaceRoot
+	name          string
+	description   string
+	exposure      string
+	rules         rules
+	stateless     bool
+	timeout       time.Duration
+	remote        *remote
+	cmd           *exec.Cmd
+	in            io.WriteCloser
 
 	seq       atomic.Int64
 	stdioSlot chan struct{}
@@ -244,6 +245,10 @@ func (s *Set) initialize(ctx context.Context, name string, p *server) error {
 	}
 	if hello.Capabilities != nil && hello.Capabilities["tools"] == nil {
 		return nil
+	}
+	var capability struct{ ListChanged bool }
+	if raw := hello.Capabilities["tools"]; p.stateless && json.Unmarshal(raw, &capability) == nil {
+		p.listenChanges = capability.ListChanged
 	}
 	data, err := p.listTools(ctx)
 	if err != nil {

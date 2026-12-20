@@ -397,7 +397,7 @@ Use the Go `evals` package to parse discovered cases with `Discover`, build a co
 
 ## MCP tools
 
-On `notifications/tools/list_changed`, pi-go reloads every page from the affected server. It continues serving the previous complete list until the replacement passes validation. Exclusions, hidden tools and deferred discovery still apply. The stdio client listens between requests. HTTP notifications are handled on active response streams.
+On `notifications/tools/list_changed`, pi-go reloads every page from the affected server. It continues serving the previous complete list until the replacement passes validation. Exclusions, hidden tools and deferred discovery still apply. The stdio client listens between requests. HTTP notifications are handled on active response streams. Stateless servers advertising `tools.listChanged` also get a dedicated `subscriptions/listen` request over stdio or HTTP. The client retries a short-lived subscription after 1, 5 and 30 seconds. On a new acknowledgement it reloads the catalog to recover missed changes. A declined filter stops this subscription.
 
 When a stateful HTTP server supplies event IDs and an answer stream drops, pi-go requests the remaining events with `Last-Event-ID`. It never repeats the tool POST. A missing cursor, expired session or stateless protocol ends the affected call. The reconnect test interrupts a response twice and returns one temporary HTTP 503. It verifies one tool invocation, three resume requests and one final result.
 

@@ -7,17 +7,19 @@ import (
 	"errors"
 	"io"
 	"sync"
+	"sync/atomic"
 )
 
 // One reader owns stdout for the process lifetime, including the idle time
 // between calls. stdioSlot still serializes the request/response exchanges.
 type stdioStream struct {
-	out      io.ReadCloser
-	messages chan response
-	done     chan struct{}
-	stop     context.CancelFunc
-	writeMu  sync.Mutex
-	err      error
+	subscription atomic.Pointer[toolSubscription]
+	out          io.ReadCloser
+	messages     chan response
+	done         chan struct{}
+	stop         context.CancelFunc
+	writeMu      sync.Mutex
+	err          error
 }
 
 func (p *server) startStream(ctx context.Context, out io.ReadCloser) {
@@ -46,6 +48,8 @@ func (p *server) scan(ctx context.Context) error {
 			return err
 		}
 		switch {
+		case p.stream.routeSubscription(msg):
+			continue
 		case msg.Method != "" && msg.ID != nil:
 			if err := p.writeMessage(p.answer(msg)); err != nil {
 				return err

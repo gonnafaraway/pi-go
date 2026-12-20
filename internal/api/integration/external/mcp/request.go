@@ -14,14 +14,15 @@ import (
 // A progress token belongs to one tool call. Timers never outlive their call
 // or supersede a caller's earlier deadline.
 type request struct {
-	Version string `json:"jsonrpc"`
-	ID      int64  `json:"id,omitempty"`
-	Method  string `json:"method"`
-	Params  object `json:"params,omitempty"`
-	peer    *server
-	server  string
-	timer   *time.Timer
-	timeout time.Duration
+	subscription *toolSubscription
+	Version      string `json:"jsonrpc"`
+	ID           int64  `json:"id,omitempty"`
+	Method       string `json:"method"`
+	Params       object `json:"params,omitempty"`
+	peer         *server
+	server       string
+	timer        *time.Timer
+	timeout      time.Duration
 }
 
 type response struct {
@@ -63,6 +64,9 @@ func (call *request) progress(ctx context.Context, params json.RawMessage) {
 }
 
 func (call *request) accept(ctx context.Context, msg response, dst any) (bool, error) {
+	if call.subscription != nil {
+		return call.subscription.receive(msg)
+	}
 	if msg.Method != "" {
 		if msg.ID == nil && msg.Method == "notifications/tools/list_changed" && call.peer != nil {
 			call.peer.invalidate()
