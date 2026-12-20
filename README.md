@@ -338,6 +338,12 @@ Pass `tools` to the agent after checking `err`. Concurrent operations share the 
 
 Use `env.Start(ctx, executable)` to launch a trusted local daemon or `env.Connect` for an existing duplex stream. Call `conn.Tools(cwd, "read", "edit", "write", "bash")` and pass the result to `pi.New` or `durable.Options.Tools`. Select `powershell` on Windows. Close the connection when finished. The working directory does not restrict filesystem access. Reads and edits are limited to 32 MiB, and remote writes are not atomic.
 
+## Chord document synchronization
+
+`chord/replica` reads format 1 snapshots and version 2 log batches from Pi. Use a zero-value `replica.Replica`, then call `Restore(ctx, snapshot)` and `Apply(ctx, batch, endSequence)`. `Get(id)` returns a detached live document. An invalid version, stale edit, truncated stream or checksum failure leaves the prior state unchanged. Replaying a received batch skips previously applied commits.
+
+The projection supports document creation, base replacement, deltas and retirement. It rejects table writes. The streaming codecs also expose the raw JSON records for other consumers. The decoder limits each decompressed line to 64 MiB. This package does not connect to a remote server or modify the durable agent database.
+
 ## Pi Roam desktop client
 
 Windows users with WebView2 can build a native host for an existing local Pi Roam server.
