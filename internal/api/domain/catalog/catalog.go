@@ -55,6 +55,18 @@ type InputLimits struct {
 	Images          ImageLimits `json:"images"`
 }
 
+// Registration is the data portion of an extension's provider declaration.
+// API keys and provider headers must not become model or session metadata.
+type Registration struct {
+	ID             string
+	BaseURL        string
+	API            string
+	APIKey         string
+	Headers        map[string]string
+	Models         []Model
+	Recommendation string
+}
+
 type Model struct {
 	Rank             int                `json:"rank,omitempty"`
 	BaseURL          string             `json:"baseUrl,omitempty"`

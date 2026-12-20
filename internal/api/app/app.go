@@ -56,7 +56,12 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 		}
 	}
 	startup := make(extensions.Loader)
-	o, err := env.ParseWithPolicy(argv, stderr, projectTrust(ctx, stderr, ask, startup))
+	var inputs packageInputs
+	register := func(o *env.Options) error {
+		inputs = packageInputs{extensions: o.Extensions, prompts: o.Prompts, skills: o.Skills}
+		return registerProviders(ctx, o, stderr, startup)
+	}
+	o, err := env.ParseWithProviders(argv, stderr, projectTrust(ctx, stderr, ask, startup), register)
 	if errors.Is(err, flag.ErrHelp) {
 		return nil
 	}
@@ -92,6 +97,15 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 		if err != nil {
 			return err
 		}
+		if len(o.Extensions) > 0 {
+			o.AgentDir = dir
+			o.ResourceDirs = []string{dir}
+			o.Registry = registry
+			if err := registerProviders(ctx, &o, stderr, startup); err != nil {
+				return err
+			}
+			registry = o.Registry
+		}
 		if !o.Offline {
 			if err := registry.RefreshModels(ctx); err != nil {
 				_, _ = fmt.Fprintln(stderr, "Model catalog:", err)
@@ -101,10 +115,9 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 		if err != nil {
 			return err
 		}
-		providers := env.Providers()
 		for _, m := range rows {
 			status := "catalog-only"
-			if _, ok := providers[m.Provider]; ok {
+			if registry.Has(m.Provider) {
 				status = "configured-adapter"
 			}
 			if _, err = fmt.Fprintf(
@@ -143,7 +156,8 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 		o.Token = loginRequired
 	}
 	runtime := &sessionRuntime{ctx: ctx, base: o, stderr: stderr, startup: startup}
-	if err = runtime.load(); err != nil {
+	runtime.base.Extensions, runtime.base.Prompts, runtime.base.Skills = inputs.extensions, inputs.prompts, inputs.skills
+	if err = runtime.loadPrepared(o); err != nil {
 		return err
 	}
 	defer runtime.close()

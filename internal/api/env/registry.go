@@ -41,10 +41,12 @@ type credential struct {
 }
 
 type Registry struct {
-	Remote *modelstore.Store `json:"-"`
-	dir    string
-	Custom map[string]CustomProvider `json:"providers"`
-	keys   map[string]credential
+	Remote          *modelstore.Store `json:"-"`
+	dir             string
+	recommendations map[string]string
+	registrations   []catalog.Registration
+	Custom          map[string]CustomProvider `json:"providers"`
+	keys            map[string]credential
 }
 type Endpoint struct {
 	Bedrock              bedrock.Options
@@ -147,6 +149,13 @@ func (r Registry) Resolve(provider, id, explicit string) (Endpoint, error) {
 	custom := r.Custom[provider]
 	if id == "" {
 		id = preset.Model
+		if recommended := r.recommended(provider); recommended != "" {
+			id = recommended
+		} else if id == "" {
+			if m, ok := custom.Chat(""); ok {
+				id = m.ID
+			}
+		}
 		if provider == "openrouter" && explicit == "" && !r.routerModels().Allows(provider, id) {
 			id = r.firstChat(provider).ID
 			if id == "" {

@@ -65,6 +65,9 @@ func (r Registry) initialModel() Selection {
 		if provider == "google-ai-ultra" {
 			id = "gemini-helium"
 		}
+		if recommended := r.recommended(provider); recommended != "" {
+			return Selection{Provider: provider, ID: recommended}
+		}
 		if _, ok := r.LookupChat(provider, id); ok {
 			return Selection{Provider: provider, ID: id}
 		}
@@ -76,8 +79,11 @@ func (r Registry) initialModel() Selection {
 		if !r.Authenticated(provider) {
 			continue
 		}
-		if model, ok := r.Custom[provider].Chat(""); ok {
-			return Selection{Provider: provider, ID: model.ID}
+		if recommended := r.recommended(provider); recommended != "" {
+			return Selection{Provider: provider, ID: recommended}
+		}
+		if model, ok := r.Custom[provider].Chat(""); ok && fallback.Provider == "" {
+			fallback = Selection{Provider: provider, ID: model.ID}
 		}
 	}
 	return fallback

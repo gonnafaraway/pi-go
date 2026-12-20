@@ -64,7 +64,15 @@ func (r *sessionRuntime) close() {
 }
 
 func (r *sessionRuntime) load() error {
-	next, err := prepareRuntime(r.ctx, r.base, r.stderr, r.startup)
+	o := r.base
+	if err := loadPackages(r.ctx, &o, r.stderr); err != nil {
+		return err
+	}
+	return r.loadPrepared(o)
+}
+
+func (r *sessionRuntime) loadPrepared(o env.Options) error {
+	next, err := prepareRuntime(r.ctx, o, r.startup)
 	if err != nil {
 		return err
 	}
@@ -95,15 +103,11 @@ func (r *sessionRuntime) bind(c *chat.Chat, client *llm.Client) {
 func prepareRuntime(
 	ctx context.Context,
 	o env.Options,
-	stderr io.Writer,
 	loader extensions.Loader,
 ) (*runtimeResources, error) {
 	names, exclude := strings.Split(o.Tools, ","), strings.Split(o.Exclude, ",")
 	enabled, disabled := agent.MatchTool(names, "codemode"), agent.MatchTool(exclude, "codemode")
 	search, noSearch := agent.MatchTool(names, "tool_search"), agent.MatchTool(exclude, "tool_search")
-	if err := loadPackages(ctx, &o, stderr); err != nil {
-		return nil, err
-	}
 	var include []string
 	for _, entry := range o.ToolAllowlist {
 		if strings.HasPrefix(entry, "mcp__") {

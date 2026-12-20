@@ -89,6 +89,11 @@ func remoteChat(m catalog.Model, base catalog.Model) catalog.Model {
 
 // LookupChat overlays provider metadata without changing trusted routing.
 func (r Registry) LookupChat(provider, id string) (catalog.Model, bool) {
+	if m, ok := r.Custom[provider].Chat(id); ok && id != "" {
+		m.Provider = provider
+		m.Headers = nil
+		return m, true
+	}
 	base, ok := catalog.Lookup(provider, id)
 	if r.BuiltinEndpoint(provider) {
 		if m, found := r.Remote.Lookup(provider, "chat", id); found {
@@ -153,14 +158,46 @@ func (r Registry) providerChats(provider string) iter.Seq[catalog.Model] {
 	}
 }
 
+func (r Registry) chatsWithOverrides(provider string) iter.Seq[catalog.Model] {
+	return func(yield func(catalog.Model) bool) {
+		custom := r.Custom[provider]
+		seen := map[string]bool{}
+		for _, m := range custom.Models {
+			if m.ID == "" || (m.Type != "" && m.Type != "chat") || seen[m.ID] {
+				continue
+			}
+			m.Provider, m.Type, m.Headers = provider, "chat", nil
+			if m.API == "" {
+				m.API = custom.API
+			}
+			if m.API == "" {
+				m.API = DefaultAPI(provider)
+			}
+			seen[m.ID] = true
+			if !yield(m) {
+				return
+			}
+		}
+		for m := range r.ProviderChats(provider) {
+			if !seen[m.ID] && !yield(m) {
+				return
+			}
+		}
+	}
+}
+
 func (r Registry) SearchChats(query string) ([]catalog.Model, error) {
-	if len(r.Remote.Snapshot()) == 0 && r.routerModels() == nil {
+	if len(r.Custom) == 0 && len(r.Remote.Snapshot()) == 0 && r.routerModels() == nil {
 		return catalog.Search("chat", query)
 	}
 	var rows []catalog.Model
 	words := strings.Fields(strings.ToLower(query))
-	for _, p := range slices.Sorted(maps.Keys(providerPresets)) {
-		for m := range r.ProviderChats(p) {
+	providers := maps.Clone(providerPresets)
+	for id := range r.Custom {
+		providers[id] = Provider{}
+	}
+	for _, p := range slices.Sorted(maps.Keys(providers)) {
+		for m := range r.chatsWithOverrides(p) {
 			label := strings.ToLower(p + "/" + m.ID + " " + m.Name)
 			if !slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(label, w) }) {
 				rows = append(rows, m)

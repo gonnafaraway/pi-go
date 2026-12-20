@@ -13,6 +13,7 @@ import (
 	"github.com/evanw/esbuild/pkg/api"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
+	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 	"github.com/gonnafaraway/pi-go/internal/api/repository/session"
 	"github.com/gonnafaraway/pi-go/internal/api/service/resources"
 )
@@ -20,7 +21,7 @@ import (
 // The bridge only exchanges JSON with Go. No Node globals or host filesystem
 // objects are installed in the VM.
 const prelude = `(function(){
- const hooks=Object.create(null),tools=new Map(),commands=new Map(),notes=[];
+ const hooks=Object.create(null),tools=new Map(),commands=new Map(),providers=new Map(),notes=[];
  for(const name of ["project_trust","input","tool_call","tool_result","agent_start","agent_end","agent_settled","turn_start","turn_end","message_start","message_update","message_end","tool_execution_start","tool_execution_end","tool_execution_update","session_start","session_shutdown"])hooks[name]=[];
  const primitive=type=>(opts={})=>({...opts,type});
  const Type={
@@ -71,6 +72,13 @@ const prelude = `(function(){
   getSessionName:sessionManager.getSessionName,
   setSessionName(name){session("setSessionName",{name})},
   setLabel(id,label){session("setLabel",{id,label})},
+  registerProvider(id,spec){
+   if(typeof id!=="string"||!id.trim()||!spec||typeof spec!=="object")throw Error("Invalid extension provider");
+   if(spec.oauth||spec.streamSimple||spec.refreshModels||spec.fetchModels||spec.authHeader===false)
+    throw Error("Provider requires unsupported transport or authentication hooks: "+id);
+   providers.set(id,spec);
+  },
+  unregisterProvider(id){providers.delete(id)},
   registerCommand(name,spec){
    if(typeof name!=="string"||!name||/[\s/]/.test(name)||typeof spec?.handler!=="function"||commands.has(name))throw Error("Invalid or duplicate extension command");
    commands.set(name,spec);
@@ -115,7 +123,16 @@ const postlude = `
   const updates=[];
   if(e.type==="init"){
    await factory(pi);
-   result={tools:Array.from(tools.values(),({name,description,parameters})=>({name,description,parameters})),
+   const registered=Array.from(providers,([id,spec])=>{
+    let recommendation;
+    try{
+     const value=spec.getDefaultModelId?.();
+     if(typeof value==="string"&&value.trim())recommendation=value;
+    }catch{}
+    const {api,apiKey,baseUrl,headers,models}=spec;
+    return {id,api,apiKey,baseUrl,headers,models,recommendation};
+   });
+   result={providers:registered,tools:Array.from(tools.values(),({name,description,parameters})=>({name,description,parameters})),
     commands:Array.from(commands,([name,spec])=>({name,description:spec.description||""})),
     events:Object.keys(hooks).filter(name=>hooks[name].length)};
   }else if(e.type==="project_trust"){
@@ -148,13 +165,14 @@ const postlude = `
 })()`
 
 type runtime struct {
-	ui       func(string, object) any
-	log      *session.Log
-	commands []resources.Command
-	events   []string
-	vm       *goja.Runtime
-	dispatch goja.Callable
-	cwd      string
+	providers []catalog.Registration
+	ui        func(string, object) any
+	log       *session.Log
+	commands  []resources.Command
+	events    []string
+	vm        *goja.Runtime
+	dispatch  goja.Callable
+	cwd       string
 }
 
 func load(ctx context.Context, file string) (*runtime, []agent.Tool, error) {
@@ -200,12 +218,13 @@ func load(ctx context.Context, file string) (*runtime, []agent.Tool, error) {
 	}
 	rt.dispatch = fn
 	var init struct {
-		Tools    []agent.Tool
-		Commands []resources.Command
-		Events   []string
+		Providers []catalog.Registration
+		Tools     []agent.Tool
+		Commands  []resources.Command
+		Events    []string
 	}
 	_, err = rt.call(ctx, object{"type": "init"}, &init)
-	rt.commands, rt.events = init.Commands, init.Events
+	rt.commands, rt.events, rt.providers = init.Commands, init.Events, init.Providers
 	for i := range rt.commands {
 		rt.commands[i].Source = "extension"
 		rt.commands[i].SourceInfo = resources.Source{Source: "cli", Scope: "temporary", Origin: "top-level", Path: file}

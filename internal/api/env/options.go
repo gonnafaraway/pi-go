@@ -104,6 +104,17 @@ type TrustPolicy struct {
 }
 
 func ParseWithPolicy(argv []string, stderr io.Writer, trust *TrustPolicy) (Options, error) {
+	return ParseWithProviders(argv, stderr, trust, nil)
+}
+
+// ParseWithProviders runs registration after trust and settings resolution,
+// before matching a provider, a model or the user's explicit scope.
+func ParseWithProviders(
+	argv []string,
+	stderr io.Writer,
+	trust *TrustPolicy,
+	register func(*Options) error,
+) (Options, error) {
 	var o Options
 	f := flag.NewFlagSet("pi", flag.ContinueOnError)
 	f.SetOutput(stderr)
@@ -248,6 +259,11 @@ func ParseWithPolicy(argv []string, stderr io.Writer, trust *TrustPolicy) (Optio
 		return o, err
 	}
 	o.Registry = registry
+	if register != nil {
+		if err := register(&o); err != nil {
+			return o, err
+		}
+	}
 	level, err := o.resolveRequested()
 	if err != nil {
 		return o, err
@@ -264,7 +280,7 @@ func ParseWithPolicy(argv []string, stderr io.Writer, trust *TrustPolicy) (Optio
 	o.ExplicitAccess = o.BaseURL != "" || o.Key != ""
 	o.FixedEndpoint = o.BaseURL != "" || o.API != ""
 	if o.BaseURL == "" {
-		endpoint, err := registry.Resolve(o.Provider, o.Model, o.Key)
+		endpoint, err := o.Registry.Resolve(o.Provider, o.Model, o.Key)
 		if err != nil {
 			return o, err
 		}

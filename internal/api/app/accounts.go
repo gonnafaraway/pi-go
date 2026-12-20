@@ -19,7 +19,7 @@ import (
 // AccountProviders lists stored entries for logout. Environment variables and
 // keys in models.json cannot be revoked by deleting an auth.json entry.
 func (c *controller) AccountProviders(logout bool) ([]string, error) {
-	r, err := env.LoadRegistry(c.agentDir)
+	r, err := c.registry.Reload(c.agentDir)
 	if err != nil {
 		return nil, err
 	}
@@ -76,7 +76,7 @@ func (c *controller) reloadAccount(provider string) error {
 		client.Bedrock.Profile = ""
 		affected = append(affected, client)
 	}
-	r, err := env.LoadRegistry(c.agentDir)
+	r, err := c.registry.Reload(c.agentDir)
 	c.registry = r
 	c.initial.Lookup = r.LookupChat
 	c.client.Lookup = r.LookupChat

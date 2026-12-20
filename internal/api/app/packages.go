@@ -8,8 +8,26 @@ import (
 	"strings"
 
 	"github.com/gonnafaraway/pi-go/internal/api/env"
+	"github.com/gonnafaraway/pi-go/internal/api/integration/local/extensions"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/local/packages"
 )
+
+// Preserve the unexpanded arguments for resource reloads.
+type packageInputs struct {
+	extensions      []string
+	prompts, skills string
+}
+
+func registerProviders(ctx context.Context, o *env.Options, w io.Writer, loader extensions.Loader) error {
+	if err := loadPackages(ctx, o, w); err != nil {
+		return err
+	}
+	entries, err := loader.Providers(ctx, o.Extensions)
+	if err != nil {
+		return err
+	}
+	return o.Registry.RegisterProviders(entries)
+}
 
 func loadPackages(ctx context.Context, o *env.Options, w io.Writer) error {
 	selected, err := packages.Extensions(o.ResourceDirs, o.Extensions, o.NoExtensions)
