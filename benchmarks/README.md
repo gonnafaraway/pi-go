@@ -25,6 +25,10 @@ The README uses `1991f15` against Pi 1.10.0, Node.js 22.23.2 and Go 1.26.12 on a
 | Ubuntu (WSL) | Repair | Pi 1.10.0 | 502.51 | 493.95, 494.35, 496.10, 499.49, 500.60, 502.51, 503.19, 503.46, 504.14, 507.44, 510.76 |
 | Ubuntu (WSL) | Repair | pi-go | 301.31 | 295.68, 298.35, 299.09, 299.35, 300.86, 301.31, 301.50, 302.16, 302.71, 302.74, 307.09 |
 
+## MCP output compatibility
+
+`PI_TEST_PI_SOURCE=../pi-reference go test ./internal/api/integration/external/mcp -run '^TestModelContentAgainstPi$' -count=1` executes [the reference converters](mcp-output.mjs) from the pinned Pi checkout. Seven inputs cover an audio placeholder and unknown blocks, resource links, textual blobs, binary files, the exact 20 KiB boundary, multibyte text with images, and trailing newlines. Tests compare model-facing blocks and saved bytes. The paired run keeps all files in memory. Separate Go tests check local file permissions, write failures and ordered extension hooks.
+
 ## Chord list filter
 
 `BenchmarkInArrayScan` compiles a 512-element integer condition and filters 4,096 rows, including 512 matches. The old loop compared every candidate against the list. Lists longer than eight values now use a hash index. On Windows amd64 with Go 1.26.12 and the same Ryzen 9 7900X, the median fell from 8,535,967 to 86,986 ns per scan. Bytes allocated per scan grew from 64 to 27,384. This measures a local table operation within Go.

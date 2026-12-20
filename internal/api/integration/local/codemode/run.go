@@ -92,7 +92,14 @@ func (s *Set) call(ctx context.Context, name string, args json.RawMessage) (any,
 	if name == "codemode" {
 		return nil, fmt.Errorf("tool %q unavailable", name)
 	}
-	blocks, err := s.runner.Call(ctx, s.base, agent.Block{Type: "toolCall", Name: name, Arguments: args})
+	result, err := s.runner.CallResult(ctx, s.base, agent.Block{Type: "toolCall", Name: name, Arguments: args})
+	if err != nil {
+		return nil, err
+	}
+	if result.StructuredContent != nil {
+		return result.StructuredContent, nil
+	}
+	blocks, err := result.ModelContent(name)
 	if err != nil {
 		return nil, err
 	}

@@ -289,6 +289,16 @@
       for (const hook of hooks[e.type]) {
         const value = await hook(e, ctx);
         if (!value) continue;
+        if (e.type === "tool_result") {
+          if (value.content !== undefined) {
+            e.content = value.content;
+            if (value.structuredContent === undefined) delete e.structuredContent;
+          }
+          if (value.structuredContent !== undefined) e.structuredContent = value.structuredContent;
+          if (value.isError !== undefined) e.isError = value.isError;
+          result = { content: e.content, structuredContent: e.structuredContent, isError: e.isError };
+          continue;
+        }
         if (value.block || value.action === "handled") {
           result = value;
           break;

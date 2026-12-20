@@ -176,6 +176,14 @@ func (s *Set) Execute(ctx context.Context, name string, args json.RawMessage) (s
 }
 
 func (s *Set) ExecuteCall(ctx context.Context, b agent.Block) ([]agent.Block, error) {
+	result, err := s.ExecuteResult(ctx, b)
+	if err != nil {
+		return nil, err
+	}
+	return result.ModelContent(b.Name)
+}
+
+func (s *Set) ExecuteResult(ctx context.Context, b agent.Block) (chat.ToolResult, error) {
 	event := object{"type": "tool_call", "toolName": b.Name, "toolCallId": b.ID, "input": b.Arguments}
 	for _, rt := range s.modules {
 		var decision struct {
@@ -183,55 +191,61 @@ func (s *Set) ExecuteCall(ctx context.Context, b agent.Block) ([]agent.Block, er
 			Reason string
 		}
 		if _, err := rt.call(ctx, event, &decision); err != nil {
-			return nil, err
+			return chat.ToolResult{}, err
 		}
 		if decision.Block {
 			if decision.Reason == "" {
 				decision.Reason = "tool blocked by extension"
 			}
-			return nil, errors.New(decision.Reason)
+			return chat.ToolResult{}, errors.New(decision.Reason)
 		}
 	}
-	var content []agent.Block
+	var result chat.ToolResult
 	if custom := s.custom[b.Name]; custom != nil {
 		event["type"] = "execute"
-		var result struct {
-			Content []agent.Block
-			IsError bool
-		}
 		if _, err := custom.call(ctx, event, &result); err != nil {
-			return nil, err
+			return chat.ToolResult{}, err
 		}
-		if len(result.Content) == 0 {
-			return nil, errors.New("extension returned no content")
-		}
-		if result.IsError {
-			return nil, errors.New(result.Content[0].Text)
-		}
-		content = result.Content
-	} else if rich, ok := s.base.(chat.ContentTools); ok {
-		var err error
-		content, err = rich.ExecuteContent(ctx, b.Name, b.Arguments)
-		if err != nil {
-			return nil, err
+		if len(result.Content) == 0 && result.StructuredContent == nil {
+			return chat.ToolResult{}, errors.New("extension returned no content")
 		}
 	} else {
-		text, err := s.base.Execute(ctx, b.Name, b.Arguments)
+		var err error
+		result, err = chat.DispatchResult(ctx, s.base, b)
 		if err != nil {
-			return nil, err
+			return chat.ToolResult{}, err
 		}
-		content = agent.Text(text)
 	}
 	event["type"] = "tool_result"
 	for _, rt := range s.modules {
-		event["content"] = content
-		var result struct{ Content []agent.Block }
-		if _, err := rt.call(ctx, event, &result); err != nil {
-			return nil, err
+		if !slices.Contains(rt.events, "tool_result") {
+			continue
 		}
-		if result.Content != nil {
-			content = result.Content
+		event["content"], event["isError"] = result.Content, result.IsError
+		delete(event, "structuredContent")
+		if result.StructuredContent != nil {
+			event["structuredContent"] = result.StructuredContent
+		}
+		var update struct {
+			Content           []agent.Block
+			IsError           *bool
+			StructuredContent json.RawMessage
+		}
+		if _, err := rt.call(ctx, event, &update); err != nil {
+			return chat.ToolResult{}, err
+		}
+		if update.Content != nil {
+			result.Content = update.Content
+			// A replacement may redact private data. Do not retain the old
+			// script payload unless the hook provides a new one.
+			result.StructuredContent = nil
+		}
+		if update.StructuredContent != nil {
+			result.StructuredContent = update.StructuredContent
+		}
+		if update.IsError != nil {
+			result.IsError = *update.IsError
 		}
 	}
-	return content, nil
+	return result, nil
 }

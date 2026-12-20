@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"sync"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
@@ -69,33 +70,77 @@ func (c *ToolRunner) validate(defs []agent.Tool, b agent.Block) (agent.Block, er
 	return b, fmt.Errorf("tool %q unavailable", b.Name)
 }
 
-// Call checks the current tool set before dispatch. Registrations can change
-// between turns, so read the definitions once for each call.
+// ToolResult keeps the script payload separate from the model-facing preview.
+// A tool can report an application error while still returning valid data.
+type ToolResult struct {
+	Content           []agent.Block
+	StructuredContent any
+	IsError           bool
+}
+
+func (r ToolResult) ModelContent(name string) ([]agent.Block, error) {
+	if !r.IsError {
+		return r.Content, nil
+	}
+	var text []string
+	for _, block := range r.Content {
+		if block.Type == "text" {
+			text = append(text, block.Text)
+		}
+	}
+	return nil, fmt.Errorf("%s: %s", name, strings.Join(text, "\n"))
+}
+
 func (c *ToolRunner) Call(ctx context.Context, tools Tools, call agent.Block) ([]agent.Block, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	if tools == nil {
-		return nil, fmt.Errorf("tool %q unavailable", call.Name)
-	}
-	checked, err := c.validate(tools.Definitions(), call)
+	result, err := c.CallResult(ctx, tools, call)
 	if err != nil {
 		return nil, err
 	}
-	return Dispatch(ctx, tools, checked)
+	return result.ModelContent(call.Name)
+}
+
+// CallResult validates exactly once, including calls from a script. Tool
+// registrations can change between calls, so consult the current definitions.
+func (c *ToolRunner) CallResult(ctx context.Context, tools Tools, call agent.Block) (ToolResult, error) {
+	if err := ctx.Err(); err != nil {
+		return ToolResult{}, err
+	}
+	if tools == nil {
+		return ToolResult{}, fmt.Errorf("tool %q unavailable", call.Name)
+	}
+	checked, err := c.validate(tools.Definitions(), call)
+	if err != nil {
+		return ToolResult{}, err
+	}
+	return DispatchResult(ctx, tools, checked)
 }
 
 // Dispatch forwards an already validated call through a tool wrapper.
 func Dispatch(ctx context.Context, tools Tools, call agent.Block) ([]agent.Block, error) {
+	result, err := DispatchResult(ctx, tools, call)
+	if err != nil {
+		return nil, err
+	}
+	return result.ModelContent(call.Name)
+}
+
+// DispatchResult preserves structured output when an adapter provides it.
+func DispatchResult(ctx context.Context, tools Tools, call agent.Block) (ToolResult, error) {
 	switch t := tools.(type) {
+	case interface {
+		ExecuteResult(context.Context, agent.Block) (ToolResult, error)
+	}:
+		return t.ExecuteResult(ctx, call)
 	case interface {
 		ExecuteCall(context.Context, agent.Block) ([]agent.Block, error)
 	}:
-		return t.ExecuteCall(ctx, call)
+		blocks, err := t.ExecuteCall(ctx, call)
+		return ToolResult{Content: blocks}, err
 	case ContentTools:
-		return t.ExecuteContent(ctx, call.Name, call.Arguments)
+		blocks, err := t.ExecuteContent(ctx, call.Name, call.Arguments)
+		return ToolResult{Content: blocks}, err
 	default:
 		text, err := tools.Execute(ctx, call.Name, call.Arguments)
-		return agent.Text(text), err
+		return ToolResult{Content: agent.Text(text)}, err
 	}
 }
