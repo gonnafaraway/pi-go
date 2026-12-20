@@ -29,7 +29,7 @@ func (p *server) handshake(ctx context.Context) (handshake, error) {
 		err := p.request(
 			ctx,
 			"initialize",
-			object{"protocolVersion": "2025-06-18", "capabilities": object{}, "clientInfo": clientInfo()},
+			object{"protocolVersion": "2025-06-18", "capabilities": p.capabilities(), "clientInfo": clientInfo()},
 			&hello,
 		)
 		if err == nil {

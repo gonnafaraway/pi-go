@@ -33,8 +33,10 @@ type config struct {
 	Args                  []string
 	Env                   map[string]string
 	Enabled               *bool
+	ShareRoots            *bool `json:"shareRoots,omitempty"`
 }
 type server struct {
+	root        *workspaceRoot
 	name        string
 	description string
 	exposure    string
@@ -169,6 +171,13 @@ func (s *Set) add(ctx context.Context, name string, c config) error {
 		stateless:   c.Protocol == statelessVersion,
 		timeout:     time.Duration(c.Timeout) * time.Second,
 	}
+	if c.ShareRoots == nil || *c.ShareRoots {
+		dir, err := os.Getwd()
+		if err != nil {
+			return err
+		}
+		p.root = localRoot(dir)
+	}
 	if c.URL != "" {
 		if c.Command != "" {
 			return errors.New("choose either command or url")
@@ -288,12 +297,7 @@ func (p *server) sendStdio(ctx context.Context, call *request, dst any) error {
 			return err
 		}
 		if msg.ID != nil && msg.Method != "" {
-			answer := object{"jsonrpc": "2.0", "id": msg.ID}
-			if msg.Method == "ping" {
-				answer["result"] = object{}
-			} else {
-				answer["error"] = object{"code": -32601, "message": "unsupported method"}
-			}
+			answer := p.answer(msg)
 			if err := enc.Encode(answer); err != nil {
 				return err
 			}

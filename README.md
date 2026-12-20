@@ -379,6 +379,8 @@ Pass `--mcp-config path/to/mcp.json` to connect to trusted stdio or HTTP servers
 
 For a remote server use `{"mcpServers":{"docs":{"url":"https://example.com/mcp","headers":{"Authorization":"Bearer ${DOCS_TOKEN}"}}}}`. Configure secrets in environment variables. HTTP redirects are refused. Servers advertising resource support expose `list_mcp_resources`, `list_mcp_resource_templates` and `read_mcp_resource` for text and image content. Each server can specify `timeout` in seconds (default 60). During a tool call, a numeric progress notification with its matching token restarts the idle timer over stdio or HTTP streaming. An earlier caller deadline still applies. The default protocol attempts `initialize` and falls back to `server/discover` on rejection. Set `"protocol":"2026-07-28"` on a server to start with stateless discovery.
 
+Configured MCP servers can ask for `roots/list`. By default this shares the working directory's name and file URI, including with HTTP servers. Set `"shareRoots": false` on a server to withhold it. The client also answers `ping`. Stateless `tools/call`, `resources/read` and `prompts/get` can request these inputs in up to 16 rounds. Each round carries the server's request state and a fresh progress token. Unknown input methods stop the request.
+
 For stateless HTTP, `x-mcp-header` on a string, integer or boolean input property mirrors the value in a `Mcp-Param-*` request header. Nested properties and nullable primitives are supported. Invalid annotations and case-insensitive name collisions exclude the tool. A proxy can log these headers. Avoid putting secrets in annotated parameters.
 
 ## Go API

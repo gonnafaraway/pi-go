@@ -18,6 +18,7 @@ type request struct {
 	ID      int64  `json:"id,omitempty"`
 	Method  string `json:"method"`
 	Params  object `json:"params,omitempty"`
+	peer    *server
 	server  string
 	timer   *time.Timer
 	timeout time.Duration
@@ -63,6 +64,9 @@ func (call *request) progress(ctx context.Context, params json.RawMessage) {
 
 func (call *request) accept(ctx context.Context, msg response, dst any) (bool, error) {
 	if msg.Method != "" {
+		if msg.ID != nil && call.peer != nil && call.peer.remote != nil && !call.peer.stateless {
+			return false, call.peer.postAnswer(ctx, msg)
+		}
 		if msg.ID == nil && msg.Method == "notifications/progress" && call.Method == "tools/call" {
 			call.progress(ctx, msg.Params)
 		}
@@ -79,6 +83,7 @@ func (call *request) accept(ctx context.Context, msg response, dst any) (bool, e
 
 func (p *server) newRequest(method string, params object) *request {
 	call := &request{
+		peer:    p,
 		server:  p.name,
 		Version: "2.0",
 		ID:      p.seq.Add(1),
@@ -97,7 +102,7 @@ func (p *server) newRequest(method string, params object) *request {
 	if p.stateless {
 		meta["io.modelcontextprotocol/protocolVersion"] = statelessVersion
 		meta["io.modelcontextprotocol/clientInfo"] = clientInfo()
-		meta["io.modelcontextprotocol/clientCapabilities"] = object{}
+		meta["io.modelcontextprotocol/clientCapabilities"] = p.capabilities()
 	}
 	if method == "tools/call" {
 		meta["progressToken"] = call.ID
@@ -120,22 +125,10 @@ func (p *server) request(ctx context.Context, method string, params object, dst 
 			return ctx.Err()
 		}
 	}
-	call := p.newRequest(method, params)
 	if !p.stateless {
-		return p.exchange(ctx, call, dst)
+		return p.exchange(ctx, p.newRequest(method, params), dst)
 	}
-	var raw json.RawMessage
-	if err := p.exchange(ctx, call, &raw); err != nil {
-		return err
-	}
-	var status struct{ ResultType string }
-	if err := json.Unmarshal(raw, &status); err != nil {
-		return err
-	}
-	if status.ResultType != "" && status.ResultType != "complete" {
-		return fmt.Errorf("unsupported MCP %s result type %q", method, status.ResultType)
-	}
-	return json.Unmarshal(raw, dst)
+	return p.rounds(ctx, method, params, dst)
 }
 
 func (p *server) exchange(ctx context.Context, call *request, dst any) error {
