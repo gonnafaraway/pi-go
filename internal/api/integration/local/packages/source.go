@@ -3,7 +3,6 @@ package packages
 
 import (
 	"context"
-	"crypto/sha256"
 	"errors"
 	"fmt"
 	"net/url"
@@ -74,14 +73,14 @@ func (s source) resolve(ctx context.Context, base string, update, offline bool) 
 		_, err := os.Stat(s.spec)
 		return s.spec, err
 	}
-	cache := filepath.Join(base, "cache", "pi-go", fmt.Sprintf("%x", sha256.Sum256([]byte(s.spec+"@"+s.ref))))
+	cache := s.cacheDir(base)
 	pointer := filepath.Join(cache, "current")
 	sub := "repo"
 	if s.kind == "npm" {
 		sub = filepath.Join("node_modules", s.name)
 	}
 	if !update || offline {
-		if b, err := os.ReadFile(pointer); err == nil && filepath.IsLocal(string(b)) {
+		if b, err := os.ReadFile(pointer); err == nil && generation.Match(b) {
 			path := filepath.Join(cache, string(b), sub)
 			if _, err = os.Stat(path); err == nil {
 				return path, nil
@@ -94,6 +93,11 @@ func (s source) resolve(ctx context.Context, base string, update, offline bool) 
 	if err := os.MkdirAll(cache, 0o700); err != nil {
 		return "", err
 	}
+	lock, err := lockCache(ctx, cache)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = lock.Close() }()
 	stage, err := os.MkdirTemp(cache, "release-")
 	if err != nil {
 		return "", err
@@ -150,6 +154,9 @@ func (s source) resolve(ctx context.Context, base string, update, offline bool) 
 		return "", err
 	}
 	if _, err = os.Stat(root); err != nil {
+		return "", err
+	}
+	if err = os.WriteFile(filepath.Join(stage, releaseMarker), []byte(filepath.Base(cache)), 0o600); err != nil {
 		return "", err
 	}
 	if err = atomicWrite(pointer, []byte(filepath.Base(stage))); err != nil {

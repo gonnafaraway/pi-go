@@ -150,6 +150,7 @@ func manage(ctx context.Context, args []string, out io.Writer) error {
 	}
 	found := false
 	var previous json.RawMessage
+	var removed []entry
 	kept := make([]json.RawMessage, 0, len(cfg.entries))
 	for _, raw := range cfg.entries {
 		e, err := decode(base, raw)
@@ -162,6 +163,9 @@ func manage(ctx context.Context, args []string, out io.Writer) error {
 		}
 		found = true
 		previous = raw
+		if action == "remove" || action == "uninstall" {
+			removed = append(removed, e)
+		}
 		if action == "update" {
 			root, err := e.src.resolve(ctx, base, true, offline)
 			if err != nil {
@@ -205,6 +209,11 @@ func manage(ctx context.Context, args []string, out io.Writer) error {
 	}
 	if action == "update" {
 		return nil
+	}
+	for _, e := range removed {
+		if err := e.src.removeCache(ctx, base); err != nil {
+			return fmt.Errorf("remove %s: %w", e.Source, err)
+		}
 	}
 	cfg.entries = kept
 	if err = preferences.Set(ctx, filepath.Dir(cfg.path), "packages", cfg.entries); err != nil {
