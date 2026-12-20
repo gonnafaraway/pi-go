@@ -171,8 +171,7 @@ func (c *Chat) compactAt(ctx context.Context, instructions string, cut, before i
 	if !ok {
 		return Compaction{}, errors.New("journal does not support compaction")
 	}
-	purpose := "Summarize this conversation for a coding agent resuming work. Preserve the goal, constraints, decisions, changed paths, tests and remaining tasks."
-	response, err := c.summarize(ctx, c.history[:cut], purpose, instructions)
+	response, err := c.summarizeCompaction(ctx, cut, instructions)
 	if err != nil {
 		return Compaction{}, err
 	}
@@ -196,4 +195,55 @@ func (c *Chat) compactAt(ctx context.Context, instructions string, cut, before i
 		FirstKeptEntryID:     firstKept,
 		Usage:                response.Usage,
 	}, nil
+}
+
+func startsTurn(m agent.Message) bool {
+	switch m.Role {
+	case "user", "bashExecution", "custom", "branchSummary", "compactionSummary":
+		return !isPreviousSummary(m)
+	default:
+		return false
+	}
+}
+
+// When the retained tail starts inside a turn, Pi summarizes earlier turns
+// and the partial turn separately. Neither request sees the retained suffix.
+func (c *Chat) summarizeCompaction(ctx context.Context, cut int, instructions string) (Summary, error) {
+	const purpose = "Summarize this conversation for a coding agent resuming work. Preserve the goal, constraints, decisions, changed paths, tests and remaining tasks."
+	const prefixPurpose = "Summarize the beginning of an ongoing turn. Use the headings ## Original Request, ## Progress So Far and ## Context Needed to Continue. Include only facts already shown. Later messages are retained separately."
+	start := cut
+	for start >= 0 && !startsTurn(c.history[start]) {
+		start--
+	}
+	if start < 0 || start == cut {
+		return c.summarize(ctx, c.history[:cut], purpose, instructions)
+	}
+	previous := c.history[:start]
+	if len(previous) > 0 && previous[0].Role == "system" {
+		previous = previous[1:]
+	}
+	history := Summary{Text: "No prior history."}
+	switch {
+	case len(previous) == 1 && isPreviousSummary(previous[0]):
+		history.Text = strings.TrimSpace(
+			strings.TrimPrefix(previous[0].Content[0].Text, "Summary of previous conversation:"),
+		)
+	case len(previous) > 0:
+		var err error
+		history, err = c.summarize(ctx, previous, purpose, instructions)
+		if err != nil {
+			return Summary{}, err
+		}
+	}
+	prefix, err := c.summarize(ctx, c.history[start:cut], prefixPurpose, instructions)
+	if err != nil {
+		return Summary{}, err
+	}
+	result := Summary{Text: history.Text + "\n\n---\n\n**Turn Context (split turn):**\n\n" + prefix.Text}
+	if history.Usage != nil || prefix.Usage != nil {
+		result.Usage = new(agent.Usage)
+		result.Usage.Add(history.Usage)
+		result.Usage.Add(prefix.Usage)
+	}
+	return result, nil
 }

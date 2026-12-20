@@ -108,24 +108,7 @@ func (s *checkpoint) response(m pi.Message, err error) {
 		}
 	}
 	s.Messages = append(s.Messages, m)
-	if u := m.Usage; u != nil {
-		s.Usage.Input += u.Input
-		s.Usage.Output += u.Output
-		s.Usage.TotalTokens += u.TotalTokens
-		s.Usage.CacheRead += u.CacheRead
-		s.Usage.CacheWrite += u.CacheWrite
-		s.Usage.CacheWrite1h += u.CacheWrite1h
-		if u.Cost != nil {
-			if s.Usage.Cost == nil {
-				s.Usage.Cost = new(pi.Cost)
-			}
-			s.Usage.Cost.Input += u.Cost.Input
-			s.Usage.Cost.Output += u.Cost.Output
-			s.Usage.Cost.CacheRead += u.Cost.CacheRead
-			s.Usage.Cost.CacheWrite += u.Cost.CacheWrite
-			s.Usage.Cost.Total += u.Cost.Total
-		}
-	}
+	s.Usage.Add(m.Usage)
 	s.Turns++
 	s.Phase = ""
 	s.Attempts = 0
