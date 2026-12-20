@@ -1,0 +1,123 @@
+package env
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/netip"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"unicode"
+)
+
+// SSHTarget describes a trusted OpenSSH configuration and a preinstalled pi-env.
+// KnownHostsFile contains the verified host key under HostKeyAlias.
+type SSHTarget struct {
+	Host           string
+	User           string
+	Port           int
+	HostKeyAlias   string
+	KnownHostsFile string
+	IdentityFile   string
+	IdentityAgent  string
+	ConfigFile     string
+	ControlPath    string
+	Executable     string
+	Daemon         string
+}
+
+var (
+	sshField = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_.:-]*$`)
+	// OpenSSH joins command arguments for the remote shell. Keep every
+	// component literal on POSIX shells, PowerShell and cmd.exe.
+	daemonPath = regexp.MustCompile(`^(?:[a-zA-Z]:/|/)?[a-zA-Z0-9_.][a-zA-Z0-9_./+-]*$`)
+)
+
+func sshPath(value string) (string, error) {
+	if value == "" || strings.ContainsAny(value, `"$`) || strings.IndexFunc(value, unicode.IsControl) >= 0 {
+		return "", errors.New("invalid SSH configuration path")
+	}
+	value = filepath.ToSlash(value)
+	return `"` + strings.ReplaceAll(value, "%", "%%") + `"`, nil
+}
+
+func (t SSHTarget) arguments() ([]string, error) {
+	_, ipErr := netip.ParseAddr(t.Host)
+	validIP := ipErr == nil && !strings.Contains(t.Host, "%")
+	validHost := sshField.MatchString(t.Host) || validIP
+	validUser := t.User == "" || sshField.MatchString(t.User)
+	if !validHost || !validUser || !sshField.MatchString(t.HostKeyAlias) || t.Port < 0 || t.Port > 65535 {
+		return nil, errors.New("invalid SSH host, alias, user or port")
+	}
+	if t.Daemon == "" {
+		t.Daemon = "pi-env"
+	}
+	if !daemonPath.MatchString(t.Daemon) {
+		return nil, errors.New("expected a literal pi-env executable path without shell syntax")
+	}
+	var args []string
+	if t.ConfigFile != "" {
+		args = append(args, "-F", t.ConfigFile)
+	}
+	args = append(args, "-T", "-a", "-x")
+	options := func(values ...string) {
+		for _, value := range values {
+			args = append(args, "-o", value)
+		}
+	}
+	options("BatchMode=yes", "ClearAllForwardings=yes", "ForwardAgent=no", "ForwardX11=no",
+		"ControlMaster=no", "RemoteCommand=none", "PermitLocalCommand=no", "SendEnv=-*",
+		"ConnectTimeout=15", "ServerAliveInterval=15", "StrictHostKeyChecking=yes",
+		"GlobalKnownHostsFile=none", "IgnoreUnknown=KnownHostsCommand", "KnownHostsCommand=none",
+		"VerifyHostKeyDNS=no", "UpdateHostKeys=no", "HostKeyAlias="+t.HostKeyAlias)
+	for _, item := range []struct{ name, value string }{
+		{"UserKnownHostsFile", t.KnownHostsFile},
+		{"ControlPath", t.ControlPath},
+		{"IdentityFile", t.IdentityFile},
+		{"IdentityAgent", t.IdentityAgent},
+	} {
+		if item.value == "" && item.name != "UserKnownHostsFile" {
+			continue
+		}
+		path, err := sshPath(item.value)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", item.name, err)
+		}
+		options(item.name + "=" + path)
+	}
+	if t.ControlPath == "" {
+		options("ControlPath=none")
+	}
+	if t.IdentityFile != "" {
+		options("IdentitiesOnly=yes")
+	}
+	if t.IdentityAgent != "" {
+		options("PreferredAuthentications=publickey", "GSSAPIAuthentication=no", "HostbasedAuthentication=no",
+			"PKCS11Provider=none", "AddKeysToAgent=no")
+	}
+	if t.User != "" {
+		args = append(args, "-l", t.User)
+	}
+	if t.Port != 0 {
+		args = append(args, "-p", strconv.Itoa(t.Port))
+	}
+	return append(args, "--", t.Host, t.Daemon), nil
+}
+
+// NewSSH validates the target without contacting it. The first Connect or
+// Tools call opens the transport. The parent context owns the remote session.
+func NewSSH(ctx context.Context, target SSHTarget) (*Remote, error) {
+	args, err := target.arguments()
+	if err != nil {
+		return nil, err
+	}
+	exe := target.Executable
+	if exe == "" {
+		exe = "ssh"
+	}
+	return newRemote(ctx, func(ctx context.Context) (*Connection, error) {
+		return Start(ctx, exe, args...)
+	}), nil
+}

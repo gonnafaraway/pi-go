@@ -19,6 +19,7 @@ import (
 // CWD is a working directory, not an access boundary.
 type Tools struct {
 	connection  *Connection
+	remote      *Remote
 	cwd         string
 	definitions []agent.Tool
 }
@@ -40,7 +41,7 @@ func (c *Connection) Tools(cwd string, names ...string) (*Tools, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Tools{c, root, base.Definitions()}, nil
+	return &Tools{connection: c, cwd: root, definitions: base.Definitions()}, nil
 }
 
 func resolve(info Hello, cwd, name string) (string, error) {
@@ -84,7 +85,7 @@ func resolve(info Hello, cwd, name string) (string, error) {
 }
 func (t *Tools) Definitions() []agent.Tool { return slices.Clone(t.definitions) }
 func (t *Tools) Parallel(name string) bool { return name == "read" }
-func (t *Tools) Execute(ctx context.Context, name string, raw json.RawMessage) (string, error) {
+func (t Tools) Execute(ctx context.Context, name string, raw json.RawMessage) (string, error) {
 	if !slices.ContainsFunc(t.definitions, func(d agent.Tool) bool { return d.Name == name }) {
 		return "", fmt.Errorf("tool %q disabled", name)
 	}
@@ -100,6 +101,11 @@ func (t *Tools) Execute(ctx context.Context, name string, raw json.RawMessage) (
 	if args.Offset < 0 || args.Limit < 0 {
 		return "", errors.New("invalid numeric argument")
 	}
+	conn, err := t.active(ctx)
+	if err != nil {
+		return "", err
+	}
+	t.connection = conn
 	if name == "bash" || name == "powershell" {
 		return t.shell(ctx, name, args.Command, args.Timeout)
 	}
