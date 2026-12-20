@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -46,9 +47,28 @@ func TestReleaseArchives(t *testing.T) {
 		for _, arch := range []string{"amd64", "arm64"} {
 			r := release{tag, platform, arch}
 			t.Run(r.base(), func(t *testing.T) {
-				next := filepath.Join(t.TempDir(), r.binary())
-				if err := r.prepare(dir, next); err != nil {
+				folder := t.TempDir()
+				if err := r.prepare(dir, folder, r.commands()); err != nil {
 					t.Fatal(err)
+				}
+				if got, err := r.installed(folder, false); err != nil || !slices.Equal(got, []string{r.binary()}) {
+					t.Fatal(got, err)
+				}
+				if got, err := r.installed(folder, true); err != nil || !slices.Equal(got, r.commands()) {
+					t.Fatal(got, err)
+				}
+				companion := filepath.Join(folder, r.commands()[0])
+				if err := os.Remove(companion); err != nil {
+					t.Fatal(err)
+				}
+				if got, err := r.installed(folder, true); err != nil || !slices.Equal(got, r.commands()[1:]) {
+					t.Fatal(got, err)
+				}
+				if err := os.Link(filepath.Join(folder, r.binary()), companion); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := r.installed(folder, true); err == nil {
+					t.Fatal("wrong program with matching filename accepted")
 				}
 			})
 		}
@@ -58,7 +78,7 @@ func TestReleaseArchives(t *testing.T) {
 func TestReleaseRollback(t *testing.T) {
 	dir := t.TempDir()
 	exe := filepath.Join(dir, "pi.exe")
-	next := filepath.Join(dir, "missing")
+	stage := t.TempDir()
 	r := release{"v1.0.0", "windows", "amd64"}
 	for _, collision := range []bool{false, true} {
 		if err := os.WriteFile(exe, []byte("original"), 0o700); err != nil {
@@ -69,7 +89,7 @@ func TestReleaseRollback(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if err := r.replace(next, exe); err == nil {
+		if err := r.replaceBundle(stage, dir, []string{"pi.exe"}); err == nil {
 			t.Fatal("missing replacement installed")
 		}
 		if raw, err := os.ReadFile(exe); err != nil || string(raw) != "original" {
@@ -80,6 +100,35 @@ func TestReleaseRollback(t *testing.T) {
 				t.Fatal(string(raw), err)
 			}
 		}
+	}
+}
+
+func TestRollbackPartialBundle(t *testing.T) {
+	for _, platform := range []string{"windows", "linux"} {
+		t.Run(platform, func(t *testing.T) {
+			r := release{"v1.0.0", platform, "amd64"}
+			dir, stage := t.TempDir(), t.TempDir()
+			for _, name := range r.commands() {
+				if err := os.WriteFile(filepath.Join(dir, name), []byte("old "+name), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if name != r.binary() {
+					if err := os.WriteFile(filepath.Join(stage, name), []byte("new "+name), 0o700); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			// A missing last file forces an error after every companion moved.
+			if err := r.replaceBundle(stage, dir, r.commands()); err == nil {
+				t.Fatal("missing replacement installed")
+			}
+			for _, name := range r.commands() {
+				got, err := os.ReadFile(filepath.Join(dir, name))
+				if err != nil || string(got) != "old "+name {
+					t.Fatal(name, string(got), err)
+				}
+			}
+		})
 	}
 }
 
@@ -125,7 +174,7 @@ func TestArchiveRejectsSymlinksAndOtherPaths(t *testing.T) {
 		t.Fatal(err)
 	}
 	next := filepath.Join(t.TempDir(), "pi")
-	if err := extractTar(&archive, "dir/pi", next); err == nil {
+	if err := extractTar(&archive, map[string]string{"dir/pi": next}); err == nil {
 		t.Fatal("extracted link")
 	}
 	if _, err := os.Lstat(next); !os.IsNotExist(err) {

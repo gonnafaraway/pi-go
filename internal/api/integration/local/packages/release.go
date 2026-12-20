@@ -57,7 +57,7 @@ func checkRelease(current, tag string, force bool) (bool, error) {
 
 // UpdateRelease is explicit. Never infer ownership of a binary from its
 // location or consult a repository's updater settings.
-func UpdateRelease(ctx context.Context, force bool, out, stderr io.Writer) error {
+func UpdateRelease(ctx context.Context, force, withTools bool, out, stderr io.Writer) error {
 	exe, err := os.Executable()
 	if err != nil {
 		return err
@@ -116,42 +116,10 @@ func UpdateRelease(ctx context.Context, force bool, out, stderr io.Writer) error
 	if err = cmd.Run(); err != nil {
 		return fmt.Errorf("download %s: %w", r.archive(), err)
 	}
-	next := filepath.Join(stage, r.binary())
-	if err = r.prepare(stage, next); err != nil {
+	installed, err := r.install(ctx, stage, filepath.Dir(exe), withTools)
+	if err != nil {
 		return err
 	}
-	if err = ctx.Err(); err != nil {
-		return err
-	}
-	if err = r.replace(next, exe); err != nil {
-		return err
-	}
-	_, err = fmt.Fprintln(out, "Updated pi-go CLI to", r.tag)
+	_, err = fmt.Fprintln(out, "Updated", strings.Join(installed, ", "), "to", r.tag)
 	return err
-}
-
-func (r release) replace(next, exe string) error {
-	if r.platform != "windows" {
-		return os.Rename(next, exe)
-	}
-	// Windows keeps the mapped executable locked until the process exits.
-	// Keep one rollback copy and never rotate an unrelated file or symlink.
-	backup := exe + ".previous"
-	if info, err := os.Lstat(backup); err == nil {
-		if !info.Mode().IsRegular() || r.checkBinary(backup) != nil {
-			return fmt.Errorf("unrecognized backup at %s", backup)
-		}
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	if err := os.Rename(exe, backup); err != nil {
-		return err
-	}
-	if err := os.Rename(next, exe); err != nil {
-		if restore := os.Rename(backup, exe); restore != nil {
-			return fmt.Errorf("restore original from %s: %w", backup, errors.Join(err, restore))
-		}
-		return err
-	}
-	return nil
 }

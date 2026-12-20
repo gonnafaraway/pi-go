@@ -127,7 +127,7 @@ func ParseWithProviders(
 	f.Usage = func() {
 		_, _ = fmt.Fprintln(
 			stderr,
-			"Usage: pi auth login|logout|check [provider]\n       pi install|list|remove|update [--local] [source]\n       pi update --release [--force]\n       pi [options] [@file ...] [prompt]\nTrusted directories only. Default tools can run shell commands and modify files.",
+			"Usage: pi auth login|logout|check [provider]\n       pi install|list|remove|update [--local] [source]\n       pi update --release [--with-tools] [--force]\n       pi [options] [@file ...] [prompt]\nTrusted directories only. Default tools can run shell commands and modify files.",
 		)
 		f.PrintDefaults()
 	}

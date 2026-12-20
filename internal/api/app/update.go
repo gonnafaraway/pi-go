@@ -13,12 +13,13 @@ import (
 )
 
 type updates struct {
-	dir     string
-	source  string
-	target  string
-	local   bool
-	offline bool
-	force   bool
+	dir       string
+	source    string
+	target    string
+	local     bool
+	offline   bool
+	force     bool
+	withTools bool
 }
 
 func parseUpdates(args []string) (updates, error) {
@@ -36,6 +37,8 @@ func parseUpdates(args []string) (updates, error) {
 			o.offline = true
 		case "--local", "-l":
 			o.local = true
+		case "--with-tools":
+			o.withTools = true
 		case "--force":
 			o.force = true
 		default:
@@ -66,6 +69,9 @@ func parseUpdates(args []string) (updates, error) {
 	if o.target == "" {
 		o.target = "self"
 	}
+	if o.withTools && o.target != "release" {
+		return o, errors.New("--with-tools requires --release")
+	}
 	if o.local && o.target != "extensions" {
 		return o, errors.New("--local requires an extension update")
 	}
@@ -84,7 +90,7 @@ func updateCommand(ctx context.Context, args []string, out, stderr io.Writer) er
 		return err
 	}
 	if o.target == "release" {
-		return packages.UpdateRelease(ctx, o.force, out, stderr)
+		return packages.UpdateRelease(ctx, o.force, o.withTools, out, stderr)
 	}
 	dir, err := packages.AgentDir(o.dir)
 	if err != nil {

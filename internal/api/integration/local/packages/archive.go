@@ -16,9 +16,9 @@ import (
 	"strings"
 )
 
-// prepare verifies the exact asset before extracting one regular file into
+// prepare verifies the exact asset before extracting regular files into
 // a private staging directory. Archive paths are never used as disk paths.
-func (r release) prepare(dir, next string) error {
+func (r release) prepare(dir, stage string, commands []string) error {
 	file, err := os.Open(filepath.Join(dir, r.archive()))
 	if err != nil {
 		return err
@@ -30,24 +30,32 @@ func (r release) prepare(dir, next string) error {
 	if _, err = file.Seek(0, io.SeekStart); err != nil {
 		return err
 	}
-	name := r.base() + "/" + r.binary()
+	wanted := make(map[string]string, len(commands))
+	for _, command := range commands {
+		wanted[r.base()+"/"+command] = filepath.Join(stage, command)
+	}
 	if r.platform == "windows" {
-		err = extractZip(file, name, next)
+		err = extractZip(file, wanted)
 	} else {
-		err = extractTar(file, name, next)
+		err = extractTar(file, wanted)
 	}
 	if err != nil {
 		return err
 	}
-	return r.checkBinary(next)
+	for _, command := range commands {
+		if err := r.checkBinary(filepath.Join(stage, command), command); err != nil {
+			return fmt.Errorf("%s: %w", command, err)
+		}
+	}
+	return nil
 }
 
-func (r release) checkBinary(next string) error {
+func (r release) checkBinary(next, command string) error {
 	info, err := buildinfo.ReadFile(next)
 	if err != nil {
-		return fmt.Errorf("read CLI build metadata: %w", err)
+		return fmt.Errorf("read Go build metadata: %w", err)
 	}
-	if info.Path != commandName || info.Main.Path != moduleName {
+	if info.Path != moduleName+"/cmd/"+strings.TrimSuffix(command, ".exe") || info.Main.Path != moduleName {
 		return errors.New("unexpected release executable")
 	}
 	var platform, arch string
@@ -99,7 +107,7 @@ func verifyArchive(file io.Reader, dir, name string) error {
 	return nil
 }
 
-func extractZip(file *os.File, name, next string) error {
+func extractZip(file *os.File, wanted map[string]string) error {
 	info, err := file.Stat()
 	if err != nil {
 		return err
@@ -109,20 +117,25 @@ func extractZip(file *os.File, name, next string) error {
 		return err
 	}
 	for _, entry := range z.File {
-		if entry.Name != name || !entry.Mode().IsRegular() {
+		next, ok := wanted[entry.Name]
+		if !ok {
 			continue
+		}
+		if !entry.Mode().IsRegular() {
+			return fmt.Errorf("expected a regular file for %s", entry.Name)
 		}
 		src, err := entry.Open()
 		if err != nil {
 			return err
 		}
-		defer func() { _ = src.Close() }()
-		return stageBinary(src, next)
+		if err := errors.Join(stageBinary(src, next), src.Close()); err != nil {
+			return err
+		}
 	}
-	return fmt.Errorf("missing regular file %s", name)
+	return nil
 }
 
-func extractTar(file io.Reader, name, next string) error {
+func extractTar(file io.Reader, wanted map[string]string) error {
 	gz, err := gzip.NewReader(file)
 	if err != nil {
 		return err
@@ -132,13 +145,18 @@ func extractTar(file io.Reader, name, next string) error {
 	for {
 		entry, err := tr.Next()
 		if errors.Is(err, io.EOF) {
-			return fmt.Errorf("missing regular file %s", name)
+			return nil
 		}
 		if err != nil {
 			return err
 		}
-		if entry.Name == name && entry.Typeflag == tar.TypeReg {
-			return stageBinary(tr, next)
+		if next, ok := wanted[entry.Name]; ok {
+			if entry.Typeflag != tar.TypeReg {
+				return fmt.Errorf("expected a regular file for %s", entry.Name)
+			}
+			if err := stageBinary(tr, next); err != nil {
+				return err
+			}
 		}
 	}
 }

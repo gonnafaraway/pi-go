@@ -24,6 +24,18 @@ func TestUpdateTargets(t *testing.T) {
 	}
 }
 
+func TestUpdateReleaseCompanions(t *testing.T) {
+	o, err := parseUpdates([]string{"--release", "--with-tools"})
+	if err != nil || !o.withTools || o.target != "release" {
+		t.Fatal(o, err)
+	}
+	for _, args := range [][]string{{"--with-tools"}, {"--self", "--with-tools"}, {"--release", "--with-tools", "--offline"}} {
+		if _, err := parseUpdates(args); err == nil {
+			t.Fatal(args)
+		}
+	}
+}
+
 func TestUpdateExtensionAlias(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"packages":["./local"]}`), 0o600); err != nil {
