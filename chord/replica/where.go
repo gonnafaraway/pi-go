@@ -3,6 +3,7 @@ package replica
 import (
 	"cmp"
 	"errors"
+	"slices"
 	"strings"
 )
 
@@ -79,14 +80,6 @@ func compare(op string, left, right any) truth {
 		s, ok := left.(string)
 		return truthOf(ok && strings.HasPrefix(s, right.(string)))
 	}
-	if op == "inArray" {
-		for _, v := range right.([]any) {
-			if compareValues(left, v) == 0 {
-				return yes
-			}
-		}
-		return no
-	}
 	n := compareValues(left, right)
 	switch op {
 	case "eq":
@@ -105,7 +98,7 @@ func compare(op string, left, right any) truth {
 }
 
 func (s Schema) where(raw any, depth int) (condition, error) {
-	if depth > 64 {
+	if depth > 16 {
 		return nil, errExpression
 	}
 	op, v := node(raw)
@@ -138,7 +131,8 @@ func (s Schema) where(raw any, depth int) (condition, error) {
 		}, nil
 	case "isNull":
 		name, _ := v.(string)
-		if !s.comparable(name) {
+		column, ok := s.conditionColumn(name)
+		if !ok || column.Host != "" {
 			return nil, errExpression
 		}
 		return func(row Row) truth { return truthOf(name != "$v" && row.Values[name] == nil) }, nil
@@ -147,40 +141,83 @@ func (s Schema) where(raw any, depth int) (condition, error) {
 		return nil, errExpression
 	}
 	name, _ := args[0].(string)
-	if !s.comparable(name) || !validOperand(op, args[1]) {
+	column, ok := s.conditionColumn(name)
+	if !ok || column.Host != "" && op != "eq" && op != "ne" && op != "inArray" {
+		return nil, errExpression
+	}
+	if op == "inArray" {
+		return column.membership(name, args[1])
+	}
+	switch op {
+	case "eq", "ne", "gt", "lt", "gte", "lte":
+	case "prefix":
+		if column.Type != "str" {
+			return nil, errExpression
+		}
+	default:
+		return nil, errExpression
+	}
+	if !column.accepts(args[1]) {
 		return nil, errExpression
 	}
 	return func(row Row) truth {
-		left := row.Values[name]
-		if name == "$v" {
-			left = float64(row.Version)
-		}
-		return compare(op, left, args[1])
+		return compare(op, conditionValue(row, name), args[1])
 	}, nil
 }
 
-func (s Schema) comparable(name string) bool {
+func (s Schema) conditionColumn(name string) (Column, bool) {
+	if name == "$v" {
+		return Column{Type: "int"}, true
+	}
 	c, ok := s.Columns[name]
-	return name == "$v" || ok && c.Type != "json"
+	return c, ok && c.Type != "json"
 }
 
-func validOperand(op string, v any) bool {
-	switch op {
-	case "eq", "ne", "gt", "lt", "gte", "lte":
-		return scalar(v)
-	case "prefix":
-		_, ok := v.(string)
-		return ok
-	case "inArray":
-		items, ok := v.([]any)
-		for _, item := range items {
-			if !scalar(item) {
-				return false
-			}
-		}
-		return ok
+func conditionValue(row Row, name string) any {
+	if name == "$v" {
+		return float64(row.Version)
 	}
-	return false
+	return row.Values[name]
+}
+
+// SQLite defines even NULL IN () as false. For non-empty sets, preserve
+// unknown on missing columns so NOT cannot turn a NULL into a match.
+func (c Column) membership(name string, raw any) (condition, error) {
+	values, ok := raw.([]any)
+	if !ok {
+		return nil, errExpression
+	}
+	if len(values) == 0 {
+		return func(Row) truth { return no }, nil
+	}
+	for _, v := range values {
+		if !c.accepts(v) {
+			return nil, errExpression
+		}
+	}
+	// The expression is compiled once and used for every row in the write.
+	// Avoid building a hash table for short lists.
+	if len(values) <= 8 {
+		return func(row Row) truth {
+			value := conditionValue(row, name)
+			if value == nil {
+				return unknown
+			}
+			return truthOf(slices.Contains(values, value))
+		}, nil
+	}
+	index := make(map[any]struct{}, len(values))
+	for _, v := range values {
+		index[v] = struct{}{}
+	}
+	return func(row Row) truth {
+		value := conditionValue(row, name)
+		if value == nil {
+			return unknown
+		}
+		_, ok := index[value]
+		return truthOf(ok)
+	}, nil
 }
 
 func combine(op string, checks []condition) condition {

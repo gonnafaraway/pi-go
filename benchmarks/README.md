@@ -10,9 +10,39 @@ git -C ../pi-reference checkout b26feb748c83e678aecd1945bf9706cde0b2b278
 node --experimental-transform-types benchmarks/upstream.mjs ../pi-bench ../pi-reference
 ```
 
+## Current CLI comparison
+
+The README uses `4d0d3c6` against Pi 1.10.0, Node.js 22.23.2 and Go 1.26.12 on a Ryzen 9 7900X. The [file read](#cli-file-read) and [project repair](#cli-project-repair) runners alternate execution order and use one warm-up followed by 11 processes for each CLI. For [Ubuntu under WSL](#ubuntu-cli-measurements), the executables and fixtures live on the Linux filesystem. The repair task runs `go test` before and after the edit. The measurements include local inference fixtures, shell startup and the compiler when used. They exclude hosted inference time.
+
+| System | Task | CLI | Median (ms) | All samples (ms) |
+|---|---|---|---:|---|
+| Windows | Read | Pi 1.10.0 | 445.79 | 436.77, 439.95, 441.22, 441.59, 444.68, 445.79, 446.18, 454.83, 459.62, 460.54, 461.78 |
+| Windows | Read | pi-go | 51.32 | 48.69, 49.81, 50.04, 50.27, 50.48, 51.32, 51.38, 51.49, 51.91, 52.89, 53.91 |
+| Windows | Repair | Pi 1.10.0 | 2915.49 | 2833.85, 2856.62, 2874.43, 2884.59, 2915.09, 2915.49, 2926.15, 2936.34, 2975.55, 2978.76, 3012.76 |
+| Windows | Repair | pi-go | 2515.21 | 2417.27, 2419.13, 2463.77, 2495.57, 2501.40, 2515.21, 2520.18, 2550.28, 2559.42, 2568.29, 2631.49 |
+| Ubuntu (WSL) | Read | Pi 1.10.0 | 305.41 | 299.92, 301.36, 302.04, 302.48, 303.46, 305.41, 306.45, 309.27, 315.02, 316.70, 316.81 |
+| Ubuntu (WSL) | Read | pi-go | 34.98 | 33.87, 34.66, 34.86, 34.88, 34.95, 34.98, 35.01, 35.10, 37.50, 37.71, 41.69 |
+| Ubuntu (WSL) | Repair | Pi 1.10.0 | 650.97 | 540.27, 562.09, 639.51, 646.86, 647.34, 650.97, 653.60, 654.14, 655.85, 662.48, 667.56 |
+| Ubuntu (WSL) | Repair | pi-go | 392.26 | 334.86, 363.66, 382.43, 390.18, 391.92, 392.26, 393.76, 393.99, 395.82, 408.25, 408.33 |
+
+## Chord list filter
+
+`BenchmarkInArrayScan` compiles a 512-element integer condition and filters 4,096 rows, including 512 matches. The old loop compared every candidate against the list. Lists longer than eight values now use a hash index. On Windows amd64 with Go 1.26.12 and the same Ryzen 9 7900X, the median fell from 8,535,967 to 86,986 ns per scan. Bytes allocated per scan grew from 64 to 27,384. This measures a local table operation within Go.
+
+```sh
+go test ./chord/replica -run '^$' -bench '^BenchmarkInArrayScan$' -benchmem -count=7 -benchtime=250ms
+```
+
+To reproduce the baseline, copy only `chord/replica/filter_benchmark_test.go` into a checkout of `4d0d3c6`. The samples below include the cost of constructing the index.
+
+| Revision | Samples in ns/op |
+|---|---|
+| `4d0d3c6` | 8313303, 8385169, 8535967, 8434053, 8742589, 9068192, 8770600 |
+| Indexed | 85618, 85824, 88144, 86986, 90588, 87178, 85638 |
+
 ## Release comparison
 
-The README uses the following run at `53d09d0` against Pi 1.10.0 on a Ryzen 9 7900X, Node.js 22.23.2 and Go 1.26.2. The release archives are rebuilt with Go 1.26.12 and an updated OAuth dependency. We benchmarked ordinary local builds of the CLI. The timings are independent of the packaging process.
+The previous comparison used `53d09d0` against Pi 1.10.0 on a Ryzen 9 7900X, Node.js 22.23.2 and Go 1.26.2. The release archives are rebuilt with Go 1.26.12 and an updated OAuth dependency. We benchmarked ordinary local builds of the CLI. The timings are independent of the packaging process.
 
 Follow the [file read](#cli-file-read) and [project repair](#cli-project-repair) instructions below with `53d09d0` in place of `a3bc13a`. Use the same revision of the runner for both programs. The [Ubuntu instructions](#ubuntu-cli-measurements) use the Linux filesystem in WSL for the executables and fixtures. Each program ran one warm-up and 11 measured processes. Samples are sorted, in milliseconds.
 

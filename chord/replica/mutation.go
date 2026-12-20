@@ -97,11 +97,14 @@ func (t *table) compileSet(m *mutation) (map[string]expression, error) {
 		if v, specified := m.Versions[name]; specified && (!positive(v) || v > column.Version) {
 			return nil, errExpression
 		}
-		expr, err := t.expression(raw, 0)
+		expr, err := t.expression(raw, column, 0)
 		if err != nil {
 			return nil, err
 		}
-		expressions[name] = expr
+		if expr.nullable && !column.Optional {
+			return nil, errExpression
+		}
+		expressions[name] = expr.eval
 	}
 	return expressions, nil
 }

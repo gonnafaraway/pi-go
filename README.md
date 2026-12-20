@@ -52,14 +52,22 @@ A native process reduced the time spent starting a session and calling a tool. O
 
 | Task | Environment | Pi 1.10.0 | pi-go | Speedup |
 |---|---|---:|---:|---:|
-| Start, read a file, exit | Windows x64 | 367.65 ms | 40.05 ms | **9.18×** |
-| Start, read a file, exit | Ubuntu x64 under WSL | 250.37 ms | 30.06 ms | **8.33×** |
-| Run a failing Go test, edit, verify | Windows with PowerShell | 2,395.69 ms | 2,057.56 ms | **1.16×** |
-| Run a failing Go test, edit, verify | Ubuntu under WSL with Bash | 518.69 ms | 306.09 ms | **1.69×** |
+| Start, read a file, exit | Windows x64 | 445.79 ms | 51.32 ms | **8.69×** |
+| Start, read a file, exit | Ubuntu x64 under WSL | 305.41 ms | 34.98 ms | **8.73×** |
+| Run a failing Go test, edit, verify | Windows with PowerShell | 2,915.49 ms | 2,515.21 ms | **1.16×** |
+| Run a failing Go test, edit, verify | Ubuntu under WSL with Bash | 650.97 ms | 392.26 ms | **1.66×** |
 
-Medians of **11 fresh processes per CLI** after warm-up on one Ryzen 9 7900X. Both CLIs used the same local server with scripted replies. The runner verified the file contents and test outcomes. These measurements cover startup and tool execution, excluding hosted model latency and answer quality. [All samples, versions and commands](benchmarks/README.md#release-comparison).
+Medians for `4d0d3c6`, with **11 fresh processes per CLI** after warm-up on one Ryzen 9 7900X. Both CLIs used the same local server with scripted replies. The runner verified the file contents and test outcomes. These measurements cover startup and tool execution, excluding hosted model latency and answer quality. [All samples, versions and commands](benchmarks/README.md#current-cli-comparison).
 
-Within pi-go, [restoring the selected model](benchmarks/README.md#session-selection) on a loaded 10,000-entry branch went from **1.09 ms to 30.76 µs**. Scanning backwards removed 5.04 MB of allocations per lookup. Building a [41-model picker](benchmarks/README.md#provider-list-refresh) took 45.24 µs after the latest refactor, down from 64.88 µs, with 45% fewer bytes allocated.
+### Where the Go code got faster
+
+| Operation | Before | After | Memory impact |
+|---|---:|---:|---|
+| [Restore the model on a 10,000-entry branch](benchmarks/README.md#session-selection) | 1.09 ms | 30.76 µs | 5.04 MB less per lookup |
+| [Build a 41-model picker](benchmarks/README.md#provider-list-refresh) | 64.88 µs | 45.24 µs | 45% fewer bytes allocated |
+| [Filter 4,096 rows by 512 keys](benchmarks/README.md#chord-list-filter) | 8.54 ms | 86.99 µs | 27 KB more per scan for the index |
+
+These microbenchmarks compare revisions of pi-go.
 
 ## Go API
 
@@ -90,7 +98,15 @@ func review(ctx context.Context, model pi.Model, onEvent func(pi.Event)) error {
 
 ## Compatibility
 
-The original Pi client exercised **33 RPC commands** against both CLIs. Six HTTP authentication scenarios match the original MCP transport, including a rejected refresh and requests for additional permissions. A [round-trip fixture](benchmarks/README.md#session-interoperability) covers **11 session entry types**. The terminal recognizes **90 keybinding actions** and supports clickable Markdown links, hardware cursors and adjustable scrolling. [Durable tasks](docs/guide.md#durable-go-sdk) save a result and notify a waiting task in a single transaction. A wait on multiple signals remembers which one won across restarts. [Navigation hooks](docs/port.md#session-navigation) let an extension veto a session change or summarize a branch locally. Keep separate copies of your session logs. Extension APIs, desktop features and provider-specific behavior still differ from upstream.
+| Area | Verified behavior |
+|---|---|
+| [RPC](docs/port.md#upstream-rpc-client-check) | Pi's original client exercised **33 commands** against both CLIs. |
+| [MCP](docs/port.md) | Six HTTP authentication scenarios match Pi, including rejected refresh and requests for additional permissions. |
+| [Sessions](benchmarks/README.md#session-interoperability) | A two-way fixture covers **11 entry types**. Extensions can [veto a switch or supply a branch summary](docs/port.md#session-navigation). |
+| [Terminal](docs/guide.md) | **90 keybinding actions**, clickable Markdown links, hardware cursor and adjustable scrolling. |
+| [Durable tasks](docs/guide.md#durable-go-sdk) | One transaction saves a result and notifies a waiting task. A wait on multiple signals remembers which one won across restarts. |
+
+Keep separate copies of your session logs. Extension APIs, desktop features and provider-specific behavior still differ from upstream. See the [full compatibility matrix](docs/port.md).
 
 ## Contributing
 
