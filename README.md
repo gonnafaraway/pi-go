@@ -364,6 +364,28 @@ For automatic installation, replace the `Daemon` field with `DeployDir: absolute
 
 Pass `tools` to the agent after checking `err`. Concurrent operations share the connection. When it drops, the interrupted tool returns an error. The next tool can reconnect. No shell command or partial edit is automatically replayed. For direct protocol calls, use `remote.Connect(ctx)` and reopen file handles after reconnecting.
 
+Use `remote.Watch` to follow files across SSH reconnects, or `conn.Watch` for a single daemon connection. Pass absolute paths on the daemon host. Opening returns after the initial scan.
+
+```go
+watcher, err := remote.Watch(ctx, []env.WatchTarget{{
+    Path: "/home/developer/project", Recursive: true,
+    Exclude: env.WatchExclude{Hidden: true, Names: []string{"node_modules"}},
+}}, env.WatchOptions{})
+if err != nil {
+    return err
+}
+defer watcher.Stop()
+for change := range watcher.Changes() {
+    // "paths" lists changed files or subtrees. "overflow" requires a rescan.
+    if change.Kind == "failed" {
+        return change.Err
+    }
+    // Refresh the affected files here.
+}
+```
+
+The default directory budget is 10,000. Windows and known network or FUSE file systems on Linux default to polling every two seconds. Edits undone between snapshots can be missed. Other hosts prefer native notifications with snapshot reconciliation. Connection loss, native fallback or a slow consumer can produce `overflow`. Local tests use the original TypeScript watcher against the Go daemon and the Go client against a loopback OpenSSH connection. See [the reproduction steps](docs/port.md#file-watcher-compatibility).
+
 Use `env.Start(ctx, executable)` to launch a trusted local daemon or `env.Connect` for an existing duplex stream. Call `conn.Tools(cwd, "read", "edit", "write", "bash")` and pass the result to `pi.New` or `durable.Options.Tools`. Select `powershell` on Windows. Close the connection when finished. The working directory does not restrict filesystem access. Reads and edits are limited to 32 MiB, and remote writes are not atomic.
 
 ## Chord document and table synchronization

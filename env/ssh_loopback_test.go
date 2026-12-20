@@ -166,20 +166,41 @@ func TestOpenSSHLoopback(t *testing.T) {
 		t.Fatal("expected pinned key rejection", err)
 	}
 	pin(host)
-	tools, err := remote.Tools(ctx, t.TempDir(), "write", "read")
+	project := t.TempDir()
+	tools, err := remote.Tools(ctx, project, "write", "read")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err = tools.Execute(ctx, "write", []byte(`{"path":"sample","content":"Привет"}`)); err != nil {
 		t.Fatal(err)
 	}
+	watcher, err := remote.Watch(
+		ctx,
+		[]WatchTarget{{Path: project}},
+		WatchOptions{Mode: "polling", PollInterval: 30 * time.Millisecond},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer watcher.Stop()
 	if err := tools.connection.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(project, "during-disconnect"), []byte("change"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	value, err := tools.Execute(ctx, "read", []byte(`{"path":"sample"}`))
 	if err != nil || value != "Привет" {
 		t.Fatal(value, err)
 	}
+	if event := watchEvent(t, watcher); event.Kind != "overflow" {
+		t.Fatal("missing reconnect notification", event)
+	}
+	if _, err := tools.Execute(ctx, "write", []byte(`{"path":"sample","content":"after recovery"}`)); err != nil {
+		t.Fatal(err)
+	}
+	waitPath(t, watcher, filepath.Join(project, "sample"))
+	watcher.Stop()
 	if err := remote.Close(); err != nil {
 		t.Fatal(err)
 	}

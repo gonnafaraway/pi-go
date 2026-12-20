@@ -19,6 +19,9 @@ import (
 type (
 	object    = map[string]any
 	operation struct {
+		Targets            []WatchTarget
+		MaxDirectories     *int
+		PollIntervalMS     int64
 		Query              *string
 		Limit              *int
 		Defer              []string
@@ -91,7 +94,7 @@ func hello() object {
 		"driveCwds": map[string]string{},
 		"pid":       os.Getpid(),
 		"exe":       exe,
-		"features":  []string{"listFiles", "search"},
+		"features":  []string{"listFiles", "search", "watch"},
 	}
 	if platform == "windows" {
 		result["dataHome"] = os.Getenv("LOCALAPPDATA")
@@ -396,7 +399,8 @@ func Serve(ctx context.Context, in io.ReadCloser, out io.Writer, token string) e
 		if !utf8.Valid(f.JSON) || json.Unmarshal(f.JSON, &q) != nil || !ready && q.Op != "hello" {
 			err = syscall.EINVAL
 		} else {
-			if q.Op == "listFiles" || q.Op == "exec" || q.Op == "scanLines" || q.Op == "searchQuery" {
+			if q.Op == "listFiles" || q.Op == "exec" || q.Op == "scanLines" || q.Op == "searchQuery" ||
+				q.Op == "watch" {
 				search := fs.searches[q.Handle]
 				file := fs.handles[q.Handle]
 				task, abort := context.WithCancelCause(ctx)
@@ -409,6 +413,8 @@ func Serve(ctx context.Context, in io.ReadCloser, out io.Writer, token string) e
 					defer running.Delete(f.ID)
 					var response Frame
 					switch q.Op {
+					case "watch":
+						response = watchFrame(task, f.ID, q, send)
 					case "exec":
 						response = execFrame(task, f.ID, q, send)
 					case "searchQuery":
