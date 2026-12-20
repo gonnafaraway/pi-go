@@ -19,6 +19,7 @@ import (
 )
 
 type Client struct {
+	Instructions                          agent.PromptSections
 	Socket                                *CodexSession
 	Transport                             string
 	Lookup                                func(string, string) (catalog.Model, bool)
@@ -168,6 +169,9 @@ func (c *Client) replaySystem(history []agent.Message) []agent.Message {
 			continue
 		}
 		filtered = append(filtered, history[i])
+	}
+	if c.Instructions.Preamble != "" {
+		state.RemoveRuntimeSections()
 	}
 	if prompt := state.Prompt(); prompt != "" && prompt != c.System {
 		if c.System != "" {

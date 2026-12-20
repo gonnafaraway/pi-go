@@ -1,8 +1,39 @@
 package agent
 
+// Wire uses Pi's string representation of system messages while retaining
+// typed blocks for tools and the Go API.
+func (m *Message) Wire() any {
+	if m == nil || m.Role != "system" || len(m.Content) > 1 || len(m.Content) == 1 && m.Content[0].Type != "text" {
+		return m
+	}
+	var text string
+	if len(m.Content) == 1 {
+		text = m.Content[0].Text
+	}
+	return struct {
+		*Message
+		Content string `json:"content"`
+	}{m, text}
+}
+
+// WireMessages returns a read-only view for immediate JSON encoding.
+func WireMessages(messages []Message) []any {
+	out := make([]any, len(messages))
+	for i := range messages {
+		out[i] = messages[i].Wire()
+	}
+	return out
+}
+
 // Wire selects the result type of a JSON event without changing the typed
 // tool result exposed to Go consumers. Explicit false flags matter in RPC.
 func (e Event) Wire() any {
+	if e.Message != nil && e.Message.Role == "system" {
+		return struct {
+			Event
+			Message any `json:"message"`
+		}{e, e.Message.Wire()}
+	}
 	switch e.Type {
 	case "message_update":
 		return e.wireUpdate()
@@ -19,14 +50,11 @@ func (e Event) Wire() any {
 			WillRetry bool        `json:"willRetry"`
 		}{e, e.Compaction, e.Aborted, e.WillRetry}
 	case "agent_end":
-		messages := e.Messages
-		if messages == nil {
-			messages = []Message{}
-		}
+		messages := WireMessages(e.Messages)
 		return struct {
-			Type      string    `json:"type"`
-			Messages  []Message `json:"messages"`
-			WillRetry bool      `json:"willRetry"`
+			Type      string `json:"type"`
+			Messages  []any  `json:"messages"`
+			WillRetry bool   `json:"willRetry"`
 		}{e.Type, messages, e.WillRetry}
 	case "turn_end":
 		results := e.ToolResults

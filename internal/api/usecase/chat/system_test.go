@@ -18,7 +18,7 @@ func TestInitialSystemOncePerSession(t *testing.T) {
 	log := new(session.Log)
 	c := New(nil, schemaTools{}, log, nil)
 	prompt := "first instruction"
-	c.SetInitialSystem(func() string { return prompt })
+	c.SetInitialSystem(func() agent.PromptSections { return agent.PromptSections{Preamble: prompt} })
 	if log.EntryCount() != 0 {
 		t.Fatal("created a transcript before user input")
 	}

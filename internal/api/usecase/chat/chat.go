@@ -22,7 +22,7 @@ type Tools interface {
 type Journal interface{ Append(agent.Message) error }
 
 type Chat struct {
-	initialSystem             func() string
+	initialSystem             func() agent.PromptSections
 	usageStart                int
 	awaitingUsage             bool
 	maxTurns                  int

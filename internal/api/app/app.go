@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 	"github.com/gonnafaraway/pi-go/internal/api/env"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/external/llm"
@@ -203,7 +204,6 @@ func (r *sessionRuntime) run(in *os.File, out io.Writer, fullscreen bool) error 
 		return err
 	}
 	c := chat.New(client, r.current.active, log, log.History())
-	r.bind(c, client)
 	if err = c.SetTurnLimit(o.MaxTurns); err != nil {
 		return err
 	}
@@ -216,6 +216,7 @@ func (r *sessionRuntime) run(in *os.File, out io.Writer, fullscreen bool) error 
 	control.explicitAccess = o.ExplicitAccess
 	control.fixedEndpoint = o.FixedEndpoint
 	control.SetCycleChoices(o.Scope)
+	r.bind(c, control)
 	choice := chat.RestoreSelection(
 		control,
 		log.Selection(),
@@ -225,7 +226,7 @@ func (r *sessionRuntime) run(in *os.File, out io.Writer, fullscreen bool) error 
 	)
 	o.Provider, o.Model, o.Thinking = choice.Provider, choice.ID, choice.Thinking
 	if o.Mode == "rpc" {
-		c.SetInitialSystem(control.SystemPrompt)
+		c.SetInitialSystem(func() agent.PromptSections { return client.Instructions })
 		if err := log.SaveModel(o.Provider, o.Model, o.Thinking); err != nil {
 			return err
 		}
@@ -290,7 +291,6 @@ func newClient(o env.Options) *llm.Client {
 		Model:    o.Model,
 		BaseURL:  o.BaseURL,
 		Key:      o.Key,
-		System:   o.System,
 	}
 }
 

@@ -233,7 +233,7 @@ func (s *server) handle(ctx context.Context, r request) (any, error) {
 	case "get_session_stats":
 		return s.stats(), nil
 	case "get_messages":
-		return object{"messages": s.history}, nil
+		return object{"messages": agent.WireMessages(s.history)}, nil
 	case "get_last_assistant_text":
 		if text := agent.LastAssistantText(s.history); text != "" {
 			return object{"text": text}, nil

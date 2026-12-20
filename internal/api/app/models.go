@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 	"github.com/gonnafaraway/pi-go/internal/api/env"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/external/llm"
@@ -27,6 +28,12 @@ type controller struct {
 func newController(c *llm.Client) *controller { return &controller{client: c, initial: *c} }
 
 func (c *controller) SetCycleChoices(choices []catalog.Selection) { c.scope = slices.Clone(choices) }
+
+func (c *controller) setPrompt(prompt agent.PromptSections, model catalog.Model) {
+	prompt.Model = modelSection(model)
+	c.client.Instructions = prompt
+	c.client.System = prompt.Text()
+}
 
 func (c *controller) SystemPrompt() string { return c.client.System }
 
@@ -146,11 +153,16 @@ func (c *controller) Select(provider, id string) (catalog.Model, error) {
 	}
 	next.SessionID = c.client.SessionID
 	next.System = c.client.System
+	next.Instructions = c.client.Instructions
 	next.Provider, next.Model = provider, id
 	next.Thinking = c.client.Thinking
 	next.DisableRetry = c.client.DisableRetry
+	model := c.describe(provider, id, next.API)
 	*c.client = next
-	return c.describe(provider, id, next.API), nil
+	if next.Instructions.Preamble != "" {
+		c.setPrompt(next.Instructions, model)
+	}
+	return model, nil
 }
 
 func (c *controller) Levels() []string {

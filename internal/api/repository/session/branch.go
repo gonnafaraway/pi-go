@@ -57,6 +57,12 @@ func (e Entry) MarshalJSON() ([]byte, error) {
 		return e.raw, nil
 	}
 	type plain Entry
+	if e.Message != nil && e.Message.Role == "system" {
+		return json.Marshal(struct {
+			plain
+			Message any `json:"message"`
+		}{plain(e), e.Message.Wire()})
+	}
 	return json.Marshal(plain(e))
 }
 

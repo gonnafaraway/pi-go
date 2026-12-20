@@ -187,7 +187,7 @@ func ParseWithProviders(
 	f.StringVar(
 		&o.System,
 		"system-prompt",
-		"You are Pi, a coding assistant. Inspect relevant files before editing. Verify changes and report results concisely.",
+		"",
 		"system instructions",
 	)
 	f.Func("append-system-prompt", "extra instructions or file (repeatable)", func(input string) error {

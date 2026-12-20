@@ -32,7 +32,7 @@ func TestReloadKeepsConversation(t *testing.T) {
 	model := new(llm.Client)
 	history := []agent.Message{{Role: "user", Content: agent.Text("remember me")}}
 	c := chat.New(model, r.current.active, new(session.Log), history)
-	r.bind(c, model)
+	r.bind(c, newController(model))
 	folder := filepath.Join(dir, "extensions")
 	if err = os.MkdirAll(folder, 0o700); err != nil {
 		t.Fatal(err)

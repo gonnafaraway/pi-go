@@ -11,7 +11,6 @@ import (
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 	"github.com/gonnafaraway/pi-go/internal/api/env"
-	"github.com/gonnafaraway/pi-go/internal/api/integration/external/llm"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/external/mcp"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/local/codemode"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/local/extensions"
@@ -22,6 +21,7 @@ import (
 )
 
 type runtimeResources struct {
+	prompt   agent.PromptSections
 	options  env.Options
 	local    tools.Set
 	servers  *mcp.Set
@@ -82,7 +82,8 @@ func (r *sessionRuntime) loadPrepared(o env.Options) error {
 	return nil
 }
 
-func (r *sessionRuntime) bind(c *chat.Chat, client *llm.Client) {
+func (r *sessionRuntime) bind(c *chat.Chat, control *controller) {
+	control.setPrompt(r.current.prompt, control.CurrentModel())
 	c.SetObserver(nil)
 	if r.current.hooks != nil {
 		c.SetObserver(r.current.hooks.Observe)
@@ -94,8 +95,7 @@ func (r *sessionRuntime) bind(c *chat.Chat, client *llm.Client) {
 			return nil, err
 		}
 		c.SetTools(r.current.active)
-		client.System = r.current.options.System
-		r.bind(c, client)
+		r.bind(c, control)
 		return append([]string{}, r.current.options.ThemeFiles...), nil
 	})
 }
@@ -155,28 +155,24 @@ func prepareRuntime(
 		}
 	}()
 	indirect, auto, _ := set.Select(include, exclude)
+	var discovery, instructions string
 	if len(indirect) > 0 {
-		o.System += set.DiscoveryPrompt()
+		discovery = set.DiscoveryPrompt()
 	}
 	cwd, err := os.Getwd()
 	if err != nil {
 		return nil, err
 	}
-	o.System += "\nWorking directory: " + cwd
+
 	if !o.NoContext {
-		instructions, err := env.ContextFiles(o.AgentDir, cwd)
+		instructions, err = env.ContextFiles(o.AgentDir, cwd)
 		if err != nil {
 			return nil, err
 		}
-		o.System += instructions
 	}
-	o.System += "\n" + o.Append
 	lib, err := resources.Load(o.Prompts, o.Skills, o.AgentDir)
 	if err != nil {
 		return nil, err
-	}
-	if !o.NoTools {
-		o.System += lib.SkillPrompt()
 	}
 	var active chat.Tools = set
 	var hooks *extensions.Set
@@ -200,6 +196,7 @@ func prepareRuntime(
 
 	ready = true
 	return &runtimeResources{
+		prompt:   buildPrompt(o, active.Definitions(), cwd, instructions, lib.SkillPrompt(), discovery),
 		options:  o,
 		servers:  set,
 		hooks:    hooks,

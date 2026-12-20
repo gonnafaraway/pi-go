@@ -78,6 +78,7 @@ async function checkSessions(client, events, dir) {
     assert.equal(original.sessionName, "RPC test");
     const messages = await client.getMessages();
     assert.equal(original.messageCount, messages.length);
+    assert.equal(messages[0].content, "");
     assert.deepEqual(messages.map(m => m.role),
         ["system", "user", "assistant", "user", "assistant", "user", "assistant"]);
     assert.equal(messages.find(m => m.role === "user").content[0].text, "first");
@@ -216,7 +217,13 @@ async function check(npmCLI) {
         assert.equal(entries.filter(e => e.message?.role === "user").length, 2);
         assert.equal(all.filter(e => e.type === "entry_appended").length, 0);
         const system = entries.find(e => e.message?.role === "system")?.message;
-        assert(system?.sections?.preamble);
+        assert.deepEqual(Object.keys(system.sections), ["preamble", "tools", "rules", "docs", "model", "cwd"]);
+        assert.equal(system.content, "");
+        assert(system.sections.preamble.includes("coding assistant"));
+        assert(system.sections.tools.includes("- bash:"));
+        assert(system.sections.rules.includes("Be concise"));
+        assert.equal(system.sections.model, "<model>\nYou are powered by the model chat-a (provider: fixture).\n</model>");
+        assert.match(system.sections.cwd, /^<cwd>\n.+\n<\/cwd>$/);
         assert.equal(entries.filter(e => e.message?.role === "system").length, 1);
         assert(system.toolsAdded.some(t => t.name === "bash" && t.parameters && t.description));
         assert.deepEqual(entries.slice(0, 3).map(e => e.type), ["model_change", "thinking_level_change", "message"]);

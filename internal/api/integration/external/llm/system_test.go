@@ -25,6 +25,17 @@ func TestReplayedPromptIsNotDuplicated(t *testing.T) {
 	}
 }
 
+func TestRuntimePromptKeepsExtensionSections(t *testing.T) {
+	c := Client{System: "current", Instructions: agent.PromptSections{Preamble: "current"}}
+	m := agent.Message{Role: "system", SystemFields: &agent.SystemFields{
+		Sections: json.RawMessage(`{"preamble":"old","model":"old model","cwd":"old cwd","extension":"keep"}`),
+	}}
+	c.replaySystem([]agent.Message{m})
+	if c.System != "current\n\nkeep" {
+		t.Fatal(c.System)
+	}
+}
+
 func TestCollapseTranscriptSystem(t *testing.T) {
 	var history []agent.Message
 	raw := `[{"role":"system","content":"start","sections":{"z":"old","a":"keep","b":"delete"},"toolsAdded":[{"name":"unregistered"}]},
