@@ -16,18 +16,27 @@ The original Pi RPC client exercised **33 commands** against both CLIs. The orig
 
 ### Compared with upstream Pi
 
-| Scenario | Pi on Node.js | pi-go | Speedup |
+Each time is the median of 11 fresh processes per CLI after warm-up. Both clients used the same local server with scripted replies and the same files. We compared Pi 1.10.0 with pi-go `a3bc13a` on one Ryzen 9 7900X using Node.js 22.23.2 and Go 1.26.2.
+
+| CLI task | Environment | Pi on Node.js | pi-go | Speedup |
+|---|---|---:|---:|---:|
+| Start, read a file through a tool and exit | Windows x64 | 377.83 ms | 41.95 ms | **9.01×** |
+| Start, read a file through a tool and exit | Ubuntu x64 under WSL | 257.66 ms | 30.19 ms | **8.53×** |
+| Fix a failing Go test and verify the edit | Windows x64, PowerShell | 2,415.10 ms | 2,064.08 ms | **1.17×** |
+| Fix a failing Go test and verify the edit | Ubuntu x64 under WSL, Bash | 507.26 ms | 306.09 ms | **1.66×** |
+
+The file read saved **336 ms on Windows** and **227 ms on Ubuntu**. Both clients made two requests, and the server checked the file contents. For a task with another five seconds of model latency, those savings would reduce total elapsed time by about 6.2% and 4.3%, respectively.
+
+In the [repair test](benchmarks/README.md#cli-project-repair), pi-go saved **351 ms on Windows** (14.5%) and **201 ms on Ubuntu** (39.7%). Each CLI ran the actual Go test, read the source, applied the same fix and reran the test. The runner verified both test outcomes and the file on disk. The operating system, filesystem and shell all differed between environments. These results measure the cost of executing a known fix and exclude hosted model latency, model quality and terminal rendering.
+
+### In-memory operations on Windows
+
+| Operation | Pi on Node.js | pi-go | Speedup |
 |---|---:|---:|---:|
-| Start a CLI, read a real file through a tool and exit | 359.56 ms | 40.16 ms | **8.95×** |
-| Run a failing Go test, inspect and edit the file, then pass the test | 2,337.61 ms | 1,984.86 ms | **1.18×** |
-| Run one in-memory agent turn with a scripted reply | 2.505 µs | 1.333 µs | 1.88× |
+| Run one agent turn with a scripted reply | 2.505 µs | 1.333 µs | 1.88× |
 | Apply 256 appends to a 64 KiB string with immutable Chord replay | 74.456 µs | 10.727 µs | 6.94× |
 
-For a file read, the Go CLI saved **319 ms per invocation** (89% less elapsed time) on this machine. Across twelve paired runs on successive Go revisions, the ratios ranged from 8.88× to 9.55×. Both clients sent two requests to the same loopback server, which verified the contents of the file before replying. This matters most for scripts that launch a fresh process for each task. If both clients spent another five seconds waiting for a model, the same saving would cut total time by about 6.0%.
-
-In the [repair test](benchmarks/README.md#cli-project-repair), pi-go saved **353 ms per task** (15.1% less elapsed time). Both agents ran the real Go toolchain twice through PowerShell. A local server scripted the same four tool calls and checked their results, including the initial failure and final pass. The runner verified the corrected file on disk. This measures the cost of executing a known fix. It does not evaluate whether a model can find that fix.
-
-Medians on Windows amd64 with a Ryzen 9 7900X, Node.js 22.23.2 and Go 1.26.2. We compared pi-go `d3c9b76` with the Pi 1.10.0 npm CLI, and pi-go `7de2f38` with the Pi 1.10.0 SDK and Chord `b26feb7`. Both CLI tests used 11 fresh processes per client after warm-up. The other tests used three timed samples each. These local measurements exclude hosted model latency, model quality and terminal rendering. [Reproduce the measurements and inspect the samples](benchmarks/README.md).
+The in-memory tests used three timed samples each, comparing pi-go `7de2f38` with the Pi 1.10.0 SDK and Chord `b26feb7`. [Reproduce the measurements and inspect all samples](benchmarks/README.md).
 
 ### Improvements within the Go port
 

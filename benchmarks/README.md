@@ -16,11 +16,11 @@ Run `node --experimental-transform-types benchmarks/chord-sync.mjs ../pi-referen
 
 ## CLI file read
 
-Use the runner in this checkout and a Go binary from the revision you want to measure. For the recorded comparison, build `d3c9b76` in a separate directory. On Windows, use `pi.exe` in both commands that reference the executable.
+Use the runner in this checkout and a Go binary from the revision you want to measure. For the recorded comparison, build `a3bc13a` in a separate directory. On Windows, use `pi.exe` in both commands that reference the executable.
 
 ```sh
 npm install --prefix ../pi-bench --ignore-scripts --save-exact @earendil-works/pi-coding-agent@1.10.0
-git worktree add --detach ../pi-go-measured d3c9b76
+git worktree add --detach ../pi-go-measured a3bc13a
 go build -C ../pi-go-measured -o ../pi-bench/pi ./cmd/pi
 node benchmarks/cli.mjs ../pi-bench ../pi-bench/pi
 ```
@@ -33,8 +33,8 @@ Windows amd64, Ryzen 9 7900X, Node 22.23.2 and Go 1.26.2. Each row lists all 11 
 
 | CLI | Median | Samples (ms) |
 |---|---:|---|
-| Pi 1.10.0 (Node) | 359.56 | 354.17, 354.24, 356.63, 356.84, 357.40, 359.56, 360.47, 361.99, 363.03, 364.67, 365.35 |
-| pi-go `d3c9b76` | 40.16 | 38.61, 38.88, 38.98, 39.02, 39.30, 40.16, 40.25, 40.43, 41.04, 41.21, 41.74 |
+| Pi 1.10.0 (Node) | 377.83 | 366.40, 370.91, 373.15, 373.90, 376.00, 377.83, 382.66, 384.15, 388.37, 388.99, 394.87 |
+| pi-go `a3bc13a` | 41.95 | 39.67, 40.54, 40.77, 40.89, 40.92, 41.95, 42.01, 42.05, 42.30, 42.45, 42.74 |
 
 ## CLI project repair
 
@@ -50,8 +50,8 @@ One warm-up and 11 timed processes per client, alternating launch order. Same Wi
 
 | CLI | Median | Samples (ms) |
 |---|---:|---|
-| Pi 1.10.0 (Node) | 2337.61 | 2306.96, 2312.43, 2321.41, 2331.99, 2333.57, 2337.61, 2338.15, 2341.90, 2341.97, 2351.18, 2382.43 |
-| pi-go `d3c9b76` | 1984.86 | 1927.50, 1958.69, 1964.08, 1978.67, 1979.73, 1984.86, 1987.90, 2016.20, 2022.78, 2058.61, 2111.14 |
+| Pi 1.10.0 (Node) | 2415.10 | 2377.85, 2396.63, 2399.26, 2402.12, 2409.81, 2415.10, 2421.34, 2431.00, 2432.73, 2443.74, 2455.01 |
+| pi-go `a3bc13a` | 2064.08 | 2028.36, 2036.64, 2043.73, 2045.43, 2054.51, 2064.08, 2076.68, 2083.23, 2084.09, 2125.05, 2218.97 |
 
 An attempted run on `b8e2e40` failed during the repair warm-up. Go requested a summary while all messages still fit the recent-history budget. The fixture rejected that extra request. Revision `fede632` fixed the automatic compaction boundary and both scenarios were rerun with the original fixture. The failed run is excluded from paired comparisons.
 
@@ -59,6 +59,8 @@ An attempted run on `b8e2e40` failed during the repair warm-up. Go requested a s
 
 | CLI | Median | Samples (ms) |
 |---|---:|---|
+| Pi 1.10.0 (Node) | 2337.61 | 2306.96, 2312.43, 2321.41, 2331.99, 2333.57, 2337.61, 2338.15, 2341.90, 2341.97, 2351.18, 2382.43 |
+| pi-go `d3c9b76` | 1984.86 | 1927.50, 1958.69, 1964.08, 1978.67, 1979.73, 1984.86, 1987.90, 2016.20, 2022.78, 2058.61, 2111.14 |
 | Pi 1.10.0 (Node) | 2326.58 | 2288.96, 2306.50, 2311.54, 2321.19, 2326.10, 2326.58, 2327.78, 2333.61, 2361.39, 2363.05, 2381.48 |
 | pi-go `38914c9` | 1988.37 | 1949.93, 1972.61, 1981.12, 1982.51, 1983.80, 1988.37, 1996.48, 2013.88, 2026.32, 2028.02, 2128.38 |
 | Pi 1.10.0 (Node) | 2328.92 | 2271.74, 2272.05, 2279.45, 2322.58, 2328.08, 2328.92, 2331.16, 2332.39, 2335.02, 2343.48, 2389.06 |
@@ -82,6 +84,8 @@ Compare clients within each pair. The Go revision, system load and cache state c
 
 | CLI | Median | Samples (ms) |
 |---|---:|---|
+| Pi 1.10.0 (Node) | 359.56 | 354.17, 354.24, 356.63, 356.84, 357.40, 359.56, 360.47, 361.99, 363.03, 364.67, 365.35 |
+| pi-go `d3c9b76` | 40.16 | 38.61, 38.88, 38.98, 39.02, 39.30, 40.16, 40.25, 40.43, 41.04, 41.21, 41.74 |
 | Pi 1.10.0 (Node) | 362.01 | 354.05, 354.27, 357.19, 359.83, 361.88, 362.01, 363.35, 368.70, 370.07, 375.78, 376.76 |
 | pi-go `38914c9` | 39.67 | 37.40, 37.77, 39.04, 39.21, 39.66, 39.67, 40.50, 41.50, 41.80, 43.64, 79.00 |
 | Pi 1.10.0 (Node) | 359.40 | 351.55, 352.25, 353.02, 355.77, 357.32, 359.40, 361.37, 364.24, 366.46, 368.17, 369.51 |
@@ -110,6 +114,24 @@ Compare clients within each pair. The Go revision, system load and cache state c
 |---|---:|---|
 | Pi 1.10.0 (Node) | 458.57 | 443.22, 449.03, 451.20, 451.20, 458.00, 458.57, 458.74, 458.88, 459.40, 467.80, 477.81 |
 | pi-go `d66187b` | 48.00 | 46.08, 46.76, 46.76, 46.92, 47.64, 48.00, 48.46, 48.65, 49.63, 51.13, 51.64 |
+
+## Ubuntu CLI measurements
+
+These runs used Ubuntu 22.04.3 LTS under WSL on the same x64 machine, with the same Node 22.23.2 and Go 1.26.2 versions. Both runtimes, the Pi 1.10.0 npm installation, the Go executable, the Go build cache and the working fixtures were on the Linux filesystem. The runner came from the shared checkout. The Go executable was built with `-buildvcs=false` from `a3bc13a`. Use the same CLI commands above inside Ubuntu with Linux binaries. The repair fixture runs Bash. Each row contains all 11 sorted measurements in milliseconds after one warm-up.
+
+### File read in Ubuntu
+
+| CLI | Median | Samples (ms) |
+|---|---:|---|
+| Pi 1.10.0 (Node) | 257.66 | 246.31, 246.53, 248.91, 252.94, 255.29, 257.66, 258.40, 259.23, 259.68, 259.86, 270.81 |
+| pi-go `a3bc13a` | 30.19 | 28.80, 29.48, 29.59, 29.64, 29.75, 30.19, 30.27, 30.39, 30.45, 30.65, 43.35 |
+
+### Project repair in Ubuntu
+
+| CLI | Median | Samples (ms) |
+|---|---:|---|
+| Pi 1.10.0 (Node) | 507.26 | 499.72, 503.94, 504.14, 504.84, 504.97, 507.26, 513.50, 517.80, 522.84, 524.03, 538.40 |
+| pi-go `a3bc13a` | 306.09 | 299.27, 300.97, 303.20, 303.44, 305.16, 306.09, 312.55, 315.68, 319.82, 327.02, 331.66 |
 
 ## In-memory operations
 
