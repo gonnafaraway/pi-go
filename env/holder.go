@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"net"
 	"os"
 	"sync"
 	"syscall"
@@ -59,6 +58,7 @@ type terminalHolder struct {
 	shutdown  chan struct{}
 	closeOnce sync.Once
 
+	files    sync.Mutex
 	mu       sync.Mutex
 	terminal *activeTerminal
 	info     KeptTerminal
@@ -95,7 +95,11 @@ func (h *terminalHolder) run(ctx context.Context, t *activeTerminal) {
 	h.info.ExitCode = &exit
 	h.signal()
 	h.mu.Unlock()
-	_ = h.save()
+	h.files.Lock()
+	if h.validFolder(false) {
+		_ = h.save()
+	}
+	h.files.Unlock()
 	close(h.finished)
 	timer := time.NewTimer(24 * time.Hour)
 	defer timer.Stop()
@@ -154,7 +158,11 @@ func (h *terminalHolder) close() {
 	case <-drained:
 	case <-time.After(3 * time.Second):
 	}
-	h.path.remove()
+	h.files.Lock()
+	if h.validFolder(false) {
+		h.path.remove()
+	}
+	h.files.Unlock()
 }
 
 // HoldTerminal is the private pi-env hold entry point. The daemon supplies
@@ -166,7 +174,7 @@ func HoldTerminal(folder, id string, in io.Reader, out io.WriteCloser) error {
 		err = json.Unmarshal(raw, &q)
 	}
 	var h *terminalHolder
-	var ln net.Listener
+	var ln *holderListener
 	if err == nil {
 		h, ln, err = openHolder(folder, id, q)
 	}
@@ -175,32 +183,17 @@ func HoldTerminal(folder, id string, in io.Reader, out io.WriteCloser) error {
 		_ = out.Close()
 		return err
 	}
-	defer func() { _ = ln.Close() }()
-	defer h.path.remove()
 	err = json.NewEncoder(out).Encode(holderReport{PID: h.snapshot().PID})
 	_ = out.Close()
 	if err != nil {
+		_ = ln.Close()
 		h.close()
 		return err
 	}
-	go func() {
-		<-h.shutdown
-		_ = ln.Close()
-	}()
-	for {
-		conn, err := ln.Accept()
-		if err != nil {
-			if errors.Is(err, net.ErrClosed) {
-				return nil
-			}
-			h.close()
-			return err
-		}
-		go h.handle(conn)
-	}
+	return h.serve(ln)
 }
 
-func openHolder(folder, id string, q operation) (*terminalHolder, net.Listener, error) {
+func openHolder(folder, id string, q operation) (*terminalHolder, *holderListener, error) {
 	var keep struct {
 		Scope *string
 		Tag   json.RawMessage
@@ -223,6 +216,7 @@ func openHolder(folder, id string, q operation) (*terminalHolder, net.Listener, 
 	t, err := spawnTerminal(q)
 	if err != nil {
 		_ = ln.Close()
+		p.removeAddress()
 		return nil, nil, err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -247,6 +241,7 @@ func openHolder(folder, id string, q operation) (*terminalHolder, net.Listener, 
 		cancel()
 		_, _ = t.run(ctx, h.record, func() {})
 		_ = ln.Close()
+		p.removeAddress()
 		return nil, nil, err
 	}
 	go h.run(ctx, t)

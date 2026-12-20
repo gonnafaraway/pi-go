@@ -60,6 +60,46 @@ func TestOldDaemonRejectsKept(t *testing.T) {
 	expectKeptError(t, c.CloseTerminal(ctx, "", ""), "not_supported")
 }
 
+// Remove only the runtime entries of this randomly scoped test program.
+func checkHolderRecovery(t *testing.T, ctx context.Context, scope string, term *Terminal, other *Connection) {
+	t.Helper()
+	folder, err := scopeFolder(scope, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := holderPath{folder, term.Kept}
+	p.remove()
+	if err := os.Remove(folder); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		if time.Now().After(deadline) || ctx.Err() != nil {
+			t.Fatal("terminal did not restore its runtime directory")
+		}
+		time.Sleep(50 * time.Millisecond)
+		raw, err := os.ReadFile(p.metadata())
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		var meta struct {
+			PID   int
+			Scope string
+		}
+		if err != nil || json.Unmarshal(raw, &meta) != nil || meta.Scope != scope || meta.PID != term.PID {
+			t.Fatalf("unexpected restored metadata %q, err %v", raw, err)
+		}
+		break
+	}
+	list, err := other.ListTerminals(ctx, scope)
+	if err != nil || len(list) != 1 || list[0].PID != term.PID {
+		t.Fatal(list, err)
+	}
+	if _, err := term.Foreground(ctx); err != nil {
+		t.Fatalf("lost existing attachment during repair: %v", err)
+	}
+}
+
 func TestKeptTerminal(t *testing.T) {
 	if runtime.GOOS != "windows" && runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
 		t.Skip("no local peer check")
@@ -97,6 +137,7 @@ func TestKeptTerminal(t *testing.T) {
 	if !validTerminalID(term.Kept) {
 		t.Fatal(term.Kept)
 	}
+	checkHolderRecovery(t, ctx, scope, term, second)
 	term.Detach()
 	if _, err := term.Wait(ctx); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)

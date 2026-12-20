@@ -22,8 +22,25 @@ func privateFolder(info os.FileInfo) bool {
 func (p holderPath) address() string { return filepath.Join(p.folder, p.id+".sock") }
 func (p holderPath) removeAddress()  { _ = os.Remove(p.address()) }
 
-func (p holderPath) listen() (net.Listener, error) {
-	return net.Listen("unix", p.address())
+func (p holderPath) listen() (*holderListener, error) {
+	// Publish only an already listening socket. Closing an older listener
+	// must never unlink the name of its replacement.
+	draft := filepath.Join(p.folder, p.id+".bind")
+	_ = os.Remove(draft)
+	ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: draft, Net: "unix"})
+	if err != nil {
+		return nil, err
+	}
+	info, err := os.Lstat(draft)
+	if err == nil {
+		err = os.Rename(draft, p.address())
+	}
+	if err != nil {
+		_ = ln.Close()
+		return nil, err
+	}
+	ln.SetUnlinkOnClose(false)
+	return &holderListener{Listener: ln, socket: info}, nil
 }
 
 func (p holderPath) dial(ctx context.Context) (net.Conn, error) {

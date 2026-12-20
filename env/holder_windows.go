@@ -37,15 +37,19 @@ func (p holderPath) address() string {
 
 func (p holderPath) removeAddress() {}
 
-func (p holderPath) listen() (net.Listener, error) {
+func (p holderPath) listen() (*holderListener, error) {
 	sid, err := currentSID()
 	if err != nil {
 		return nil, err
 	}
-	return winio.ListenPipe(p.address(), &winio.PipeConfig{
+	ln, err := winio.ListenPipe(p.address(), &winio.PipeConfig{
 		SecurityDescriptor: "D:P(A;;GA;;;" + sid + ")",
 		InputBufferSize:    64 << 10, OutputBufferSize: 64 << 10,
 	})
+	if err != nil {
+		return nil, err
+	}
+	return &holderListener{Listener: ln}, nil
 }
 
 func (p holderPath) dial(ctx context.Context) (net.Conn, error) {
