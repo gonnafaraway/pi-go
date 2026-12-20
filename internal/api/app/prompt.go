@@ -74,10 +74,7 @@ func buildPrompt(o env.Options, tools []agent.Tool, cwd, instructions, skills, d
 		}
 		p.Tools = section("tools", strings.Join(listed, "\n")+"\n\nAdditional tools may be available.")
 		p.Rules = section("rules", promptRules(tools, has))
-		p.Docs = section(
-			"docs",
-			"For questions about pi-go itself, see https://github.com/gonnafaraway/pi-go#readme and docs/port.md in the pi-go repository.",
-		)
+		p.Docs = section("docs", documentation())
 	}
 	addendum := o.Append
 	if discovery != "" {

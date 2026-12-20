@@ -14,6 +14,7 @@
 - **Control image sharing.** Block image attachments and tool results from reaching the chat model while keeping pictures in your local session. See [image settings](docs/guide.md).
 - **Choose the tools.** Start with a read-only review, then enable edits and shell commands in a trusted checkout.
 - **Keep the conversation.** Resume a session, fork an experiment or export a branch to HTML.
+- **Add a command.** The [notes extension](examples/extensions/notes.ts) runs unchanged in Pi and pi-go. It saves branch notes without calling a model.
 - **Bring a model.** Use a hosted account, Ollama or an OpenAI-compatible endpoint. The bundled [catalog](docs/guide.md#model-catalog) has 1,695 chat models across 43 providers. Access depends on your account and the available adapters.
 
 This is an independent Go port of [Pi](https://github.com/earendil-works/pi). See [compatibility and remaining gaps](docs/port.md) before migrating a project.

@@ -31,7 +31,8 @@ for os in linux windows darwin; do
         build pi-env
         build pi-evals
         cp LICENSE README.md CONTRIBUTING.md "$dir/"
-        mkdir -p "$dir/docs/assets" "$dir/benchmarks" "$dir/evals/testdata"
+        mkdir -p "$dir/examples/extensions" "$dir/docs/assets" "$dir/benchmarks" "$dir/evals/testdata"
+        cp examples/extensions/notes.ts "$dir/examples/extensions/"
         cp evals/testdata/report.txt "$dir/evals/testdata/"
         cp docs/{guide,parity-ru,port}.md "$dir/docs/"
         cp docs/assets/hero.svg "$dir/docs/assets/"
@@ -46,6 +47,8 @@ for os in linux windows darwin; do
             test "$("$dir/pi" --version)" = "pi-go ${tag#v}"
             "$dir/pi" --offline --list-models > "$stage/models"
             test -s "$stage/models"
+            "$dir/pi" --offline --agent-dir "$stage/agent" --no-mcp --no-approve --provider ollama \
+                --no-session -e "$dir/examples/extensions/notes.ts" -p "/note test" | grep -q "Note saved"
         fi
     done
 done

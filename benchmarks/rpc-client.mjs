@@ -24,6 +24,7 @@ if (process.argv[2] === "--mode") {
     const args = process.argv.slice(2);
     const original = process.env.PI_TEST_NPM_CLI;
     if (original) args.unshift(original);
+    else env.PI_PACKAGE_DIR = fileURLToPath(new URL("../", import.meta.url));
     const child = spawn(original ? process.execPath : process.env.PI_TEST_BINARY, args, {
         env, windowsHide: true,
         stdio: ["pipe", "pipe", "inherit"],
@@ -221,7 +222,7 @@ async function check(npmCLI) {
         model: "chat-a",
         args: [
             "--agent-dir", dir, "--session-dir", dir,
-            "--no-extensions", "--no-mcp",
+            "--no-extensions", "--no-mcp", "-e", fileURLToPath(new URL("../examples/extensions/notes.ts", import.meta.url)),
             "--no-context-files", "--no-approve", "--tools", toolNames.join(","), "--offline",
         ],
     });
@@ -261,6 +262,13 @@ async function check(npmCLI) {
         assert(system.sections.preamble.includes("coding assistant"));
         assert(system.sections.tools.includes("- bash:"));
         assert(system.sections.rules.includes("Be concise"));
+        const docs = system.sections.docs;
+        assert.match(docs, /^<docs>\nPi documentation \(read only when/);
+        for (const [label, suffix] of [["Main documentation", "README.md"], ["Additional docs", "docs"], ["Examples", "examples"]]) {
+            const line = docs.split("\n").find(row => row.startsWith("- " + label + ": "));
+            assert(line && line.replaceAll("\\", "/").includes("/" + suffix), label);
+        }
+        if (!npmCLI) assert(docs.includes("examples/extensions/notes.ts") && docs.includes("docs/guide.md"));
         assert.equal(system.sections.model, "<model>\nYou are powered by the model chat-a (provider: fixture).\n</model>");
         assert.match(system.sections.cwd, /^<cwd>\n.+\n<\/cwd>$/);
         assert.equal(entries.filter(e => e.message?.role === "system").length, 1);
@@ -297,6 +305,21 @@ async function check(npmCLI) {
         await checkShell(client, dir, all);
         assert.equal(requests, 4);
         assert.equal(all.filter(e => e.type === "entry_appended").length, 0);
+        assert((await client.getCommands()).some(command => command.name === "note"));
+        const previousMessages = await client.getMessages();
+        for (const [command, expected] of [["/note Проверить тесты", "Note saved"], ["/note", "Проверить тесты"]]) {
+            const start = all.length;
+            await client.prompt(command);
+            const notified = () => all.slice(start).some(e => e.type === "extension_ui_request"
+                && e.method === "notify" && e.message === expected);
+            for (let i = 0; i < 100 && !notified(); i++) await delay(20);
+            assert(notified(), "note command missing expected notification");
+            for (let i = 0; i < 100 && (await client.getState()).isStreaming; i++) await delay(20);
+        }
+        assert.equal(requests, 4);
+        assert.deepEqual(await client.getMessages(), previousMessages);
+        const savedNotes = (await client.getEntries()).entries.filter(e => e.customType === "example.session-note");
+        assert.deepEqual(savedNotes.map(e => e.data.text), ["Проверить тесты"]);
         const typesPath = resolve(source, "packages/coding-agent/src/modes/rpc/rpc-types.ts");
         const types = (await readFile(typesPath, "utf8")).replaceAll("\r\n", "\n")
             .split("export type RpcCommand =")[1].split(";\n\n")[0];

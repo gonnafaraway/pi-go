@@ -1,4 +1,4 @@
-(function () {
+(function (loadModule) {
   const hooks = Object.create(null),
     tools = new Map(),
     commands = new Map(),
@@ -201,7 +201,7 @@
         }),
     },
   };
-  /* PI_EXTENSION_BUNDLE */
+  loadModule(module, exports, require, fetch);
   const factory = module.exports.default || module.exports;
   return async function (raw) {
     const e = JSON.parse(raw);
@@ -335,4 +335,6 @@
     }
     return JSON.stringify({ result, notes, updates });
   };
-})();
+})(function (module, exports, require, fetch) {
+  /* PI_EXTENSION_BUNDLE */
+});

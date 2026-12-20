@@ -330,6 +330,17 @@ Startup resolves packages from the user settings and trusted projects. An uncach
 
 ## Extensions
 
+From a source checkout or an archive built after v0.1.0, try the [notes extension](../examples/extensions/notes.ts) without a provider key. The commands below use the same local session.
+
+```sh
+pi --offline --provider ollama --session ./demo.jsonl -e ./examples/extensions/notes.ts -p "/note Run the tests"
+pi --offline --provider ollama --session ./demo.jsonl -e ./examples/extensions/notes.ts -p "/note"
+```
+
+The second command prints `Run the tests`. Notes stay on the selected branch. They are stored as custom entries and can appear in exports. Both calls run without inference.
+
+The default system prompt points to the installed README, docs and examples. Set `PI_PACKAGE_DIR` to the extracted package root to keep local help available after moving the executable. If these files are missing, the prompt links to the repository. A custom system prompt omits these hints.
+
 Pass `-e path/to/extension.ts` or `--extension path/to/extension.js` once per module. The Go-hosted runtime supports a subset of Pi's TypeScript extension API. Tests run the upstream `hello.ts`, `protected-paths.ts` and `input-transform.ts` examples unchanged. Pi discovers files in the agent directory's `extensions/` and trusted `.pi/extensions/`. Subdirectories may use `index.ts`, `index.js` or a `package.json` with `pi.extensions`. The `extensions` setting accepts paths and exclusions. `--no-extensions` suppresses automatic extension loading and the MCP, codemode and tool-search built-ins. Explicit `-e` arguments still load, including `-e builtin:mcp`. Review these modules before startup. In an idle terminal session, `/reload` rebuilds extension modules, MCP connections, templates and skills under the original trust decision. A failure during preparation leaves the previous resources active.
 
 Trusted extensions can register MCP servers for the current session. A stdio server runs a local command with your permissions. An HTTP server can receive tool arguments. Use `--no-mcp` or `--no-tools` to prevent connections.
