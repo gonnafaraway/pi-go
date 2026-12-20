@@ -72,6 +72,12 @@ func (r *sessionRuntime) shutdown(reason string) {
 	}
 }
 
+func newExtensionLoader() extensions.Loader {
+	loader := extensions.NewLoader()
+	loader.Servers.Validate = mcp.ValidateRegistration
+	return loader
+}
+
 func (r *sessionRuntime) load() error {
 	o := r.base
 	registry, err := env.LoadRegistry(o.AgentDir)
@@ -79,7 +85,7 @@ func (r *sessionRuntime) load() error {
 		return err
 	}
 	o.Registry = registry
-	loader := make(extensions.Loader)
+	loader := newExtensionLoader()
 	if err := registerProviders(r.ctx, &o, r.stderr, loader); err != nil {
 		return err
 	}
@@ -111,19 +117,34 @@ func (r *sessionRuntime) bindSession(c *chat.Chat, control *controller, reason s
 	c.SetObserver(nil)
 	if r.current.hooks != nil || r.current.mcpSession != nil {
 		c.SetObserver(func(ctx context.Context, event agent.Event) []string {
-			if event.Type == "turn_start" && r.current.mcpSession != nil &&
-				r.current.mcpSession.ReconnectSignedIn(ctx) {
-				control.refresh()
-			}
+			var notes []string
 			if r.current.hooks != nil {
-				return r.current.hooks.Observe(ctx, event)
+				notes = r.current.hooks.Observe(ctx, event)
 			}
-			return nil
+			if event.Type == "turn_start" && r.current.mcpSession != nil {
+				changed, err := r.current.mcpSession.SyncRegistered()
+				if err != nil {
+					notes = append(notes, err.Error())
+				}
+				if r.current.mcpSession.ReconnectSignedIn(ctx) || changed {
+					control.refresh()
+				}
+			}
+			return notes
 		})
 	}
 	if r.current.hooks != nil && r.current.hooks.HasSessionEvents() {
 		c.SetSessionHandler(r.sessionEvent)
 		c.StartSession(r.ctx, reason, "")
+		if session := r.current.mcpSession; session != nil {
+			changed, err := session.SyncRegistered()
+			if err != nil {
+				_, _ = fmt.Fprintln(r.stderr, err)
+			}
+			if changed {
+				control.refresh()
+			}
+		}
 	}
 	c.SetExpander(r.current.library.Expand)
 	c.SetReload(func() ([]string, error) {
@@ -190,7 +211,11 @@ func prepareRuntime(
 	}
 	var set *mcp.Set
 	var session *mcp.Session
-	if interactive && o.MCP != "" {
+	if len(o.Extensions) > 0 && !o.NoMCP && !o.NoTools && !o.DisabledBuiltins["mcp"] {
+		files.Registry = loader.Servers
+		files.Strict = !interactive
+	}
+	if (interactive && o.MCP != "") || files.Registry != nil {
 		session, err = files.OpenSession(ctx, local)
 		if err == nil {
 			set = session.Set
@@ -248,7 +273,7 @@ func prepareRuntime(
 		if (enabled || auto) && !disabled && !o.NoTools {
 			active = codemode.New(active)
 		}
-		if o.MCP != "" || search {
+		if o.MCP != "" || search || (files.Registry != nil && len(files.Registry.List()) != 0) {
 			allowSearch := !noSearch && !o.NoTools
 			active = toolsearch.NewLive(active, set, search && allowSearch, allowSearch)
 		}

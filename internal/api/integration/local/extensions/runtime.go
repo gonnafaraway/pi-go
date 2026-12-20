@@ -26,17 +26,24 @@ import (
 var bridge string
 
 type runtime struct {
-	catalogs []string
-	ui       func(string, object) any
-	log      *session.Log
-	commands []resources.Command
-	events   []string
-	vm       *goja.Runtime
-	dispatch goja.Callable
-	cwd      string
+	mcpEvents *mcpEvents
+	servers   *agent.MCPRegistry
+	file      string
+	catalogs  []string
+	ui        func(string, object) any
+	log       *session.Log
+	commands  []resources.Command
+	events    []string
+	vm        *goja.Runtime
+	dispatch  goja.Callable
+	cwd       string
 }
 
 func load(ctx context.Context, file string) (*runtime, []agent.Tool, error) {
+	return loadModule(ctx, file, new(agent.MCPRegistry))
+}
+
+func loadModule(ctx context.Context, file string, servers *agent.MCPRegistry) (*runtime, []agent.Tool, error) {
 	code := api.Build(api.BuildOptions{
 		EntryPoints: []string{
 			file,
@@ -59,7 +66,7 @@ func load(ctx context.Context, file string) (*runtime, []agent.Tool, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	rt := &runtime{vm: goja.New(), cwd: cwd}
+	rt := &runtime{vm: goja.New(), cwd: cwd, servers: servers, file: file}
 	rt.vm.SetMaxCallStackSize(2048)
 	if err := rt.vm.Set("__piSession", rt.sessionCall); err != nil {
 		return nil, nil, err
@@ -110,6 +117,11 @@ func (r *runtime) interruptAfter(ctx context.Context, budget time.Duration) func
 }
 
 func (r *runtime) call(ctx context.Context, event object, dst any) ([]string, error) {
+	notes, err := r.invoke(ctx, event, dst)
+	return append(notes, r.mcpEvents.drain(ctx)...), err
+}
+
+func (r *runtime) invoke(ctx context.Context, event object, dst any) ([]string, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

@@ -12,7 +12,14 @@ import (
 
 // Loader keeps a module's state from project_trust through session_start.
 // Each startup has its own loader. Resource reloads create fresh runtimes.
-type Loader map[string]loadedModule
+type Loader struct {
+	modules map[string]loadedModule
+	Servers *agent.MCPRegistry
+}
+
+func NewLoader() Loader {
+	return Loader{modules: make(map[string]loadedModule), Servers: new(agent.MCPRegistry)}
+}
 
 type loadedModule struct {
 	runtime *runtime
@@ -20,12 +27,12 @@ type loadedModule struct {
 }
 
 func (l Loader) module(ctx context.Context, file string) (*runtime, []agent.Tool, error) {
-	if cached, ok := l[file]; ok {
+	if cached, ok := l.modules[file]; ok {
 		return cached.runtime, cached.tools, nil
 	}
-	rt, defs, err := load(ctx, file)
-	if err == nil && l != nil {
-		l[file] = loadedModule{rt, defs}
+	rt, defs, err := loadModule(ctx, file, l.Servers)
+	if err == nil && l.modules != nil {
+		l.modules[file] = loadedModule{rt, defs}
 	}
 	return rt, defs, err
 }

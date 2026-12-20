@@ -6,6 +6,7 @@
     notes = [];
   for (const name of [
     "project_trust",
+    "mcp_servers_change",
     "input",
     "tool_call",
     "tool_result",
@@ -109,6 +110,22 @@
     getSessionName: () => session("getSessionName") || undefined,
   };
   const pi = {
+    registerMcpServer(name, config) {
+      const exposure = (value) => (value === "codemode-deferred" ? "codemode" : value);
+      const data = { ...config, exposure: exposure(config?.exposure) };
+      if (config?.toolExposure && typeof config.toolExposure === "object" && !Array.isArray(config.toolExposure)) {
+        data.toolExposure = Object.fromEntries(
+          Object.entries(config.toolExposure).map(([key, value]) => [key, exposure(value)]),
+        );
+      }
+      session("registerMcpServer", { name, data });
+    },
+    unregisterMcpServer(name) {
+      session("unregisterMcpServer", { name });
+    },
+    getMcpServers() {
+      return session("getMcpServers");
+    },
     appendEntry(customType, data) {
       session("appendEntry", { customType, data });
     },

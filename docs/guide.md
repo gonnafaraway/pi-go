@@ -332,6 +332,21 @@ Startup resolves packages from the user settings and trusted projects. An uncach
 
 Pass `-e path/to/extension.ts` or `--extension path/to/extension.js` once per module. The Go-hosted runtime supports a subset of Pi's TypeScript extension API. Tests run the upstream `hello.ts`, `protected-paths.ts` and `input-transform.ts` examples unchanged. Pi discovers files in the agent directory's `extensions/` and trusted `.pi/extensions/`. Subdirectories may use `index.ts`, `index.js` or a `package.json` with `pi.extensions`. The `extensions` setting accepts paths and exclusions. `--no-extensions` suppresses automatic extension loading and the MCP, codemode and tool-search built-ins. Explicit `-e` arguments still load, including `-e builtin:mcp`. Review these modules before startup. In an idle terminal session, `/reload` rebuilds extension modules, MCP connections, templates and skills under the original trust decision. A failure during preparation leaves the previous resources active.
 
+Trusted extensions can register MCP servers for the current session. A stdio server runs a local command with your permissions. An HTTP server can receive tool arguments. Use `--no-mcp` or `--no-tools` to prevent connections.
+
+```ts
+export default function (pi) {
+  pi.registerMcpServer("docs", { url: "https://example.org/mcp", exposure: "deferred" })
+  pi.on("mcp_servers_change", ({ servers }) => {
+    // Each entry includes name, config and extensionPath.
+  })
+}
+```
+
+`pi.getMcpServers()` returns copies of extension registrations in order. Other loaded extensions can read these entries, so keep secrets out of the config. Only the owner can replace or unregister its entry with `pi.unregisterMcpServer(name)`. Names that differ only by a hyphen or underscore share one tool namespace. An entry in `mcp.json` takes precedence, including a disabled entry. Menu changes to temporary servers stay in memory.
+
+Read initial registrations during `session_start`. Subsequent changes trigger `mcp_servers_change` after the current JavaScript callback returns. The bridge delivers up to 64 consecutive notifications per callback chain. Pi Go updates connections at startup and at turn boundaries. It does not forward model-provider credentials to extension servers.
+
 At startup or on `/reload`, `pi.registerProvider(id, config)` or `pi.registerProvider({id, ...config})` adds chat models to an existing provider or declares a provider using a supported API. `pi.unregisterProvider(id)` removes a registration from that module before initialization finishes. A synchronous `getDefaultModelId()` may recommend an available model. An explicit choice takes priority. To inspect an explicit provider without a model call, run `pi --offline -e ./provider.ts --list-models`.
 
 Only load trusted provider extensions. Provider keys and headers can reference environment variables, which are expanded for requests to the configured endpoint. Changes to an existing account's endpoint require an explicit `models.json` entry. Use `getModels()` or an async `refreshModels(context)` to supply a catalog. The returned list replaces static extension entries. The extension sees `context.baseUrl`, `context.signal` and `context.allowNetwork`. In online refreshes, `fetch` supports same-origin GET requests up to 8 MiB and JSON or text responses. Only explicitly supplied headers are sent. In offline mode, return a local list. An invalid refresh leaves the previous runtime in place on `/reload`. Changes to live credentials and endpoints still require a restart. Custom streaming and extension OAuth are pending.

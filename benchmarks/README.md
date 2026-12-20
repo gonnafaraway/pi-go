@@ -25,6 +25,10 @@ The README uses `01011b9` against Pi 1.10.0, Node.js 22.23.2 and Go 1.26.12 on a
 | Ubuntu (WSL) | Repair | Pi 1.10.0 | 507.34 | 502.02, 503.43, 503.62, 504.51, 506.63, 507.34, 510.42, 511.39, 511.92, 513.75, 515.28 |
 | Ubuntu (WSL) | Repair | pi-go | 308.07 | 298.93, 299.99, 301.12, 303.48, 306.32, 308.07, 308.23, 308.52, 309.13, 309.97, 314.52 |
 
+## MCP configuration compatibility
+
+`TestRegistrationValidation` checks 44 stdio, HTTP, exposure, timeout and OAuth fixtures. With `PI_TEST_PI_NPM` pointing to the Pi 1.10.0 installation directory, run `go test -count=1 -v ./internal/api/integration/external/mcp -run TestRegistrationValidation`. [The reference runner](mcp-config.mjs) passes the same JSON to Pi's `validateMcpServerConfig`. All 44 accept or reject decisions agreed. This test opens no connections. It excludes provider credential delegation, mixed transports and timeouts above the Go limit of 24 hours.
+
 ## MCP output compatibility
 
 `PI_TEST_PI_SOURCE=../pi-reference go test ./internal/api/integration/external/mcp -run '^TestModelContentAgainstPi$' -count=1` executes [the reference converters](mcp-output.mjs) from the pinned Pi checkout. Seven inputs cover an audio placeholder and unknown blocks, resource links, textual blobs, binary files, the exact 20 KiB boundary, multibyte text with images, and trailing newlines. Tests compare model-facing blocks and saved bytes. The paired run keeps all files in memory. Separate Go tests check local file permissions, write failures and ordered extension hooks.

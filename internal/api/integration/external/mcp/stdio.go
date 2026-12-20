@@ -21,6 +21,7 @@ import (
 )
 
 type config struct {
+	registration               uint64
 	auth                       AuthProvider
 	OAuth                      oauthSettings
 	callbacks                  callbacks
@@ -31,7 +32,7 @@ type config struct {
 	Exposure, Description      string
 	ToolExposure               rules `json:"toolExposure,omitempty"`
 	Protocol                   string
-	Timeout                    int
+	Timeout                    float64
 	URL                        string
 	Headers                    map[string]string
 	Command, CWD               string
@@ -85,6 +86,8 @@ type object = map[string]any
 // Files separates trusted server configuration from the user's credential directory.
 // Project files can define servers but never select where tokens are persisted.
 type Files struct {
+	Registry    *agent.MCPRegistry
+	Strict      bool
 	Paths       string
 	AgentDir    string
 	ProjectFile string
@@ -244,7 +247,7 @@ func openServer(ctx context.Context, name string, c config, events *changeQueue)
 		rules:       c.ToolExposure,
 		exposure:    c.Exposure,
 		stateless:   c.Protocol == statelessVersion,
-		timeout:     time.Duration(c.Timeout) * time.Second,
+		timeout:     time.Duration(c.Timeout * float64(time.Second)),
 	}
 	if c.ShareRoots == nil || *c.ShareRoots {
 		dir, err := os.Getwd()

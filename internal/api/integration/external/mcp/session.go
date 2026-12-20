@@ -11,13 +11,16 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 	"github.com/gonnafaraway/pi-go/internal/api/usecase/chat"
 )
 
-// Session manages the servers of one interactive chat. Management actions run
-// between turns. Use the configuration the user already trusted at startup.
-// Only an explicit reload can introduce new commands, URLs or headers.
+// Session manages the servers of one chat. Between turns we apply changes
+// from loaded extensions and user actions. File settings are read at startup
+// and on explicit reload, never as a side effect of reconnecting.
 type Session struct {
+	registry    *agent.MCPRegistry
+	revision    uint64
 	Set         *Set
 	ctx         context.Context
 	dir         string
@@ -28,6 +31,7 @@ type Session struct {
 }
 
 type ServerState struct {
+	Temporary       bool
 	Name            string
 	State           string
 	Tools           int
@@ -55,7 +59,20 @@ func (files Files) OpenSession(ctx context.Context, local chat.Tools) (*Session,
 	if err != nil {
 		return nil, err
 	}
+	registered, revision := files.Registry.Snapshot(0)
+	for _, registration := range registered {
+		if configured(specs, registration.Name) {
+			continue
+		}
+		spec, err := registeredConfig(registration, files.AgentDir)
+		if err != nil {
+			return nil, err
+		}
+		specs[registration.Name] = spec
+	}
 	s := &Session{
+		registry:    files.Registry,
+		revision:    revision,
 		Set:         set,
 		ctx:         ctx,
 		dir:         files.AgentDir,
@@ -63,7 +80,11 @@ func (files Files) OpenSession(ctx context.Context, local chat.Tools) (*Session,
 		specs:       specs,
 		failures:    make(map[string]string),
 	}
-	if _, err := set.connect(ctx, specs, s.failures); err != nil {
+	failures := s.failures
+	if files.Strict {
+		failures = nil
+	}
+	if _, err := set.connect(ctx, specs, failures); err != nil {
 		return nil, err
 	}
 	for name := range s.failures {
@@ -169,6 +190,7 @@ func (s *Session) Servers() []ServerState {
 			Exposure:        rules(nil).mode("", c.Exposure),
 			OAuth:           c.canSignIn(),
 			ProjectOverride: s.canOverride(c),
+			Temporary:       c.registration != 0,
 			InProject:       s.projectFile != "" && (c.source == s.projectFile || c.override == s.projectFile),
 		})
 	}

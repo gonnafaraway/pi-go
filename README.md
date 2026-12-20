@@ -106,7 +106,7 @@ These checks cover the `main` branch. For the features in the latest tagged buil
 | [Accounts](docs/guide.md) | **10 provider sign-in flows**. Local fixtures cover the ChatGPT callback, client registration, token scope and refresh. |
 | [RPC](docs/port.md#upstream-rpc-client-check) | Pi's client checked **33 commands**, all **8 built-in tool schemas** and the conversation retained after compaction. |
 | [Strict tool calls](benchmarks/strict-schema.mjs) | Pi AI and Go agreed on **38 schemas**. Local Anthropic and Bedrock fixtures verified that retries preserve required constraints. |
-| [MCP](docs/guide.md#mcp-tools) | **6 authentication scenarios** and **7 output fixtures** matched Pi. Six simultaneous HTTP 401 responses triggered one refresh. A running chat picked up a sign-in from a separate Pi process on its next turn. |
+| [MCP](docs/guide.md#mcp-tools) | **44 server configuration decisions**, **6 authentication scenarios** and **7 output fixtures** matched Pi. Six simultaneous HTTP 401 responses triggered one refresh. A running chat picked up a sign-in from a separate Pi process on its next turn. |
 | [Evaluations](evals/testdata/report.txt) | Text and JSON reports match Pi fixtures for three evaluation sets, including missing and duplicate observations. |
 | [Sessions](benchmarks/README.md#session-interoperability) | A two-way fixture covers **11 entry types**. Extensions can [veto a switch or supply a branch summary](docs/port.md#session-navigation). |
 | [Process pipes](docs/guide.md#process-pipes) | Pi's original client round-tripped **5 MiB** of binary input on Windows and Linux with separate stderr, ordered EOF and cancellation. |

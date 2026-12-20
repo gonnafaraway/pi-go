@@ -35,7 +35,7 @@ func NewSelected(
 	exclude string,
 	allow []string,
 ) (*Set, error) {
-	return Loader(nil).Bind(ctx, base, paths, disabled, exclude, allow)
+	return NewLoader().Bind(ctx, base, paths, disabled, exclude, allow)
 }
 
 func (l Loader) Bind(
@@ -77,6 +77,7 @@ func (l Loader) Bind(
 			set.custom[def.Name] = rt
 		}
 	}
+	set.bindMCPEvents()
 	return set, nil
 }
 

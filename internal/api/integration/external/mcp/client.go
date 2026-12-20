@@ -58,7 +58,7 @@ func Dial(ctx context.Context, opts Options) (*Client, error) {
 		Args:       opts.Args,
 		CWD:        opts.Dir,
 		Env:        opts.Env,
-		Timeout:    opts.TimeoutSeconds,
+		Timeout:    float64(opts.TimeoutSeconds),
 		Protocol:   opts.Protocol,
 		ShareRoots: &opts.ShareRoots,
 		literal:    true,

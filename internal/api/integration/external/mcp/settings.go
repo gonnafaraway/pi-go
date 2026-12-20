@@ -31,6 +31,12 @@ func sameEntry(a, b json.RawMessage) bool {
 // A menu action changes just one key. Never copy a global command, headers,
 // credentials or environment variables into a project override.
 func (s *Session) saveSetting(name string, c *config, key string, value any, project bool) error {
+	if c.registration != 0 {
+		if project {
+			return errors.New("project override unavailable")
+		}
+		return nil
+	}
 	if project {
 		if !s.canOverride(*c) {
 			return errors.New("project override unavailable")

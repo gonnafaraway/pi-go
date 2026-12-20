@@ -17,6 +17,7 @@ type MCPTool struct {
 
 type MCPServer struct {
 	ProjectOverride, InProject bool
+	Temporary                  bool
 	Transport, Exposure        string
 	Inventory                  []MCPTool
 	Name                       string
@@ -205,6 +206,9 @@ func (s *screen) openMCPServer(parent *treePicker, server MCPServer) {
 }
 
 func (server MCPServer) saveLocation() string {
+	if server.Temporary {
+		return "apply to this session"
+	}
 	if server.InProject {
 		return "save to project mcp.json"
 	}

@@ -45,6 +45,23 @@ func (r *runtime) sessionCall(method, raw string) string {
 }
 
 func (r *runtime) sessionValue(method string, args sessionArgs) (any, error) {
+	if r.servers != nil {
+		switch method {
+		case "registerMcpServer":
+			if err := r.servers.Register(r.file, args.Name, args.Data); err != nil {
+				return nil, err
+			}
+			r.recordMCPChange()
+			return nil, nil
+		case "unregisterMcpServer":
+			if r.servers.Unregister(r.file, args.Name) {
+				r.recordMCPChange()
+			}
+			return nil, nil
+		case "getMcpServers":
+			return r.servers.List(), nil
+		}
+	}
 	log := r.log
 	if log == nil {
 		return nil, errors.New("session is unavailable before session_start")

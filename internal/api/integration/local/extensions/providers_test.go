@@ -37,7 +37,7 @@ func TestCatalogRestoredAfterRestart(t *testing.T) {
 	}
 	check := func(online bool, want string) {
 		t.Helper()
-		loader := make(Loader)
+		loader := NewLoader()
 		items, err := loader.Providers(t.Context(), []string{path}, online, modelstore.Open(dir))
 		if err != nil || len(items) != 1 || len(items[0].Models) != 1 || items[0].Models[0].ID != want {
 			t.Fatal(items, err)

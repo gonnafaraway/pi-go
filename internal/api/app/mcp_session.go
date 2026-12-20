@@ -23,7 +23,7 @@ func (c mcpControl) MCPServers() []tui.MCPServer {
 	var rows []tui.MCPServer
 	for _, server := range c.session.Servers() {
 		row := tui.MCPServer{
-			InProject: server.InProject, ProjectOverride: server.ProjectOverride,
+			InProject: server.InProject, ProjectOverride: server.ProjectOverride, Temporary: server.Temporary,
 			Name: server.Name, State: server.State, Tools: server.Tools, OAuth: server.OAuth,
 			Transport: server.Transport, Exposure: server.Exposure,
 		}

@@ -45,7 +45,7 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 	if handled, err := packages.Command(ctx, argv, out); handled {
 		return err
 	}
-	startup := make(extensions.Loader)
+	startup := newExtensionLoader()
 	var inputs packageInputs
 	register := func(o *env.Options) error {
 		inputs = packageInputs{extensions: o.Extensions, prompts: o.Prompts, skills: o.Skills}

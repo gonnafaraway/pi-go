@@ -73,7 +73,7 @@ func probeServer(ctx context.Context, name string, c config) (int, error) {
 	return len(s.inventory), nil
 }
 
-func (s oauthSettings) listen() (net.Listener, *url.URL, error) {
+func (s oauthSettings) callbackURL() (*url.URL, error) {
 	raw := s.CallbackURL
 	if raw == "" {
 		raw = "http://127.0.0.1/callback"
@@ -81,7 +81,18 @@ func (s oauthSettings) listen() (net.Listener, *url.URL, error) {
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme != "http" || u.User != nil || u.RawQuery != "" || u.Fragment != "" ||
 		!slices.Contains([]string{"127.0.0.1", "localhost", "::1"}, u.Hostname()) {
-		return nil, nil, errors.New("MCP OAuth callback must use a loopback HTTP address")
+		return nil, errors.New("MCP OAuth callback must use a loopback HTTP address")
+	}
+	if port := u.Port(); port != "" && s.CallbackPort != 0 && port != strconv.Itoa(s.CallbackPort) {
+		return nil, errors.New("MCP OAuth callback port does not match URL")
+	}
+	return u, nil
+}
+
+func (s oauthSettings) listen() (net.Listener, *url.URL, error) {
+	u, err := s.callbackURL()
+	if err != nil {
+		return nil, nil, err
 	}
 	host := u.Hostname()
 	if host == "localhost" {
