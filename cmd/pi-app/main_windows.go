@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"time"
 
 	"github.com/wailsapp/go-webview2/pkg/edge"
 	"github.com/wailsapp/go-webview2/webviewloader"
@@ -40,32 +39,8 @@ func run(client roam.Client) error {
 	profile := fmt.Sprintf("%x", sha256.Sum256([]byte(client.Dir)))
 	dir := filepath.Join(cache, "pi-go", "roam", profile)
 	return openWindow(dir, true, func(w *window, ctx context.Context) {
-		w.browser.NavigateToString(waitingPage)
-		go w.connect(ctx, client)
+		w.startLogin(ctx, client)
 	})
-}
-
-func (w *window) connect(ctx context.Context, client roam.Client) {
-	for {
-		link, err := client.OwnerLink(ctx)
-		if err == nil {
-			select {
-			case w.navigation <- link:
-				w.post(wmNavigate)
-			case <-ctx.Done():
-			}
-			return
-		}
-		if errors.Is(err, roam.ErrReply) || errors.Is(err, roam.ErrUnproven) {
-			w.post(wmRefused)
-			return
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(2 * time.Second):
-		}
-	}
 }
 
 func openWindow(profile string, visible bool, ready func(*window, context.Context)) error {
@@ -76,7 +51,7 @@ func openWindow(profile string, visible bool, ready func(*window, context.Contex
 		return err
 	}
 	defer windows.CoUninitialize()
-	w := &window{navigation: make(chan string, 1)}
+	w := &window{actions: make(chan func(), 1)}
 	if err := w.create(); err != nil {
 		return err
 	}

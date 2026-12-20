@@ -407,9 +407,9 @@ go build -ldflags "-H=windowsgui" -o bin/pi-app.exe ./cmd/pi-app
 .\bin\pi-app.exe --pi dev
 ```
 
-Omit the flag for the default Pi or use `--dir <path>` for a trusted data directory. The window waits for the selected server, verifies the named pipe against the server key, checks the owner link against the announced loopback port and opens it inside WebView2. Each Pi has separate browser storage. The current host requests a new owner link on each launch. It does not start or stop the server. Windows packaging, native macOS windows and the complete host bridge are still pending.
+Omit the flag for the default Pi or use `--dir <path>` for a trusted data directory. The window waits for the selected server, verifies the named pipe against the server key, checks the saved sign-in at `/_p4/signed-in` and asks for an owner link only when the sign-in is missing or rejected with HTTP 401. WebView2 keeps the login in local storage for the selected profile. The host verifies the origin again before redeeming a link and rejects redirects. Network errors leave the saved login intact. Server startup and shutdown remain separate. Windows packaging, native macOS windows and the complete host bridge are still pending.
 
-The `roam` Go package exposes `Choose`, `Client.Origin` and `Client.OwnerLink`. Treat owner links as secrets. POSIX clients rely on a private directory and a Unix socket. Run the optional Windows WebView2 integration test with `$env:PI_TEST_WEBVIEW = "1"` and `go test -count=1 ./cmd/pi-app`. The test uses a hidden window, a temporary profile and a local HTTP fixture.
+The `roam` Go package exposes `Choose`, `Client.Origin` and `Client.OwnerLink`. Treat owner links as secrets. POSIX clients rely on a private directory and a Unix socket. Run the optional Windows WebView2 integration test with `$env:PI_TEST_WEBVIEW = "1"` and `go test -count=1 ./cmd/pi-app`. The tests launch hidden windows in separate processes with two disposable profiles and local HTTP fixtures.
 
 ## Code mode
 

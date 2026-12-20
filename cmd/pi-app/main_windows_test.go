@@ -33,8 +33,7 @@ func TestHiddenWebView(t *testing.T) {
 	err := openWindow(filepath.Join(root, "test-profile"), false, func(w *window, ctx context.Context) {
 		w.browser.NavigationCompletedCallback = func(*edge.ICoreWebView2, *edge.ICoreWebView2NavigationCompletedEventArgs) {
 			if loaded.Add(1) == 1 {
-				w.navigation <- server.URL
-				w.post(wmNavigate)
+				w.dispatch(ctx, func() { w.browser.Navigate(server.URL) })
 			} else {
 				w.post(wmClose)
 			}

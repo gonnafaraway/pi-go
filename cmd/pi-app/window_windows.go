@@ -13,7 +13,7 @@ const (
 	wmSize           = 0x0005
 	wmFocus          = 0x0007
 	wmClose          = 0x0010
-	wmNavigate       = 0x8001
+	wmAction         = 0x8001
 	wmRefused        = 0x8002
 	overlappedWindow = 0x00cf0000
 	useDefault       = 0x80000000
@@ -56,9 +56,9 @@ type message struct {
 }
 
 type window struct {
-	handle     uintptr
-	browser    *edge.Chromium
-	navigation chan string
+	handle  uintptr
+	browser *edge.Chromium
+	actions chan func()
 }
 
 func alert(text string) {
@@ -125,15 +125,15 @@ func (w *window) handleMessage(hwnd, id, wp, lp uintptr) uintptr {
 		if w.browser != nil {
 			w.browser.Focus()
 		}
-	case wmNavigate:
+	case wmAction:
 		select {
-		case link := <-w.navigation:
-			w.browser.Navigate(link)
+		case action := <-w.actions:
+			action()
 		default:
 		}
 		return 0
 	case wmRefused:
-		alert("The local Pi could not be verified. No sign-in link was opened.")
+		alert("Pi Roam could not verify the local server or complete sign-in.")
 		w.post(wmClose)
 		return 0
 	}
