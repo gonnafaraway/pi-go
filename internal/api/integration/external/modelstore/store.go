@@ -29,6 +29,7 @@ const (
 var errInvalidCache = errors.New("invalid model cache")
 
 type entry struct {
+	Account      *routerAccount  `json:"openRouter,omitempty"`
 	Models       []catalog.Model `json:"models"`
 	ETag         string          `json:"etag,omitempty"`
 	CheckedAt    int64           `json:"checkedAt"`

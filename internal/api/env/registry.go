@@ -144,6 +144,12 @@ func (r Registry) Resolve(provider, id, explicit string) (Endpoint, error) {
 	custom := r.Custom[provider]
 	if id == "" {
 		id = preset.Model
+		if provider == "openrouter" && explicit == "" && !r.routerModels().Allows(provider, id) {
+			id = r.firstChat(provider).ID
+			if id == "" {
+				return Endpoint{}, errors.New("no available OpenRouter chat model")
+			}
+		}
 	}
 	e := Endpoint{Model: id, URL: custom.BaseURL, API: DefaultAPI(provider), Headers: map[string]string{}}
 	if custom.BaseURL == "" {

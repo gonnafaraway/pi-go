@@ -9,10 +9,11 @@ import (
 	"time"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
+	"github.com/gonnafaraway/pi-go/internal/api/integration/external/modelstore"
 )
 
-// RefreshModels only contacts the public metadata service for configured
-// built-ins. Custom provider names and credentials stay local.
+// RefreshModels checks pi.dev for public metadata. Only OpenRouter receives
+// its own credential when fetching account-specific availability.
 func (r Registry) RefreshModels(ctx context.Context) error {
 	return r.refreshModels(ctx, false)
 }
@@ -33,10 +34,32 @@ func (r Registry) refreshModels(ctx context.Context, force bool) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	if force {
-		return r.Remote.RefreshNow(ctx, providers)
+	return r.Remote.RefreshProfile(ctx, providers, r.routerKey(), force)
+}
+
+func (r Registry) routerKey() string {
+	const provider = "openrouter"
+	custom := r.Custom[provider]
+	if custom.BaseURL != "" {
+		return ""
 	}
-	return r.Remote.Refresh(ctx, providers)
+	cred := r.keys[provider]
+	switch {
+	case cred.Type == "oauth":
+		return cred.Access
+	case cred.Type == "api_key" && cred.Key != "":
+		key, _ := expandValue(cred.Key)
+		return key
+	case custom.APIKey != "":
+		key, _ := expandValue(custom.APIKey)
+		return key
+	default:
+		return providerPresets[provider].envKey()
+	}
+}
+
+func (r Registry) routerModels() modelstore.OpenRouterModels {
+	return r.Remote.OpenRouter(r.routerKey())
 }
 
 func remoteChat(m catalog.Model, base catalog.Model) catalog.Model {
@@ -54,14 +77,35 @@ func (r Registry) LookupChat(provider, id string) (catalog.Model, bool) {
 	base, ok := catalog.Lookup(provider, id)
 	if r.Custom[provider].BaseURL == "" {
 		if m, found := r.Remote.Lookup(provider, "chat", id); found {
-			return remoteChat(m, base), true
+			base, ok = remoteChat(m, base), true
 		}
+	}
+	if ok && provider == "openrouter" {
+		return r.routerModels().Apply(base)
 	}
 	return base, ok
 }
 
 // ProviderChats preserves the order of the embedded list and appends new IDs.
 func (r Registry) ProviderChats(provider string) iter.Seq[catalog.Model] {
+	rows := r.providerChats(provider)
+	if provider != "openrouter" {
+		return rows
+	}
+	models := r.routerModels()
+	if models == nil {
+		return rows
+	}
+	return func(yield func(catalog.Model) bool) {
+		for row := range rows {
+			if m, ok := models.Apply(row); ok && !yield(m) {
+				return
+			}
+		}
+	}
+}
+
+func (r Registry) providerChats(provider string) iter.Seq[catalog.Model] {
 	return func(yield func(catalog.Model) bool) {
 		var rows []catalog.Model
 		if r.Custom[provider].BaseURL == "" {
@@ -95,7 +139,7 @@ func (r Registry) ProviderChats(provider string) iter.Seq[catalog.Model] {
 }
 
 func (r Registry) SearchChats(query string) ([]catalog.Model, error) {
-	if len(r.Remote.Snapshot()) == 0 {
+	if len(r.Remote.Snapshot()) == 0 && r.routerModels() == nil {
 		return catalog.Search("chat", query)
 	}
 	var rows []catalog.Model

@@ -3,8 +3,6 @@ package env
 import (
 	"maps"
 	"slices"
-
-	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 )
 
 // Keep the order of defaultModelPerProvider in Pi's model-resolver.ts.
@@ -71,7 +69,7 @@ func (r Registry) initialModel() Selection {
 			return Selection{Provider: provider, ID: id}
 		}
 		if fallback.Provider == "" {
-			fallback = firstBundledChat(provider)
+			fallback = r.firstChat(provider)
 		}
 	}
 	for _, provider := range slices.Sorted(maps.Keys(r.Custom)) {
@@ -85,8 +83,8 @@ func (r Registry) initialModel() Selection {
 	return fallback
 }
 
-func firstBundledChat(provider string) Selection {
-	for m := range catalog.ProviderChats(provider) {
+func (r Registry) firstChat(provider string) Selection {
+	for m := range r.ProviderChats(provider) {
 		return Selection{Provider: provider, ID: m.ID}
 	}
 	return Selection{}

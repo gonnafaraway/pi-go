@@ -61,6 +61,7 @@ func (r Registry) modelPool(accept func(string) bool) (modelPool, error) {
 		}
 	}
 	remote := r.Remote.Snapshot()
+	personal := r.routerModels()
 	for _, p := range slices.Sorted(maps.Keys(remote)) {
 		if r.Custom[p].BaseURL != "" || !accept(p) {
 			continue
@@ -70,7 +71,7 @@ func (r Registry) modelPool(accept func(string) bool) (modelPool, error) {
 		}
 		for _, m := range remote[p] {
 			key := [2]string{p, m.ID}
-			if m.Type == "chat" && !overrides[key] {
+			if m.Type == "chat" && !overrides[key] && personal.Allows(p, m.ID) {
 				models = append(models, reference(p, m.ID, m.Name, m.Rank))
 				overrides[key] = true
 			}
@@ -83,7 +84,7 @@ func (r Registry) modelPool(accept func(string) bool) (modelPool, error) {
 			provider = m.provider
 			include = accept(provider)
 		}
-		if include && !overrides[[2]string{provider, m.id}] {
+		if include && !overrides[[2]string{provider, m.id}] && personal.Allows(provider, m.id) {
 			models = append(models, m)
 		}
 	}
