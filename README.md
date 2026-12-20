@@ -52,12 +52,12 @@ A native process reduced the time spent starting a session and calling a tool. O
 
 | Task | Environment | Pi 1.10.0 | pi-go | Speedup |
 |---|---|---:|---:|---:|
-| Start, read a file, exit | Windows x64 | 363.06 ms | 40.61 ms | **8.94×** |
-| Start, read a file, exit | Ubuntu x64 under WSL | 243.70 ms | 28.77 ms | **8.47×** |
-| Run a failing Go test, edit, verify | Windows with PowerShell | 2,339.10 ms | 1,987.05 ms | **1.18×** |
-| Run a failing Go test, edit, verify | Ubuntu under WSL with Bash | 502.51 ms | 301.31 ms | **1.67×** |
+| Start, read a file, exit | Windows x64 | 360.36 ms | 39.46 ms | **9.13×** |
+| Start, read a file, exit | Ubuntu x64 under WSL | 252.42 ms | 29.83 ms | **8.46×** |
+| Run a failing Go test, edit, verify | Windows with PowerShell | 2,334.94 ms | 1,960.61 ms | **1.19×** |
+| Run a failing Go test, edit, verify | Ubuntu under WSL with Bash | 504.93 ms | 302.40 ms | **1.67×** |
 
-Medians for `1991f15`, with **11 fresh processes per CLI** after warm-up on one Ryzen 9 7900X. Both CLIs used the same local server with scripted replies. The runner verified the file contents and test outcomes. These measurements cover startup and tool execution, excluding hosted model latency and answer quality. [All samples, versions and commands](benchmarks/README.md#current-cli-comparison).
+Medians for `67c9004`, with **11 fresh processes per CLI** after warm-up on one Ryzen 9 7900X. Both CLIs used the same local server with scripted replies. The runner verified the file contents and test outcomes. These measurements cover startup and tool execution, excluding hosted model latency and answer quality. [All samples, versions and commands](benchmarks/README.md#current-cli-comparison).
 
 ### Where the Go code got faster
 
@@ -108,7 +108,7 @@ func review(ctx context.Context, model pi.Model, onEvent func(pi.Event)) error {
 | [Sessions](benchmarks/README.md#session-interoperability) | A two-way fixture covers **11 entry types**. Extensions can [veto a switch or supply a branch summary](docs/port.md#session-navigation). |
 | [Process pipes](docs/guide.md#process-pipes) | Pi's original client round-tripped **5 MiB** of binary input on Windows and Linux with separate stderr, ordered EOF and cancellation. |
 | [Persistent terminals](docs/guide.md#interactive-terminals) | Pi's client reconnected after daemon exit on **Windows and Linux**. Two readers followed the same process, with up to **4 MiB** of replay per terminal. |
-| [Terminal](docs/guide.md) | **90 keybinding actions**, clickable Markdown links, hardware cursor and adjustable scrolling. |
+| [Terminal](docs/guide.md) | **90 keybinding actions**, clickable Markdown links and file previews with all **62 path-to-language mappings** from Pi. |
 | [Pi Roam for Windows](docs/guide.md) | **9 WebView2 launches** across two isolated profiles tested saved sign-in, renewal, denied links and redirects. |
 | [Durable tasks](docs/guide.md#durable-go-sdk) | [1,000 suspended conversations](durable/scheduler_test.go) held **0 active workers**. One matching signal resumed one conversation. SQLite and JSONL tests also cover restart and notification delivery. |
 

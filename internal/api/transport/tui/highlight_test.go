@@ -20,15 +20,17 @@ func TestExplicitSyntaxLanguages(t *testing.T) {
 		"toolDiffRemoved": "#335577",
 	}
 	for lang, src := range map[string]string{
-		"Go":     "func сумма(x int) int {\n\treturn x + 7 // проверка\n}",
-		"golang": "var x = `много\nстрок`",
-		"python": "def add(x):\n    return x + 1",
-		"js":     "const path = 'example';",
-		"ts":     "const n: number = 42;",
-		"json":   "{\"name\": \"demo\", \"n\": 10}",
-		"bash":   "echo \"hello\"",
-		"rust":   "fn main() { let x = 1; }",
-		"diff":   "-x\n+y",
+		"Go":       "func сумма(x int) int {\n\treturn x + 7 // проверка\n}",
+		"golang":   "var x = `много\nстрок`",
+		"python":   "def add(x):\n    return x + 1",
+		"js":       "const path = 'example';",
+		"ts":       "const n: number = 42;",
+		"json":     "{\"name\": \"demo\", \"n\": 10}",
+		"bash":     "echo \"hello\"",
+		"rust":     "fn main() { let x = 1; }",
+		"diff":     "-x\n+y",
+		"markdown": "# Новости\n\n- **title** and [link](https://example.com)",
+		"less":     "@color: #123;\n.demo { color: @color; }",
 	} {
 		t.Run(lang, func(t *testing.T) {
 			colored := p.highlight(src, lang)

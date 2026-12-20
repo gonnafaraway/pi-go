@@ -74,6 +74,7 @@ type screen struct {
 	editor                  textarea.Model
 	view                    viewport.Model
 	transcript              strings.Builder
+	fileCalls               map[string]agent.Block
 	pictures                []picture
 	history                 []string
 	index, width            int
@@ -151,6 +152,7 @@ func newScreen(ctx context.Context, o env.Options, c *chat.Chat, log *session.Lo
 
 func (s *screen) restore() {
 	s.transcript.Reset()
+	clear(s.fileCalls)
 	s.pictures = nil
 	s.prompts = nil
 	s.history = nil
@@ -214,6 +216,7 @@ func (s *screen) message(m agent.Message) {
 			"\n" + s.colors.style("userMessageText").Bold(true).Render("You") + "  " + safe(session.Text(m)) + "\n",
 		)
 	case "assistant":
+		s.rememberFiles(m.Content)
 		if s.showThinking {
 			for _, b := range m.Content {
 				if b.Type == "thinking" && !b.Redacted && b.Thinking != "" {
@@ -235,16 +238,7 @@ func (s *screen) message(m agent.Message) {
 			s.tokens += m.Usage.TotalTokens
 		}
 	case "toolResult":
-		role := "success"
-		label := "✓ " + m.ToolName
-		if m.IsError {
-			role = "error"
-			label = "× " + m.ToolName
-		}
-		s.transcript.WriteString(s.colors.style(role).Render(safe(label)) + "\n")
-		if s.expanded || m.IsError {
-			s.transcript.WriteString(safe(session.Text(m)) + "\n")
-		}
+		s.toolMessage(m)
 	}
 	s.showAttachments(m.Content)
 }

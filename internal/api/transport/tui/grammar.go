@@ -39,5 +39,10 @@ var grammars = sync.OnceValue(func() map[string]syntax.Lexer {
 			byName[strings.ToLower(alias)] = lexer
 		}
 	}
+	// The embedded XML set omits Markdown and Less. Source previews must
+	// preserve punctuation instead of rendering the Markdown document.
+	md := syntax.MustNewLexer(&syntax.Config{Name: "Markdown"}, markdownSourceRules)
+	byName["markdown"], byName["md"], byName["mkd"] = md, md, md
+	byName["less"] = syntax.MustNewLexer(&syntax.Config{Name: "Less"}, lessSourceRules)
 	return byName
 })
