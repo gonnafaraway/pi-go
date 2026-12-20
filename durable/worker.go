@@ -309,22 +309,5 @@ func (h *Harness) invoke(ctx context.Context, b pi.Block) (blocks []pi.Block, er
 			err = errors.New("tool panicked")
 		}
 	}()
-	tools := h.options.Tools
-	if tools == nil || !slices.ContainsFunc(tools.Definitions(), func(def pi.Tool) bool { return def.Name == b.Name }) {
-		return nil, fmt.Errorf("tool %q unavailable", b.Name)
-	}
-	b, err = h.validators.Validate(tools.Definitions(), b)
-	if err != nil {
-		return nil, err
-	}
-	if rich, ok := tools.(interface {
-		ExecuteCall(context.Context, pi.Block) ([]pi.Block, error)
-	}); ok {
-		return rich.ExecuteCall(ctx, b)
-	}
-	if rich, ok := tools.(pi.ContentTools); ok {
-		return rich.ExecuteContent(ctx, b.Name, b.Arguments)
-	}
-	text, err := tools.Execute(ctx, b.Name, b.Arguments)
-	return []pi.Block{{Type: "text", Text: text}}, err
+	return h.runner.Call(ctx, h.options.Tools, b)
 }

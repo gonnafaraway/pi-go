@@ -154,14 +154,5 @@ func (s *Set) ExecuteCall(ctx context.Context, b agent.Block) ([]agent.Block, er
 	if s.isIndirect(b.Name) && !s.loaded[b.Name] {
 		return nil, fmt.Errorf("tool %q must be discovered first", b.Name)
 	}
-	if h, ok := s.base.(interface {
-		ExecuteCall(context.Context, agent.Block) ([]agent.Block, error)
-	}); ok {
-		return h.ExecuteCall(ctx, b)
-	}
-	if h, ok := s.base.(chat.ContentTools); ok {
-		return h.ExecuteContent(ctx, b.Name, b.Arguments)
-	}
-	v, err := s.base.Execute(ctx, b.Name, b.Arguments)
-	return agent.Text(v), err
+	return chat.Dispatch(ctx, s.base, b)
 }

@@ -18,7 +18,6 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 	"github.com/gonnafaraway/pi-go/internal/api/service/toolsearch"
 	"github.com/gonnafaraway/pi-go/internal/api/usecase/chat"
-	"github.com/gonnafaraway/pi-go/internal/api/validator"
 )
 
 //go:embed runtime.js
@@ -30,9 +29,9 @@ type storage interface {
 }
 
 type Set struct {
-	validators validator.Calls
-	base       chat.Tools
-	log        storage
+	runner chat.ToolRunner
+	base   chat.Tools
+	log    storage
 }
 
 func New(base chat.Tools) *Set { return &Set{base: base} }
@@ -78,16 +77,7 @@ func (s *Set) Execute(ctx context.Context, name string, args json.RawMessage) (s
 
 func (s *Set) ExecuteCall(ctx context.Context, b agent.Block) ([]agent.Block, error) {
 	if b.Name != "codemode" {
-		if h, ok := s.base.(interface {
-			ExecuteCall(context.Context, agent.Block) ([]agent.Block, error)
-		}); ok {
-			return h.ExecuteCall(ctx, b)
-		}
-		if h, ok := s.base.(chat.ContentTools); ok {
-			return h.ExecuteContent(ctx, b.Name, b.Arguments)
-		}
-		v, err := s.base.Execute(ctx, b.Name, b.Arguments)
-		return agent.Text(v), err
+		return chat.Dispatch(ctx, s.base, b)
 	}
 	var input struct {
 		Code string `json:"code"`
@@ -99,32 +89,22 @@ func (s *Set) ExecuteCall(ctx context.Context, b agent.Block) ([]agent.Block, er
 }
 
 func (s *Set) call(ctx context.Context, name string, args json.RawMessage) (any, error) {
-	if err := ctx.Err(); err != nil {
+	if name == "codemode" {
+		return nil, fmt.Errorf("tool %q unavailable", name)
+	}
+	blocks, err := s.runner.Call(ctx, s.base, agent.Block{Type: "toolCall", Name: name, Arguments: args})
+	if err != nil {
 		return nil, err
 	}
-	for _, d := range s.base.Definitions() {
-		if d.Name != name || name == "codemode" {
-			continue
+	for _, b := range blocks {
+		if b.Type == "image" {
+			return b, nil
 		}
-		call, err := s.validators.Validate([]agent.Tool{d}, agent.Block{Type: "toolCall", Name: name, Arguments: args})
-		if err != nil {
-			return nil, err
-		}
-		blocks, err := s.ExecuteCall(ctx, call)
-		if err != nil {
-			return nil, err
-		}
-		for _, b := range blocks {
-			if b.Type == "image" {
-				return b, nil
-			}
-		}
-		if len(blocks) == 1 {
-			return blocks[0].Text, nil
-		}
-		return blocks, nil
 	}
-	return nil, fmt.Errorf("tool %q unavailable", name)
+	if len(blocks) == 1 {
+		return blocks[0].Text, nil
+	}
+	return blocks, nil
 }
 
 func (s *Set) run(parent context.Context, code string) (output []agent.Block, err error) {

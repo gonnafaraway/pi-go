@@ -3,6 +3,7 @@ package chat
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -19,6 +20,36 @@ func (c *checked) Definitions() []agent.Tool {
 func (c *checked) Execute(_ context.Context, _ string, data json.RawMessage) (string, error) {
 	c.calls = append(c.calls, string(data))
 	return "done", nil
+}
+
+type changingTools struct {
+	checked
+	reads int
+}
+
+func (c *changingTools) Definitions() []agent.Tool {
+	c.reads++
+	if c.reads > 1 {
+		return nil
+	}
+	return c.checked.Definitions()
+}
+
+func TestRunnerChecksLiveDefinitionsOnce(t *testing.T) {
+	var runner ToolRunner
+	tools := new(changingTools)
+	call := agent.Block{Name: "save", Arguments: json.RawMessage(`{"count":1}`)}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := runner.Call(ctx, tools, call); !errors.Is(err, context.Canceled) || tools.reads != 0 {
+		t.Fatalf("cancelled call read definitions %d times: %v", tools.reads, err)
+	}
+	if _, err := runner.Call(t.Context(), tools, call); err != nil || tools.reads != 1 {
+		t.Fatal(tools.reads, err)
+	}
+	if _, err := runner.Call(t.Context(), tools, call); err == nil || len(tools.calls) != 1 {
+		t.Fatal("ran a removed tool", err)
+	}
 }
 
 func TestValidateBeforeExecution(t *testing.T) {

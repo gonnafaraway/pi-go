@@ -30,7 +30,7 @@ linters:
             - $gostd
             - "github.com/gonnafaraway/pi-go/internal/api/domain/"
             - "github.com/gonnafaraway/pi-go/internal/api/usecase/"
-            - "github.com/gonnafaraway/pi-go/internal/api/validator$"
+            - "github.com/gonnafaraway/pi-go/schema$"
         transports:
           files: ["**/internal/api/transport/**/*.go", "!$test"]
           deny:

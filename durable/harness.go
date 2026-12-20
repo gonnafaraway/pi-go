@@ -15,7 +15,7 @@ import (
 	"github.com/google/uuid"
 
 	pi "github.com/gonnafaraway/pi-go"
-	"github.com/gonnafaraway/pi-go/internal/api/validator"
+	"github.com/gonnafaraway/pi-go/internal/api/usecase/chat"
 	"github.com/gonnafaraway/pi-go/telemetry"
 )
 
@@ -91,7 +91,7 @@ type checkpoint struct {
 }
 
 type Harness struct {
-	validators      validator.Calls
+	runner          chat.ToolRunner
 	mu              sync.Mutex
 	storage         backend
 	lock            *flock.Flock

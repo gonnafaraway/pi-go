@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
-	"github.com/gonnafaraway/pi-go/internal/api/validator"
 )
 
 type Model interface {
@@ -26,7 +25,7 @@ type Chat struct {
 	usageStart                int
 	awaitingUsage             bool
 	maxTurns                  int
-	validators                validator.Calls
+	runner                    ToolRunner
 	tokenLimits               func() (int, int)
 	reload                    func() ([]string, error)
 	observe                   func(context.Context, agent.Event) []string

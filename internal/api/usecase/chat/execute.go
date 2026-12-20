@@ -18,24 +18,7 @@ type ContentTools interface {
 type ParallelTools interface{ Parallel(string) bool }
 
 func (c *Chat) invoke(ctx context.Context, b agent.Block) agent.Message {
-	var content []agent.Block
-	err := ctx.Err()
-	if err == nil {
-		b, err = c.validators.Validate(c.tools.Definitions(), b)
-	}
-	if err == nil {
-		if handler, ok := c.tools.(interface {
-			ExecuteCall(context.Context, agent.Block) ([]agent.Block, error)
-		}); ok {
-			content, err = handler.ExecuteCall(ctx, b)
-		} else if multi, ok := c.tools.(ContentTools); ok {
-			content, err = multi.ExecuteContent(ctx, b.Name, b.Arguments)
-		} else {
-			var text string
-			text, err = c.tools.Execute(ctx, b.Name, b.Arguments)
-			content = agent.Text(text)
-		}
-	}
+	content, err := c.runner.Call(ctx, c.tools, b)
 	if err != nil {
 		content = agent.Text(err.Error())
 	}
