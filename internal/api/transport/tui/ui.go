@@ -37,6 +37,7 @@ type finished struct {
 }
 
 type screen struct {
+	edits                   editHistory
 	watcher                 *themeWatcher
 	paletteChanged          bool
 	pendingShare            *sharing.Destination
@@ -127,7 +128,7 @@ func newScreen(ctx context.Context, o env.Options, c *chat.Chat, log *session.Lo
 	if keyErr != nil {
 		s.status = keyErr.Error()
 	}
-	s.keys = keys
+	s.setKeys(keys)
 	if o.Steering != "" {
 		_ = s.queue.SetMode(false, o.Steering)
 	}
@@ -391,7 +392,7 @@ func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return s, cmd
 	}
 	var cmd tea.Cmd
-	s.editor, cmd = s.editor.Update(msg)
+	cmd = s.editInput(msg)
 	switch msg.(type) {
 	case tea.KeyPressMsg, tea.PasteMsg:
 		cmd = tea.Batch(cmd, s.suggest())

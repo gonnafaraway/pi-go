@@ -43,7 +43,13 @@ func (s *screen) handleKey(v tea.KeyPressMsg) (tea.Cmd, bool) {
 		return nil, true
 	}
 
+	if s.editor.HasSelection() && slices.Contains(s.keys["tui.input.copy"], normalizeKey(v.String())) {
+		return s.editor.CopySelection(), true
+	}
 	action := s.keys.action(v.String(), false)
+	if s.editAction(action, v) {
+		return s.suggest(), true
+	}
 	if action != "app.interrupt" || s.editor.Value() != "" || s.cancel != nil {
 		s.lastEscape = time.Time{}
 	}
@@ -170,6 +176,7 @@ func (s *screen) applyAction(action string) (tea.Cmd, bool) {
 		}
 		return nil, true
 	case "tui.input.newLine":
+		s.edits.push(s.snapshot())
 		s.editor.InsertString("\n")
 		return nil, true
 	case "app.model.cycleForward", "app.model.cycleBackward":

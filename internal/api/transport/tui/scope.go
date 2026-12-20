@@ -151,7 +151,7 @@ func (s *screen) scopeKey(key tea.KeyPressMsg) bool {
 		m.set(ids, matches("enableAll"))
 	case selected == "":
 		return false
-	case name == "enter":
+	case s.keys.selection(name) == "enter":
 		m.set([]string{selected}, !slices.Contains(m.enabled, selected))
 	case matches("toggleProvider"):
 		provider := m.choices[selected].Provider

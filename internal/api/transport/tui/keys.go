@@ -41,6 +41,22 @@ func normalizeKey(key string) string {
 
 func loadKeys(dir string) (bindings, error) {
 	b := bindings{
+		"tui.input.copy": {"ctrl+c"},
+		"tui.select.up":  {"up"}, "tui.select.down": {"down"},
+		"tui.select.pageUp": {"pgup"}, "tui.select.pageDown": {"pgdown"},
+		"tui.select.confirm": {"enter"}, "tui.select.cancel": {"esc", "ctrl+c"},
+		"tui.editor.cursorLeft": {"left", "ctrl+b"}, "tui.editor.cursorRight": {"right", "ctrl+f"},
+		"tui.editor.cursorWordLeft":  {"alt+left", "ctrl+left", "alt+b"},
+		"tui.editor.cursorWordRight": {"alt+right", "ctrl+right", "alt+f"},
+		"tui.editor.cursorLineStart": {"home", "ctrl+a"}, "tui.editor.cursorLineEnd": {"end", "ctrl+e"},
+		"tui.editor.jumpForward": {"ctrl+]"}, "tui.editor.jumpBackward": {"alt+ctrl+]"},
+		"tui.editor.pageUp": {"pgup", "ctrl+pgup"}, "tui.editor.pageDown": {"pgdown", "ctrl+pgdown"},
+		"tui.editor.deleteCharBackward": {"backspace", "shift+backspace"},
+		"tui.editor.deleteCharForward":  {"delete", "shift+delete", "ctrl+d"},
+		"tui.editor.deleteWordBackward": {"ctrl+w", "alt+backspace"},
+		"tui.editor.deleteWordForward":  {"alt+d", "alt+delete"},
+		"tui.editor.deleteToLineStart":  {"ctrl+u"}, "tui.editor.deleteToLineEnd": {"ctrl+k"},
+		"tui.editor.yank": {"ctrl+y"}, "tui.editor.yankPop": {"alt+y"}, "tui.editor.undo": {"ctrl+-"},
 		"app.models.save":               {"ctrl+s"},
 		"app.models.enableAll":          {"ctrl+a"},
 		"app.models.clearAll":           {"ctrl+x"},
@@ -146,7 +162,8 @@ func (b bindings) action(key string, search bool) string {
 	// Preserve deterministic priority without sorting the keymap on every keystroke.
 	var selected string
 	for id, keys := range b {
-		if strings.HasPrefix(id, "app.models.") || strings.HasPrefix(id, "app.session.toggle") ||
+		if strings.HasPrefix(id, "tui.select.") || strings.HasPrefix(id, "app.models.") ||
+			strings.HasPrefix(id, "app.session.toggle") ||
 			id == "app.thinking.save" ||
 			!slices.Contains(keys, key) {
 			continue

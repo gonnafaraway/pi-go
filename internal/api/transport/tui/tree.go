@@ -100,7 +100,7 @@ func (s *screen) treeKey(key tea.KeyPressMsg) tea.Cmd {
 	if p.branch != nil {
 		return s.branchKey(key)
 	}
-	if p.loading && key.String() != "esc" && key.String() != "ctrl+c" {
+	if p.loading && s.keys.selection(key.String()) != "esc" {
 		return nil
 	}
 	if p.sessions != nil && p.sessions.edit != nil {
@@ -129,7 +129,8 @@ func (s *screen) treeKey(key tea.KeyPressMsg) tea.Cmd {
 	if p.scope != nil && s.scopeKey(key) {
 		return nil
 	}
-	switch key.String() {
+	action := s.keys.selection(key.String())
+	switch action {
 	case "esc", "ctrl+c":
 		if p.cancel != nil {
 			p.cancel()
@@ -170,7 +171,7 @@ func (s *screen) treeKey(key tea.KeyPressMsg) tea.Cmd {
 			"home":   -len(p.visible),
 			"end":    len(p.visible),
 		}
-		p.cursor = max(0, min(len(p.visible)-1, p.cursor+step[key.String()]))
+		p.cursor = max(0, min(len(p.visible)-1, p.cursor+step[action]))
 		return nil
 	case "backspace":
 		_, size := utf8.DecodeLastRuneInString(p.query)

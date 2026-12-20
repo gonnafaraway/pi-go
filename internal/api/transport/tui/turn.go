@@ -10,6 +10,7 @@ import (
 
 func (s *screen) submit(text string, follow bool) tea.Cmd {
 	s.dismiss()
+	s.edits.clearDraft()
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return nil

@@ -54,7 +54,7 @@ func (s *screen) command(text string) (tea.Cmd, bool) {
 					s.files.Close()
 					s.files = nil
 				}
-				s.keys = keys
+				s.setKeys(keys)
 				s.changeTheme(s.options.Theme)
 				if s.status == "" {
 					s.status = "Reloaded resources"

@@ -50,7 +50,7 @@ func (e *sessionEdit) insert(text string) {
 func (s *screen) editSession(key tea.KeyPressMsg) tea.Cmd {
 	p := s.picker
 	edit := p.sessions.edit
-	switch normalizeKey(key.String()) {
+	switch s.keys.selection(key.String()) {
 	case "esc", "ctrl+c":
 		p.sessions.edit = nil
 		p.filter()

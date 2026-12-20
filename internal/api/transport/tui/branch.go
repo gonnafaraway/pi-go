@@ -55,14 +55,14 @@ func (s *screen) branchKey(key tea.KeyPressMsg) tea.Cmd {
 	p := s.picker
 	b := p.branch
 	if p.loading {
-		if key.String() == "esc" || key.String() == "ctrl+c" {
+		if s.keys.selection(key.String()) == "esc" {
 			b.cancelled = true
 			p.cancel()
 			p.command = "Cancelling summary…"
 		}
 		return nil
 	}
-	if key.String() == "esc" || key.String() == "ctrl+c" {
+	if s.keys.selection(key.String()) == "esc" {
 		if b.editing {
 			s.chooseSummary(b.previous, b.target)
 			s.picker.cursor = 2
@@ -72,7 +72,7 @@ func (s *screen) branchKey(key tea.KeyPressMsg) tea.Cmd {
 		return nil
 	}
 	if b.editing {
-		switch key.String() {
+		switch s.keys.selection(key.String()) {
 		case "enter":
 			return s.startBranchSummary(p)
 		case "backspace":
@@ -84,7 +84,7 @@ func (s *screen) branchKey(key tea.KeyPressMsg) tea.Cmd {
 		}
 		return nil
 	}
-	switch key.String() {
+	switch s.keys.selection(key.String()) {
 	case "up":
 		p.cursor = max(0, p.cursor-1)
 	case "down":
