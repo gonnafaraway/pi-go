@@ -14,16 +14,16 @@ The CLI builds as a native executable. Basic agent and file operations run witho
 
 | Scenario | Pi on Node.js | pi-go | Speedup |
 |---|---:|---:|---:|
-| Start a CLI, read a real file through a tool and exit | 355.42 ms | 39.13 ms | **9.08×** |
-| Run a failing Go test, inspect and edit the file, then pass the test | 2,322.26 ms | 1,965.66 ms | **1.18×** |
+| Start a CLI, read a real file through a tool and exit | 354.84 ms | 39.86 ms | **8.90×** |
+| Run a failing Go test, inspect and edit the file, then pass the test | 2,320.23 ms | 1,963.18 ms | **1.18×** |
 | Run one in-memory agent turn with a scripted reply | 2.505 µs | 1.333 µs | 1.88× |
 | Apply 256 appends to a 64 KiB string with immutable Chord replay | 74.456 µs | 10.727 µs | 6.94× |
 
-For a file read, the Go CLI saved **316 ms per invocation** (89% less elapsed time) on this machine. Across six paired runs on successive Go revisions, the ratios ranged from 9.08× to 9.55×. Both clients sent two requests to the same loopback server, which verified the contents of the file before replying. This matters most for scripts that launch a fresh process for each task. If both clients spent another five seconds waiting for a model, the same saving would cut total time by about 5.9%.
+For a file read, the Go CLI saved **315 ms per invocation** (89% less elapsed time) on this machine. Across seven paired runs on successive Go revisions, the ratios ranged from 8.90× to 9.55×. Both clients sent two requests to the same loopback server, which verified the contents of the file before replying. This matters most for scripts that launch a fresh process for each task. If both clients spent another five seconds waiting for a model, the same saving would cut total time by about 5.9%.
 
 In the [repair test](benchmarks/README.md#cli-project-repair), pi-go saved **357 ms per task** (15.4% less elapsed time). Both agents ran the real Go toolchain twice through PowerShell. A local server scripted the same four tool calls and checked their results, including the initial failure and final pass. The runner verified the corrected file on disk. This measures the cost of executing a known fix. It does not evaluate whether a model can find that fix.
 
-Medians on Windows amd64 with a Ryzen 9 7900X, Node.js 22.23.2 and Go 1.26.2. We compared pi-go `12aceea` with the Pi 1.10.0 npm CLI, and pi-go `7de2f38` with the Pi 1.10.0 SDK and Chord `b26feb7`. Both CLI tests used 11 fresh processes per client after warm-up. The other tests used three timed samples each. These local measurements exclude hosted model latency, model quality and terminal rendering. [Reproduce the measurements and inspect the samples](benchmarks/README.md).
+Medians on Windows amd64 with a Ryzen 9 7900X, Node.js 22.23.2 and Go 1.26.2. We compared pi-go `c4072b7` with the Pi 1.10.0 npm CLI, and pi-go `7de2f38` with the Pi 1.10.0 SDK and Chord `b26feb7`. Both CLI tests used 11 fresh processes per client after warm-up. The other tests used three timed samples each. These local measurements exclude hosted model latency, model quality and terminal rendering. [Reproduce the measurements and inspect the samples](benchmarks/README.md).
 
 ### Improvements within the Go port
 
