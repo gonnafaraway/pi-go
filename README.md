@@ -11,6 +11,7 @@
 
 **pi-go** lets a model read your code, make edits and run tests from a terminal. You can also embed the same agent loop in a Go application or drive it through JSON and RPC. The CLI runs as a native executable without Node.js.
 
+- **Control image sharing.** Block image attachments and tool results from reaching the chat model while keeping pictures in your local session. See [image settings](docs/guide.md).
 - **Choose the tools.** Start with a read-only review, then enable edits and shell commands in a trusted checkout.
 - **Keep the conversation.** Resume a session, fork an experiment or export a branch to HTML.
 - **Bring a model.** Use a hosted account, Ollama or an OpenAI-compatible endpoint. The bundled [catalog](docs/guide.md#model-catalog) has 1,695 chat models across 43 providers. Access depends on your account and the available adapters.

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
+	"github.com/gonnafaraway/pi-go/internal/api/service/attachment"
 	"github.com/gonnafaraway/pi-go/internal/processgroup"
 )
 
@@ -41,8 +42,14 @@ func fields(required []string, optional ...string) schema {
 }
 
 type Set struct {
+	images            *attachment.Policy
 	defs              []agent.Tool
 	shellPath, prefix string
+}
+
+func (s Set) WithImagePolicy(images *attachment.Policy) Set {
+	s.images = images
+	return s
 }
 
 func (s Set) WithShell(path, prefix string) Set { s.shellPath = path; s.prefix = prefix; return s }

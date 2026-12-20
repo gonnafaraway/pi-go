@@ -21,6 +21,7 @@ import (
 )
 
 type State struct {
+	ImagePolicy                         *attachment.Policy
 	Bash                                func(context.Context, string, func(string)) (tools.ShellResult, error)
 	AbortRetry                          func()
 	Steering, FollowUp                  string
@@ -262,7 +263,7 @@ func (s *server) handle(ctx context.Context, r request) (any, error) {
 			if err != nil || img.Type != "image" {
 				return nil, errors.New("invalid image attachment")
 			}
-			block, note, err := attachment.Prepare(data, img.MIMEType)
+			block, note, err := s.state.ImagePolicy.Prepare(data, img.MIMEType)
 			if err != nil {
 				return nil, err
 			}

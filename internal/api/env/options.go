@@ -21,6 +21,8 @@ import (
 
 // Options holds the merged command line, profile and trusted project settings.
 type Options struct {
+	ImagePolicy             *attachment.Policy
+	BlockImages             bool
 	Transport               string
 	TreeFilterMode          string
 	CollapseChangelog       bool
@@ -361,7 +363,7 @@ func ParseWithProviders(
 			}
 			mime := http.DetectContentType(b)
 			if slices.Contains([]string{"image/png", "image/jpeg", "image/gif", "image/webp"}, mime) {
-				block, note, err := attachment.Prepare(b, mime)
+				block, note, err := o.ImagePolicy.Prepare(b, mime)
 				if err != nil {
 					return o, err
 				}

@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/gonnafaraway/pi-go/internal/api/service/attachment"
 )
 
 type BranchSummarySettings struct {
@@ -17,6 +19,10 @@ type BranchSummarySettings struct {
 }
 
 type settings struct {
+	Images struct {
+		AutoResize  *bool
+		BlockImages bool
+	}
 	Transport               string
 	Websockets              *bool
 	TreeFilterMode          string
@@ -210,6 +216,11 @@ func (o *Options) configure(f *flag.FlagSet, trust *TrustPolicy) error {
 	o.SessionShareDestination = cfg.SessionShareDestination
 	o.HideThinkingBlock = cfg.HideThinkingBlock
 	o.CollapseChangelog = cfg.CollapseChangelog
+	o.BlockImages = cfg.Images.BlockImages
+	o.ImagePolicy = new(attachment.Policy)
+	if cfg.Images.AutoResize != nil {
+		o.ImagePolicy.SetAutoResize(*cfg.Images.AutoResize)
+	}
 	o.HideImages = cfg.Terminal.ShowImages != nil && !*cfg.Terminal.ShowImages
 	o.ImageWidthCells = cfg.Terminal.ImageWidthCells
 	o.AutocompleteMaxVisible = cfg.AutocompleteMaxVisible

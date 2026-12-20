@@ -13,7 +13,6 @@ import (
 	"strings"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
-	"github.com/gonnafaraway/pi-go/internal/api/service/attachment"
 )
 
 func (s Set) Parallel(name string) bool {
@@ -40,7 +39,7 @@ func (s Set) ExecuteContent(ctx context.Context, name string, data json.RawMessa
 			}
 			a.Path = filepath.Join(home, a.Path[2:])
 		}
-		if blocks, err := imageFile(a.Path); err != nil || blocks != nil {
+		if blocks, err := s.imageFile(a.Path); err != nil || blocks != nil {
 			return blocks, err
 		}
 	}
@@ -48,7 +47,7 @@ func (s Set) ExecuteContent(ctx context.Context, name string, data json.RawMessa
 	return agent.Text(text), err
 }
 
-func imageFile(path string) ([]agent.Block, error) {
+func (s Set) imageFile(path string) ([]agent.Block, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -73,7 +72,7 @@ func imageFile(path string) ([]agent.Block, error) {
 		return nil, errors.New("image exceeds 12 MiB")
 	}
 	note := fmt.Sprintf("Read image file [%s]", mime)
-	block, dimensions, err := attachment.Prepare(append(prefix, rest...), mime)
+	block, dimensions, err := s.images.Prepare(append(prefix, rest...), mime)
 	if err != nil {
 		return nil, err
 	}

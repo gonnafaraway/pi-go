@@ -146,10 +146,10 @@ func prepareRuntime(
 	disabled = disabled || o.DisabledBuiltins["codemode"]
 	noSearch = noSearch || o.DisabledBuiltins["tool-search"]
 	local, err := tools.Select(names, exclude)
-	local = local.WithShell(o.ShellPath, o.ShellCommandPrefix)
 	if err != nil {
 		return nil, err
 	}
+	local = local.WithShell(o.ShellPath, o.ShellCommandPrefix).WithImagePolicy(o.ImagePolicy)
 	if o.NoMCP || o.NoTools || o.DisabledBuiltins["mcp"] {
 		o.MCP = ""
 	}

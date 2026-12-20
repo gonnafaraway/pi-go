@@ -204,6 +204,7 @@ func (r *sessionRuntime) run(in *os.File, out io.Writer, fullscreen bool) error 
 		return err
 	}
 	c := chat.New(client, r.current.active, log, log.History())
+	c.SetBlockImages(o.BlockImages)
 	if err = c.SetTurnLimit(o.MaxTurns); err != nil {
 		return err
 	}
@@ -244,18 +245,19 @@ func (r *sessionRuntime) run(in *os.File, out io.Writer, fullscreen bool) error 
 			out,
 			c,
 			rpc.State{
-				Bash:       r.current.local.StreamBash,
-				AbortRetry: client.Retry.Abort,
-				Steering:   o.Steering,
-				FollowUp:   o.FollowUp,
-				Models:     control,
-				Commands:   r.current.commands,
-				Log:        log,
-				Thinking:   o.Thinking,
-				ID:         log.ID,
-				Path:       log.Path,
-				Provider:   o.Provider,
-				Model:      o.Model,
+				ImagePolicy: o.ImagePolicy,
+				Bash:        r.current.local.StreamBash,
+				AbortRetry:  client.Retry.Abort,
+				Steering:    o.Steering,
+				FollowUp:    o.FollowUp,
+				Models:      control,
+				Commands:    r.current.commands,
+				Log:         log,
+				Thinking:    o.Thinking,
+				ID:          log.ID,
+				Path:        log.Path,
+				Provider:    o.Provider,
+				Model:       o.Model,
 			},
 		)
 	}

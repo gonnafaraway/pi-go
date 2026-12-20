@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/gonnafaraway/pi-go/internal/api/repository/preferences"
+	"github.com/gonnafaraway/pi-go/internal/api/service/attachment"
 )
 
 const settingsHelp = "↑↓ select   Enter change and save   Type to filter   Esc back"
@@ -42,6 +43,8 @@ func (s *screen) openSettings() {
 	}
 	add("theme", "Theme", safe(theme))
 	add("treeFilterMode", "Tree filter", treeMode(s.options.TreeFilterMode))
+	toggle("images.blockImages", "Block images for models", s.options.BlockImages)
+	toggle("images.autoResize", "Resize image inputs", s.options.ImagePolicy.AutoResize())
 	toggle("terminal.showImages", "Show images", !s.options.HideImages)
 	add("terminal.imageWidthCells", "Image width", strconv.Itoa(s.imageWidth()))
 	p.visible = p.rows
@@ -89,6 +92,19 @@ func (s *screen) updateSetting(key string) {
 		mode := cycle(treeMode(s.options.TreeFilterMode), treeModes[:]...)
 		value = mode
 		apply = func() { s.options.TreeFilterMode = mode }
+	case "images.blockImages":
+		block := !s.options.BlockImages
+		value = block
+		apply = func() { s.options.BlockImages = block; s.chat.SetBlockImages(block) }
+	case "images.autoResize":
+		resize := !s.options.ImagePolicy.AutoResize()
+		value = resize
+		apply = func() {
+			if s.options.ImagePolicy == nil {
+				s.options.ImagePolicy = new(attachment.Policy)
+			}
+			s.options.ImagePolicy.SetAutoResize(resize)
+		}
 	case "terminal.showImages":
 		show := s.options.HideImages
 		value = show

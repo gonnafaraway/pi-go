@@ -17,7 +17,6 @@ import (
 	"github.com/atotto/clipboard"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
-	"github.com/gonnafaraway/pi-go/internal/api/service/attachment"
 )
 
 type pastedImage struct {
@@ -38,6 +37,7 @@ type pasteResult struct {
 func (s *screen) pasteClipboard() tea.Cmd {
 	s.pasteID++
 	id, ctx := s.pasteID, s.ctx
+	images := s.options.ImagePolicy
 	return func() tea.Msg {
 		result := pasteResult{id: id}
 		if runtime.GOOS == "darwin" {
@@ -59,7 +59,7 @@ func (s *screen) pasteClipboard() tea.Cmd {
 			result.err = errors.New("clipboard did not return a PNG")
 			return result
 		}
-		result.image.block, result.image.note, result.err = attachment.Prepare(data, "image/png")
+		result.image.block, result.image.note, result.err = images.Prepare(data, "image/png")
 		return result
 	}
 }

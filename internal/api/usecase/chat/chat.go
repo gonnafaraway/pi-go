@@ -21,6 +21,7 @@ type Tools interface {
 type Journal interface{ Append(agent.Message) error }
 
 type Chat struct {
+	blockImages               bool
 	sessionHandler            SessionHandler
 	initialSystem             func() agent.PromptSections
 	usageStart                int

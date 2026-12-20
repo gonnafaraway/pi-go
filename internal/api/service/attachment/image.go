@@ -26,6 +26,25 @@ func Prepare(data []byte, mime string) (agent.Block, string, error) {
 	return Fit(data, mime, catalog.Resize{})
 }
 
+func dimensions(data []byte, mime string) (image.Config, error) {
+	if http.DetectContentType(data) != mime {
+		return image.Config{}, errors.New("image MIME type mismatch")
+	}
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return image.Config{}, fmt.Errorf("read image dimensions: %w", err)
+	}
+	w, h := cfg.Width, cfg.Height
+	if w <= 0 || h <= 0 || w > 64000000/h {
+		return image.Config{}, errors.New("image dimensions exceed decoding limit")
+	}
+	return cfg, nil
+}
+
+func imageBlock(raw []byte, kind string) agent.Block {
+	return agent.Block{Type: "image", MIMEType: kind, Data: base64.StdEncoding.EncodeToString(raw)}
+}
+
 func Fit(data []byte, mime string, limits catalog.Resize) (agent.Block, string, error) {
 	if limits.MaxWidth <= 0 {
 		limits.MaxWidth = 2000
@@ -39,22 +58,13 @@ func Fit(data []byte, mime string, limits catalog.Resize) (agent.Block, string, 
 	if limits.JPEGQuality <= 0 || limits.JPEGQuality > 100 {
 		limits.JPEGQuality = 80
 	}
-	if http.DetectContentType(data) != mime {
-		return agent.Block{}, "", errors.New("image MIME type mismatch")
-	}
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	cfg, err := dimensions(data, mime)
 	if err != nil {
-		return agent.Block{}, "", fmt.Errorf("read image dimensions: %w", err)
+		return agent.Block{}, "", err
 	}
 	w, h := cfg.Width, cfg.Height
-	if w <= 0 || h <= 0 || w > 64000000/h {
-		return agent.Block{}, "", errors.New("image dimensions exceed decoding limit")
-	}
-	block := func(raw []byte, kind string) agent.Block {
-		return agent.Block{Type: "image", MIMEType: kind, Data: base64.StdEncoding.EncodeToString(raw)}
-	}
 	if w <= limits.MaxWidth && h <= limits.MaxHeight && base64.StdEncoding.EncodedLen(len(data)) <= limits.MaxBytes {
-		return block(data, mime), "", nil
+		return imageBlock(data, mime), "", nil
 	}
 	src, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
@@ -79,7 +89,7 @@ func Fit(data []byte, mime string, limits catalog.Resize) (agent.Block, string, 
 		}
 		if base64.StdEncoding.EncodedLen(buf.Len()) <= limits.MaxBytes {
 			note := fmt.Sprintf("[Image: original %dx%d, displayed at %dx%d]", w, h, x, y)
-			return block(buf.Bytes(), kind), note, nil
+			return imageBlock(buf.Bytes(), kind), note, nil
 		}
 		scale *= 0.75
 	}
