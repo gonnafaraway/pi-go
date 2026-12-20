@@ -10,6 +10,7 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/api/integration/external/azure"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/external/bedrock"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/external/modelstore"
+	"github.com/gonnafaraway/pi-go/internal/api/integration/external/oauth"
 )
 
 // ModelRoutes identifies providers whose chat models use multiple wire protocols.
@@ -44,6 +45,9 @@ func (r Registry) ModelRoute(provider, id string) (string, string, error) {
 	}
 	var err error
 	switch provider {
+	case "radius":
+		base, err = oauth.RadiusOrigin()
+		base += "/v1"
 	case "openrouter":
 		if region, ok := modelstore.RouterEndpoint(r.Custom[provider].BaseURL); ok && r.Custom[provider].BaseURL != "" {
 			base = region

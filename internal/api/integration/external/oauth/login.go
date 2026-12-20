@@ -56,7 +56,15 @@ func (c *client) post(ctx context.Context, endpoint, contentType, body string, d
 
 func SupportsLogin(provider string) bool {
 	switch provider {
-	case "xai", "meta", "google-ai-ultra", "anthropic", "openai-codex", "github-copilot", "kimi-coding", "openrouter":
+	case "radius",
+		"xai",
+		"meta",
+		"google-ai-ultra",
+		"anthropic",
+		"openai-codex",
+		"github-copilot",
+		"kimi-coding",
+		"openrouter":
 		return true
 	default:
 		return false
@@ -69,6 +77,8 @@ func (s Store) Login(ctx context.Context, provider string, out io.Writer) error 
 	var cred Credential
 	var err error
 	switch provider {
+	case "radius":
+		cred, err = transport.radiusLogin(ctx, out, s.ManualCode, s.DeviceCode)
 	case "meta", "xai":
 		cred, err = transport.deviceLogin(ctx, provider, out)
 	case "google-ai-ultra":
@@ -91,6 +101,7 @@ func (s Store) Login(ctx context.Context, provider string, out io.Writer) error 
 }
 
 type token struct {
+	Scope    string `json:"scope"`
 	Access   string `json:"access_token"`
 	Refresh  string `json:"refresh_token"`
 	Expires  int    `json:"expires_in"`

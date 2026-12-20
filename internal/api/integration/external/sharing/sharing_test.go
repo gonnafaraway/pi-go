@@ -2,6 +2,7 @@ package sharing
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"os"
@@ -14,14 +15,14 @@ type roundTrip func(*http.Request) (*http.Response, error)
 
 func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 func TestRadius(t *testing.T) {
-	if _, err := New("radius", ""); err == nil {
+	if _, err := New("radius", RadiusAccess{}); err == nil {
 		t.Fatal("missing account accepted")
 	}
 	file := filepath.Join(t.TempDir(), "session.jsonl")
 	if err := os.WriteFile(file, []byte("{}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	dest, err := New("auto", "fixture")
+	dest, err := New("auto", RadiusAccess{BaseURL: "https://radius.pi.dev/v1", Key: "fixture"})
 	if err != nil || !dest.Radius() {
 		t.Fatal("missing radius route")
 	}
@@ -51,9 +52,59 @@ func TestRadius(t *testing.T) {
 	}
 }
 
+func TestRadiusShareUsesConfirmedGateway(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "session.jsonl")
+	if err := os.WriteFile(file, []byte("{}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	endpoint := RadiusAccess{
+		BaseURL: "https://team.example.invalid/v1",
+		Token: func(context.Context) (string, error) {
+			calls++
+			if calls == 1 {
+				return "", errors.New("login expired")
+			}
+			return "fresh", nil
+		},
+	}
+	dest, err := New("auto", endpoint)
+	if err != nil || !dest.Radius() || dest.Origin() != "https://team.example.invalid" || calls != 0 {
+		t.Fatal("missing confirmation target", err)
+	}
+	t.Setenv("PI_RADIUS_GATEWAY", "https://elsewhere.invalid")
+	hits := 0
+	dest.transport = roundTrip(func(req *http.Request) (*http.Response, error) {
+		hits++
+		if req.URL.Host != "team.example.invalid" || req.URL.Path != "/v1/artifacts" ||
+			req.Header.Get("Authorization") != "Bearer fresh" {
+			t.Fatal("wrong Radius upload target")
+		}
+		return &http.Response{
+			StatusCode: 200,
+			Body: io.NopCloser(
+				strings.NewReader(`{"artifact":{"canonical_url":"https://team.example.invalid/session"}}`),
+			),
+		}, nil
+	})
+	dest.gist = func(context.Context, string) ([]byte, error) { t.Fatal("unexpected fallback"); return nil, nil }
+	if _, err := dest.Upload(t.Context(), file); err == nil || hits != 0 || calls != 1 {
+		t.Fatal("sent export after failed refresh")
+	}
+	if _, err := dest.Upload(t.Context(), file); err != nil || hits != 1 || calls != 2 {
+		t.Fatal("upload failed", err)
+	}
+	for _, bad := range []string{"http://attacker.invalid/v1", "https://user@other.invalid/v1", "https://pi.dev/v1?redirect=foo", ""} {
+		endpoint.BaseURL = bad
+		if _, err := New("radius", endpoint); err == nil {
+			t.Fatal("invalid origin", bad)
+		}
+	}
+}
+
 func TestGist(t *testing.T) {
 	t.Setenv("PI_SHARE_VIEWER_URL", "")
-	dest, err := New("gist", "ignored-fixture")
+	dest, err := New("gist", RadiusAccess{Key: "ignored-fixture"})
 	if err != nil || dest.Radius() {
 		t.Fatal("wrong destination")
 	}

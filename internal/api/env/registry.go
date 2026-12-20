@@ -183,11 +183,19 @@ func (r Registry) Resolve(provider, id, explicit string) (Endpoint, error) {
 		e.Headers[k] = value
 	}
 	cred := r.keys[provider]
+	if provider == "radius" && explicit == "" && cred.Type != "" {
+		if err := cred.CheckRadiusOrigin(parsed.Scheme + "://" + parsed.Host); err != nil {
+			return Endpoint{}, err
+		}
+	}
 	switch {
 	case explicit != "":
 		e.Key = explicit
 	case cred.Type == "oauth" && oauth.SupportsLogin(provider) && r.BuiltinEndpoint(provider):
 		store := oauth.Store{Dir: r.dir}
+		if provider == "radius" {
+			store.RadiusGateway = parsed.Scheme + "://" + parsed.Host
+		}
 		e.Token = func(ctx context.Context) (string, error) { return store.Token(ctx, provider, 30*time.Second, true) }
 	case cred.Type == "api_key" && cred.Key != "":
 		e.Key, err = expandValue(cred.Key)

@@ -14,6 +14,8 @@ func trustedLogin(link string) bool {
 		return false
 	}
 	switch strings.ToLower(u.Host) {
+	case "radius.pi.dev", "pi.dev":
+		return u.Path == "/authorize" || u.Path == "/oauth/authorize" || u.Path == "/device"
 	case "accounts.x.ai":
 		return u.Path == "/oauth2/device"
 	case "auth.meta.com":

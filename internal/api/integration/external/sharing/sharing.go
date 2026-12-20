@@ -15,32 +15,47 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/gonnafaraway/pi-go/internal/api/integration/external/oauth"
 )
 
-const artifactURL = "https://radius.pi.dev/v1/artifacts?visibility=organization&title=Pi+session"
+type RadiusAccess struct {
+	BaseURL string
+	Key     string
+	Token   func(context.Context) (string, error)
+}
 
 type Destination struct {
-	token     string
+	origin    string
+	access    RadiusAccess
 	transport http.RoundTripper
 	gist      func(context.Context, string) ([]byte, error)
 }
 
-func New(preference, token string) (Destination, error) {
+func New(preference string, access RadiusAccess) (Destination, error) {
 	switch preference {
 	case "gist":
-		token = ""
-	case "radius":
-		if token == "" {
-			return Destination{}, errors.New("use /login radius before sharing to Radius")
-		}
-	case "", "auto":
+		return Destination{gist: createGist}, nil
+	case "", "auto", "radius":
 	default:
 		return Destination{}, errors.New("choose gist or radius")
 	}
-	return Destination{token: token, gist: createGist}, nil
+	if access.Key == "" && access.Token == nil {
+		if preference == "radius" {
+			return Destination{}, errors.New("use /login radius before sharing to Radius")
+		}
+		return Destination{gist: createGist}, nil
+	}
+	origin, err := oauth.ParseRadiusOrigin(strings.TrimSuffix(access.BaseURL, "/v1"))
+	if err != nil || origin+"/v1" != access.BaseURL {
+		return Destination{}, errors.New("invalid Radius upload endpoint")
+	}
+	return Destination{origin: origin, access: access}, nil
 }
 
-func (d Destination) Radius() bool { return d.token != "" }
+func (d Destination) Radius() bool { return d.origin != "" }
+
+func (d Destination) Origin() string { return d.origin }
 
 // Upload never retries against a different service after the user has chosen one.
 func (d Destination) Upload(ctx context.Context, path string) (string, error) {
@@ -105,12 +120,23 @@ func (d Destination) uploadArtifact(ctx context.Context, path string) (string, e
 	if err != nil {
 		return "", err
 	}
+	token := d.access.Key
+	if d.access.Token != nil {
+		token, err = d.access.Token(ctx)
+		if err != nil {
+			return "", err
+		}
+	}
+	if token == "" {
+		return "", errors.New("missing Radius credential")
+	}
+	artifactURL := d.origin + "/v1/artifacts?visibility=organization&title=Pi+session"
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, artifactURL, file)
 	if err != nil {
 		return "", err
 	}
 	req.ContentLength = stat.Size()
-	req.Header.Set("Authorization", "Bearer "+d.token)
+	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Content-Type", "application/x-ndjson")
 	client := http.Client{
 		Timeout:       2 * time.Minute,

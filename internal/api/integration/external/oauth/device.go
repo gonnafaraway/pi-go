@@ -91,7 +91,7 @@ func (c *client) deviceLogin(ctx context.Context, provider string, out io.Writer
 	return c.metaKey(ctx, t.Access)
 }
 
-// pollDevice waits for the first interval and observes explicit slow-down
+// pollDevice observes the provider-specific initial delay and slow-down
 // responses without running past either the code lifetime or caller deadline.
 func (c *client) pollDevice(ctx context.Context, d deviceCode, id, endpoint string) (token, error) {
 	if d.Expires <= 0 {
@@ -103,11 +103,13 @@ func (c *client) pollDevice(ctx context.Context, d deviceCode, id, endpoint stri
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(min(d.Expires, 3600))*time.Second)
 	defer cancel()
 	form := url.Values{"grant_type": {deviceGrant}, "device_code": {d.Code}, "client_id": {id}}.Encode()
-	for {
-		select {
-		case <-ctx.Done():
-			return token{}, ctx.Err()
-		case <-time.After(time.Duration(min(d.Interval, 3600)) * time.Second):
+	for first := true; ; first = false {
+		if !first || id != radiusClient {
+			select {
+			case <-ctx.Done():
+				return token{}, ctx.Err()
+			case <-time.After(time.Duration(min(d.Interval, 3600)) * time.Second):
+			}
 		}
 		var t token
 		if endpoint == xaiTokenURL {

@@ -49,7 +49,6 @@ func (p proofClaims) sign(key *ecdsa.PrivateKey) (string, error) {
 
 type ultraResponse struct {
 	token
-	Scope      string `json:"scope"`
 	Identity   string `json:"id_token"`
 	status     int
 	nonce      string

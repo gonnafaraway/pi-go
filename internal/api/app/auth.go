@@ -75,6 +75,7 @@ func authCommand(ctx context.Context, args []string, in *os.File, out, stderr io
 func (o authOptions) login(ctx context.Context, store oauth.Store, in *os.File, stderr io.Writer) error {
 	terminal := in != nil && term.IsTerminal(in.Fd())
 	if !o.apiKey && oauth.SupportsLogin(o.provider) {
+		store.DeviceCode = o.deviceCode
 		if o.manualCode {
 			if !terminal {
 				return errors.New("manual login requires a terminal")

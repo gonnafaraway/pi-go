@@ -11,7 +11,7 @@ import (
 )
 
 const authHelp = `Usage:
-  pi auth login <provider> [--api-key | --manual-code] [--no-browser]
+  pi auth login <provider> [--api-key | --manual-code | --device-code] [--no-browser]
   pi auth logout <provider>
   pi auth check [--provider NAME] [--model ID] [--json] [--credentials] [--no-refresh]
   pi auth print-api-key [--provider NAME] [--model ID]
@@ -24,6 +24,7 @@ Only request --credentials when the output is safe for secrets.
 type authOptions struct {
 	action, provider, model, dir                                      string
 	apiKey, manualCode, noBrowser, structured, credentials, noRefresh bool
+	deviceCode                                                        bool
 	expiry                                                            time.Duration
 }
 
@@ -40,6 +41,7 @@ func parseAuthOptions(action string, args []string, stderr io.Writer) (authOptio
 	}
 	switch action {
 	case "login":
+		flags.BoolVar(&o.deviceCode, "device-code", false, "use Radius device authorization")
 		flags.BoolVar(&o.manualCode, "manual-code", false, "paste a sign-in code or redirect URL")
 		flags.BoolVar(&o.apiKey, "api-key", false, "prompt for API key")
 		flags.BoolVar(&o.noBrowser, "no-browser", false, "print sign-in link")
@@ -86,9 +88,14 @@ func parseAuthOptions(action string, args []string, stderr io.Writer) (authOptio
 	if o.provider == "" && o.model == "" {
 		return o, errors.New("specify --provider or --model")
 	}
+	if o.deviceCode && (o.provider != "radius" || o.apiKey || o.manualCode) {
+		return o, errors.New("--device-code requires Radius login without --api-key or --manual-code")
+	}
 	if o.manualCode &&
-		(o.apiKey || o.provider != "anthropic" && o.provider != "openrouter" && o.provider != "google-ai-ultra") {
-		return o, errors.New("--manual-code requires Anthropic, OpenRouter or Google AI Ultra login without --api-key")
+		(o.apiKey || o.provider != "anthropic" && o.provider != "openrouter" && o.provider != "google-ai-ultra" && o.provider != "radius") {
+		return o, errors.New(
+			"--manual-code requires Anthropic, OpenRouter, Radius or Google AI Ultra login without --api-key",
+		)
 	}
 	return o, nil
 }

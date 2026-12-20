@@ -14,6 +14,8 @@ import (
 )
 
 type Credential struct {
+	Gateway   string           `json:"gateway,omitempty"`
+	Scope     string           `json:"scope,omitempty"`
 	DPoPKey   *json.RawMessage `json:"dpopKey,omitempty"`
 	DPoPNonce string           `json:"dpopNonce,omitempty"`
 	Type      string           `json:"type"`
@@ -24,10 +26,12 @@ type Credential struct {
 }
 
 type Store struct {
-	OpenURL    func(string) error
-	ManualCode func() (string, error)
-	Dir        string
-	client     *client
+	DeviceCode    bool
+	RadiusGateway string
+	OpenURL       func(string) error
+	ManualCode    func() (string, error)
+	Dir           string
+	client        *client
 }
 
 func (s Store) read() (map[string]json.RawMessage, error) {
@@ -116,6 +120,13 @@ func (s Store) update(ctx context.Context, provider string, change func(Credenti
 }
 
 func (s Store) Save(ctx context.Context, provider string, c Credential) error {
+	if provider == "radius" && c.Type == "api_key" && c.Gateway == "" {
+		gateway, err := RadiusOrigin()
+		if err != nil {
+			return err
+		}
+		c.Gateway = gateway
+	}
 	return s.update(ctx, provider, func(Credential) (Credential, error) { return c, nil })
 }
 
@@ -123,6 +134,17 @@ func (s Store) Token(ctx context.Context, provider string, minimum time.Duration
 	c, err := s.Get(provider)
 	if err != nil {
 		return "", err
+	}
+	if provider == "radius" {
+		if s.RadiusGateway == "" {
+			s.RadiusGateway, err = RadiusOrigin()
+			if err != nil {
+				return "", err
+			}
+		}
+		if err := c.CheckRadiusOrigin(s.RadiusGateway); err != nil {
+			return "", err
+		}
 	}
 	if provider == "google-ai-ultra" && refresh && c.DPoPKey != nil {
 		minimum = max(minimum, 5*time.Minute)
@@ -138,6 +160,11 @@ func (s Store) Token(ctx context.Context, provider string, minimum time.Duration
 	}
 	var access string
 	err = s.update(ctx, provider, func(current Credential) (Credential, error) {
+		if provider == "radius" {
+			if err := current.CheckRadiusOrigin(s.RadiusGateway); err != nil {
+				return current, err
+			}
+		}
 		if usable(current) {
 			access = current.Access
 			return current, nil
@@ -148,6 +175,10 @@ func (s Store) Token(ctx context.Context, provider string, minimum time.Duration
 		var next Credential
 		var err error
 		switch provider {
+		case "radius":
+			next, err = s.transport().radiusToken(ctx, s.RadiusGateway, url.Values{
+				"client_id": {radiusClient}, "grant_type": {"refresh_token"}, "refresh_token": {current.Refresh},
+			})
 		case "xai":
 			next, err = s.transport().refreshXAI(ctx, current.Refresh)
 		case "meta":

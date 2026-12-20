@@ -141,6 +141,27 @@ func (a authorization) queryCode(raw string) (string, error) {
 	return q.Get("code"), nil
 }
 
+// redirectCode requires the whole loopback URL in manual mode so the
+// receiving host, callback path and anti-forgery state are all checked.
+func (a authorization) redirectCode(
+	ctx context.Context,
+	ln net.Listener,
+	manual func() (string, error),
+) (string, error) {
+	if manual == nil {
+		return a.wait(ctx, ln)
+	}
+	input, err := manual()
+	if err != nil {
+		return "", err
+	}
+	input = strings.TrimSpace(input)
+	if !strings.HasPrefix(input, "http://") {
+		return "", errors.New("paste the complete redirect URL")
+	}
+	return a.parseInput(input)
+}
+
 func (a authorization) wait(ctx context.Context, ln net.Listener) (string, error) {
 	codes := make(chan string, 1)
 	server := &http.Server{

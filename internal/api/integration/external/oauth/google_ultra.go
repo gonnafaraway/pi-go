@@ -79,25 +79,9 @@ func (c *client) ultraLogin(parent context.Context, out io.Writer, manual func()
 		"https://ai.google.dev/gemini-api/terms#unpaid-services"); err != nil {
 		return Credential{}, err
 	}
-	var code string
-	if manual != nil {
-		input, err := manual()
-		if err != nil {
-			return Credential{}, err
-		}
-		input = strings.TrimSpace(input)
-		if !strings.HasPrefix(input, "http://") {
-			return Credential{}, errors.New("paste the complete Google redirect URL")
-		}
-		code, err = a.parseInput(input)
-		if err != nil {
-			return Credential{}, err
-		}
-	} else {
-		code, err = a.wait(ctx, ln)
-		if err != nil {
-			return Credential{}, err
-		}
+	code, err := a.redirectCode(ctx, ln, manual)
+	if err != nil {
+		return Credential{}, err
 	}
 	return g.exchange(ctx, a, nonce, code)
 }

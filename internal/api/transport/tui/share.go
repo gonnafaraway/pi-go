@@ -24,7 +24,7 @@ func (s *screen) prepareShare(arg string) error {
 	if arg != "" {
 		preference = arg
 	}
-	var key string
+	var access sharing.RadiusAccess
 	if preference != "gist" {
 		reg, err := env.LoadRegistry(s.options.AgentDir)
 		if err != nil {
@@ -35,17 +35,17 @@ func (s *screen) prepareShare(arg string) error {
 			if err != nil {
 				return err
 			}
-			key = endpoint.Key
+			access = sharing.RadiusAccess{BaseURL: endpoint.URL, Key: endpoint.Key, Token: endpoint.Token}
 		}
 	}
-	dest, err := sharing.New(preference, key)
+	dest, err := sharing.New(preference, access)
 	if err != nil {
 		return err
 	}
 	s.pendingShare = &dest
 	if dest.Radius() {
 		s.note(
-			"Share this branch with your Radius organization? Includes raw messages, tool results, system prompt and tool definitions. Check for secrets first.",
+			"Share this branch with your Radius organization at " + dest.Origin() + "? Includes raw messages, tool results, system prompt and tool definitions. Check for secrets first.",
 		)
 	} else {
 		s.note(
