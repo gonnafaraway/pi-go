@@ -238,3 +238,47 @@ func (m *familySleepModel) Complete(
 	}
 	return m.fixture.Complete(ctx, history, tools, emit)
 }
+
+func TestSuspendedSettlementAfterRecovery(t *testing.T) {
+	for _, ext := range []string{".jsonl", ".sqlite"} {
+		t.Run(ext, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+			defer cancel()
+			path := filepath.Join(t.TempDir(), "suspended"+ext)
+			var starts atomic.Int32
+			model := sleepModel(func(ctx context.Context, sub durable.Submission) (string, error) {
+				if sub.ID() == "child" {
+					return "built", nil
+				}
+				starts.Add(1)
+				sig := durable.SubmissionSettled()
+				wake, err := durable.Suspend(ctx, "child-done", time.Time{}, sig.Key("child"))
+				if err != nil {
+					return "", err
+				}
+				result, err := sig.Wait(ctx, sub, wake.Key, time.Time{})
+				return result.Status, err
+			})
+			opts := durable.Options{Model: model, RestartLimit: 1}
+			h := open(t, path, opts)
+			submit(t, h.Root(), "inbox")
+			sleepingTask(t, ctx, h)
+			if err := h.Close(); err != nil {
+				t.Fatal(err)
+			}
+			h = open(t, path, opts)
+			if err := h.Resume(); err != nil {
+				t.Fatal(err)
+			}
+			receiver := h.Root().Submission("inbox")
+			_, err := h.Root().Spawn(durable.Input{Text: "run", RequestID: "child", Notify: receiver.Notify("child")})
+			if err != nil {
+				t.Fatal(err)
+			}
+			result, err := receiver.Wait(ctx)
+			if err != nil || result.Status != "done" || result.Answer.Content[0].Text != "done" || starts.Load() != 2 {
+				t.Fatal(result, err, starts.Load())
+			}
+		})
+	}
+}

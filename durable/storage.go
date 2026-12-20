@@ -238,6 +238,7 @@ func openBackend(path string, readOnly bool) (backend, *flock.Flock, error) {
 
 func (h *Harness) fail(err error) {
 	h.failed = err
+	h.stopTimers()
 	h.cancel()
 	h.notify()
 }
@@ -274,6 +275,13 @@ func (h *Harness) commit(states ...*checkpoint) error {
 	}
 	for _, row := range batch {
 		h.rows[row.id] = row.data
+	}
+	// Schedule only after the entire transaction (including settlements)
+	// is visible. An unrelated commit cannot wake a parked conversation.
+	for _, s := range states {
+		if _, ok := h.parked[s.ID]; ok {
+			h.start(s)
+		}
 	}
 	h.notify()
 	return nil

@@ -72,8 +72,7 @@ func (h *Harness) parkedOwner(sub Submission) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if owner.Phase != "tool" || owner.Sleep == nil || owner.Aborting || len(owner.Pending) == 0 ||
-		h.options.ReplaySafe == nil || !h.options.ReplaySafe(owner.Pending[0].Name) {
+	if owner.Sleep == nil || owner.Aborting || !h.replayableTool(owner) {
 		return false, nil
 	}
 	for _, link := range owner.Owned {

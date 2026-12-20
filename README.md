@@ -109,7 +109,7 @@ func review(ctx context.Context, model pi.Model, onEvent func(pi.Event)) error {
 | [Persistent terminals](docs/guide.md#interactive-terminals) | Pi's client reconnected after daemon exit on **Windows and Linux**. Two readers followed the same process, with up to **4 MiB** of replay per terminal. |
 | [Terminal](docs/guide.md) | **90 keybinding actions**, clickable Markdown links, hardware cursor and adjustable scrolling. |
 | [Pi Roam for Windows](docs/guide.md) | **9 WebView2 launches** across two isolated profiles tested saved sign-in, renewal, denied links and redirects. |
-| [Durable tasks](docs/guide.md#durable-go-sdk) | One transaction saves a result and notifies a waiting task. A wait on multiple signals remembers which one won across restarts. |
+| [Durable tasks](docs/guide.md#durable-go-sdk) | [1,000 suspended conversations](durable/scheduler_test.go) held **0 active workers**. One matching signal resumed one conversation. SQLite and JSONL tests also cover restart and notification delivery. |
 
 Keep separate copies of your session logs. Extension APIs, desktop features and provider-specific behavior still differ from upstream. See the [full compatibility matrix](docs/port.md).
 

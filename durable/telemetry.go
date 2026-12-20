@@ -2,6 +2,7 @@ package durable
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/gonnafaraway/pi-go/telemetry"
@@ -17,6 +18,7 @@ func phase[T any](
 		return run(ctx)
 	}
 	parent := telemetry.Extract(ctx, s.Trace)
+	var suspended error
 	err = telemetry.Trace(
 		parent,
 		telemetry.Options{
@@ -34,7 +36,12 @@ func phase[T any](
 			var runErr error
 			value, runErr = run(child)
 			outcome := "ok"
-			if runErr != nil {
+			if errors.Is(runErr, ErrSuspended) {
+				outcome = "sleeping"
+				suspended = runErr
+				runErr = nil
+				span.AddEvent("pi.durable.sleep", nil)
+			} else if runErr != nil {
 				outcome = "error"
 			}
 			telemetry.Measure(
@@ -48,5 +55,8 @@ func phase[T any](
 			return runErr
 		},
 	)
+	if suspended != nil {
+		return value, suspended
+	}
 	return value, err
 }

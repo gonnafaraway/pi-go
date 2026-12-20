@@ -103,6 +103,7 @@ type Harness struct {
 	options         Options
 	rows            map[string][]byte
 	running         map[string]context.CancelFunc
+	parked          map[string]*time.Timer
 	changed         chan struct{}
 	ctx             context.Context
 	cancel          context.CancelFunc
@@ -146,6 +147,7 @@ func Open(path string, opts Options) (*Harness, error) {
 		cancel:  cancel,
 		changed: make(chan struct{}),
 		running: map[string]context.CancelFunc{},
+		parked:  map[string]*time.Timer{},
 	}
 	h.rows, err = storage.load()
 	if err != nil {
@@ -169,6 +171,7 @@ func (h *Harness) Close() error {
 		return nil
 	}
 	h.closed = true
+	h.stopTimers()
 	h.cancel()
 	h.notify()
 	h.mu.Unlock()

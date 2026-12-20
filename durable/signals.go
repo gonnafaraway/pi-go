@@ -100,7 +100,8 @@ func (s Signal[T]) key(key string) (string, error) {
 }
 
 // Deliver persists the first valid value. Delivery does not require the
-// worker to already be waiting and never starts a stopped worker.
+// worker to be waiting. A matching signal resumes a scheduled suspension.
+// A reopened harness still needs Resume or Wait to begin scheduling.
 func (s Signal[T]) Deliver(target Submission, key string, value T) (SignalResult, error) {
 	name, err := s.key(key)
 	if err != nil {

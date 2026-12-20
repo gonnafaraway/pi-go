@@ -276,7 +276,17 @@ Use `durable.DefineSignal[T]` to define a named, versioned JSON reply. Call `sig
 
 Inside a model or tool call, use `durable.Sleep(ctx, "choice", deadline, answer.Key("yes"), answer.Key("no"))`. A zero deadline waits indefinitely for a signal. A deadline alone creates a timer. When several signals are ready, the first listed key wins. Read its value with `answer.Wait(ctx, sub, wake.Key, time.Time{})`. Use a stable wait ID per step so replay returns the same choice. A second wait with a different ID cannot consume the winning key again. A timeout expires all missing keys. The task graph shows the pending keys and deadline without their values.
 
-After a restart, call `Resume` to schedule all conversations. A sleeping model is re-entered once its wake is ready. A tool requires an explicit `ReplaySafe` policy to resume. Code before the wait can execute again, so make earlier side effects idempotent. Sleeping in a live process retains the Go call stack.
+After a restart, call `Resume` to schedule all conversations. A sleeping model is re-entered once its wake is ready. A tool requires an explicit `ReplaySafe` policy to resume. Code before the wait can execute again, so make earlier side effects idempotent. Use `Sleep` when the current call must keep its stack. For replayable work, `Suspend` releases the worker while waiting. Return its error immediately so the harness can store the pause and re-enter the step when it wakes.
+
+```go
+wake, err := durable.Suspend(ctx, "choice", deadline, answer.Key("yes"), answer.Key("no"))
+if err != nil {
+    return "", err
+}
+return wake.Reason, nil
+```
+
+An indefinite wait holds no worker or timer. A timed wait uses one timer. On wake-up the model or tool runs again from its beginning. Under the same ID the recorded wake wins over a newly computed deadline. A tool without an explicit replay policy gets `ErrReplayUnsafe`. Ordinary suspensions do not count against the crash restart limit.
 
 To notify another pending submission in the same harness, set `Notify: receiver.Notify("build")` on the input. The sender's result and the signal are written together in one SQLite transaction or JSONL batch. The receiver can call `durable.SubmissionSettled().Wait(ctx, receiver, "build", deadline)` before or after that commit, including after a restart. The value carries the source conversation ID and the submission result. Completed and unanswered inputs notify. Withdrawn queued inputs do not. A missing, closed, expired or duplicate destination leaves the sender's result intact.
 

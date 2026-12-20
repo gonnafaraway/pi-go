@@ -13,8 +13,22 @@ import (
 // start and the idle transition both hold h.mu. A submission cannot slip
 // between an empty inbox check and the last worker leaving a conversation.
 func (h *Harness) start(s *checkpoint) {
-	if h.running[s.ID] != nil || len(s.Queue)+len(s.Active) == 0 {
+	if h.closed || h.failed != nil || h.running[s.ID] != nil || len(s.Queue)+len(s.Active) == 0 {
 		return
+	}
+	timer, parked := h.parked[s.ID]
+	if !s.Aborting && s.Outcome == nil && s.Sleep != nil && (s.Phase == "model" || h.replayableTool(s)) &&
+		s.nextWake().Reason == "" {
+		if !parked {
+			h.park(s)
+		}
+		return
+	}
+	if parked {
+		if timer != nil {
+			timer.Stop()
+		}
+		delete(h.parked, s.ID)
 	}
 	ctx, cancel := context.WithCancel(h.ctx)
 	h.running[s.ID] = cancel
@@ -196,16 +210,12 @@ func (h *Harness) work(ctx context.Context, id string) {
 		}
 		// After reopening, wait outside the model until the persisted
 		// reservation is ready. Never replay a tool without explicit opt-in.
-		replayTool := s.Phase == "tool" && len(s.Pending) > 0 && h.options.ReplaySafe != nil &&
-			h.options.ReplaySafe(s.Pending[0].Name)
+		replayTool := h.replayableTool(s)
 		if s.Sleep != nil && (s.Phase == "model" || replayTool) {
 			wake := s.nextWake()
 			if wake.Reason == "" {
-				changed := h.changed
-				h.mu.Unlock()
-				waitForChange(ctx, changed, s.Sleep.Until)
-				h.mu.Lock()
-				continue
+				h.park(s)
+				return
 			}
 			s.recordWake(wake)
 			s.Attempts = max(0, s.Attempts-1)
@@ -245,6 +255,9 @@ func (h *Harness) work(ctx context.Context, id string) {
 				return
 			}
 			if s.Aborting {
+				continue
+			}
+			if s.Sleep != nil && errors.Is(callErr, ErrSuspended) {
 				continue
 			}
 			s.result(blocks, callErr)
@@ -290,6 +303,9 @@ func (h *Harness) work(ctx context.Context, id string) {
 				return
 			}
 			if s.Aborting {
+				continue
+			}
+			if s.Sleep != nil && errors.Is(modelErr, ErrSuspended) {
 				continue
 			}
 			s.response(answer, modelErr)

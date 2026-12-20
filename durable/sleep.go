@@ -33,12 +33,27 @@ type sleepState struct {
 	Signals []SignalKey `json:",omitempty"`
 }
 
-var ErrSignalConsumed = errors.New("signal already woke a wait")
+var (
+	ErrSignalConsumed = errors.New("signal already woke a wait")
+	ErrSuspended      = errors.New("submission suspended until wake")
+	ErrReplayUnsafe   = errors.New("suspending a tool requires ReplaySafe")
+)
 
 // Sleep waits for the first available key in list order or an absolute
 // deadline. Use a distinct, stable ID for each wait within a submission.
 // Replaying that ID returns its recorded wake. Read the value with Signal.Wait.
 func Sleep(ctx context.Context, id string, until time.Time, keys ...SignalKey) (Wake, error) {
+	return sleep(ctx, id, until, keys, false)
+}
+
+// Suspend records the same wake as Sleep but lets the worker exit. Return
+// ErrSuspended to the harness immediately. The model or replay-safe tool
+// is entered again from its beginning once a signal or deadline is ready.
+func Suspend(ctx context.Context, id string, until time.Time, keys ...SignalKey) (Wake, error) {
+	return sleep(ctx, id, until, keys, true)
+}
+
+func sleep(ctx context.Context, id string, until time.Time, keys []SignalKey, suspend bool) (Wake, error) {
 	sub, ok := CurrentSubmission(ctx)
 	if !ok || id == "" || !utf8.ValidString(id) || len(keys) == 0 && until.IsZero() {
 		return Wake{}, ErrSignalInvalid
@@ -57,9 +72,12 @@ func Sleep(ctx context.Context, id string, until time.Time, keys ...SignalKey) (
 		if err := ctx.Err(); err != nil {
 			return Wake{}, err
 		}
-		wake, changed, deadline, err := sub.reserveWake(wait)
+		wake, changed, deadline, err := sub.reserveWake(wait, suspend)
 		if err != nil || wake.Reason != "" {
 			return wake, err
+		}
+		if suspend {
+			return Wake{}, ErrSuspended
 		}
 		waitForChange(ctx, changed, deadline)
 	}
@@ -77,7 +95,7 @@ func waitForChange(ctx context.Context, changed <-chan struct{}, deadline int64)
 	}
 }
 
-func (sub Submission) reserveWake(wait sleepState) (Wake, <-chan struct{}, int64, error) {
+func (sub Submission) reserveWake(wait sleepState, suspend bool) (Wake, <-chan struct{}, int64, error) {
 	h := sub.conversation.h
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -87,6 +105,9 @@ func (sub Submission) reserveWake(wait sleepState) (Wake, <-chan struct{}, int64
 	}
 	if len(state.Active) == 0 || state.Active[0] != sub.id {
 		return Wake{}, nil, 0, ErrSignalClosed
+	}
+	if suspend && state.Phase == "tool" && !h.replayableTool(state) {
+		return Wake{}, nil, 0, ErrReplayUnsafe
 	}
 	if wake, ok := state.Wakes[wait.ID]; ok {
 		return wake, nil, 0, nil
