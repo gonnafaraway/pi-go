@@ -81,7 +81,26 @@ const prelude = `(function(){
   },
   on(name,fn){if(!Object.hasOwn(hooks,name))throw Error("Unsupported extension event: "+name);hooks[name].push(fn)}
  };
- const ctx={hasUI:false,sessionManager,ui:{notify(text){notes.push(String(text))}}};
+ const sendUI=globalThis.__piUI;
+ delete globalThis.__piUI;
+ function ask(method,fields){
+  if(!ctx.hasUI)return undefined;
+  return JSON.parse(sendUI(method,JSON.stringify(fields)))??undefined;
+ }
+ const ctx={hasUI:false,sessionManager,ui:{
+  notify(message,notifyType="info"){
+   if(ctx.hasUI)ask("notify",{message:String(message),notifyType});
+   else notes.push(String(message));
+  },
+  select:async(title,options,opts)=>ask("select",{title,options,timeout:opts?.timeout}),
+  confirm:async(title,message,opts)=>ask("confirm",{title,message,timeout:opts?.timeout})===true,
+  input:async(title,placeholder,opts)=>ask("input",{title,placeholder,timeout:opts?.timeout}),
+  editor:async(title,prefill)=>ask("editor",{title,prefill}),
+  setStatus:(statusKey,statusText)=>ask("setStatus",{statusKey,statusText}),
+  setTitle:title=>ask("setTitle",{title}),
+  setEditorText:text=>ask("set_editor_text",{text}),
+  setWidget:(widgetKey,lines,opts)=>ask("setWidget",{widgetKey,widgetLines:Array.isArray(lines)?lines:undefined,widgetPlacement:opts?.placement})
+ }};
  `
 
 const postlude = `
@@ -89,6 +108,8 @@ const postlude = `
  return async function(raw){
   const e=JSON.parse(raw);
   ctx.cwd=e.cwd;
+  ctx.hasUI=e.hasUI===true;
+  delete e.hasUI;
   notes.length=0;
   let result;
   const updates=[];
@@ -127,6 +148,7 @@ const postlude = `
 })()`
 
 type runtime struct {
+	ui       func(string, object) any
 	log      *session.Log
 	commands []resources.Command
 	events   []string
@@ -163,7 +185,10 @@ func load(ctx context.Context, file string) (*runtime, []agent.Tool, error) {
 	if err := rt.vm.Set("__piSession", rt.sessionCall); err != nil {
 		return nil, nil, err
 	}
-	stop := rt.interrupt(ctx)
+	if err := rt.vm.Set("__piUI", rt.uiCall); err != nil {
+		return nil, nil, err
+	}
+	stop := rt.interruptAfter(ctx, 5*time.Second)
 	v, err := rt.vm.RunString(prelude + "\n" + string(code.OutputFiles[0].Contents) + "\n" + postlude)
 	stop()
 	if err != nil {
@@ -188,8 +213,8 @@ func load(ctx context.Context, file string) (*runtime, []agent.Tool, error) {
 	return rt, init.Tools, err
 }
 
-func (r *runtime) interrupt(ctx context.Context) func() {
-	timed, cancel := context.WithTimeout(ctx, 5*time.Second)
+func (r *runtime) interruptAfter(ctx context.Context, budget time.Duration) func() {
+	timed, cancel := context.WithTimeout(ctx, budget)
 	done := make(chan struct{})
 	stop := context.AfterFunc(timed, func() { r.vm.Interrupt(timed.Err()); close(done) })
 	return func() {
@@ -208,12 +233,12 @@ func (r *runtime) call(ctx context.Context, event object, dst any) ([]string, er
 	if event["cwd"] == nil {
 		event["cwd"] = r.cwd
 	}
+	event["hasUI"] = agent.CurrentUI(ctx) != nil
 	raw, err := json.Marshal(event)
 	if err != nil {
 		return nil, err
 	}
-	defer r.interrupt(ctx)()
-	v, err := r.dispatch(goja.Undefined(), r.vm.ToValue(string(raw)))
+	v, err := r.dispatchEvent(ctx, raw)
 	if err != nil {
 		return nil, err
 	}

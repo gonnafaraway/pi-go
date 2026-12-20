@@ -30,6 +30,8 @@ type State struct {
 	Log                                 *session.Log
 }
 type request struct {
+	Confirmed, Cancelled                                         bool
+	Value                                                        *string
 	Command                                                      string
 	ExcludeFromContext                                           bool
 	ModelID, Provider, Level                                     string
@@ -44,6 +46,8 @@ type object = map[string]any
 // State transitions and output share a lock. A completed agent_end is a barrier:
 // callers may immediately submit another prompt without racing the old worker.
 type server struct {
+	dialogs          map[string]chan request
+	inputDone        chan struct{}
 	publishedEntries int
 	publishedName    string
 	usage            *chat.ContextUsage
@@ -64,6 +68,8 @@ type server struct {
 
 func Serve(ctx context.Context, in io.Reader, out io.Writer, c *chat.Chat, state State) error {
 	s := &server{enc: json.NewEncoder(out), chat: c, state: state, history: append([]agent.Message{}, c.History()...)}
+	s.dialogs = make(map[string]chan request)
+	s.inputDone = make(chan struct{})
 	s.resetEntryOffset()
 	if state.Steering != "" {
 		if err := s.queue.SetMode(false, state.Steering); err != nil {
@@ -80,6 +86,10 @@ func Serve(ctx context.Context, in io.Reader, out io.Writer, c *chat.Chat, state
 	for scan.Scan() {
 		var req request
 		err := json.Unmarshal(scan.Bytes(), &req)
+		if err == nil && req.Type == "extension_ui_response" {
+			s.uiResponse(req)
+			continue
+		}
 		s.mu.Lock()
 		if s.finishing {
 			done := s.done
@@ -134,6 +144,7 @@ func Serve(ctx context.Context, in io.Reader, out io.Writer, c *chat.Chat, state
 			break
 		}
 	}
+	close(s.inputDone)
 	s.mu.Lock()
 	done := s.done
 	s.mu.Unlock()
@@ -286,6 +297,7 @@ func (s *server) handle(ctx context.Context, r request) (any, error) {
 }
 
 func (s *server) run(ctx context.Context, text string, images []agent.Block) {
+	ctx = agent.WithExtensionUI(ctx, s.extensionUI)
 	end := agent.Event{Type: "agent_end"}
 	emit := func(e agent.Event) {
 		s.mu.Lock()
