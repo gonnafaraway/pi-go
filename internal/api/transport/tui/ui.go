@@ -145,7 +145,7 @@ func (s *screen) restore() {
 	s.history = nil
 	s.tokens = 0
 	for _, m := range s.chat.History() {
-		if m.Role == "user" {
+		if m.Role == "user" && m.Custom == nil {
 			s.history = append(s.history, session.Text(m))
 		}
 		s.message(m)
@@ -186,6 +186,14 @@ func safe(text string) string {
 }
 
 func (s *screen) message(m agent.Message) {
+	if m.Custom != nil {
+		if m.Custom.Display {
+			label := s.colors.style("customMessageLabel").Bold(true).Render(safe(m.Custom.Kind))
+			text := s.colors.style("customMessageText").Render(safe(session.Text(m)))
+			s.transcript.WriteString("\n" + label + "  " + text + "\n")
+		}
+		return
+	}
 	switch m.Role {
 	case "user":
 		s.transcript.WriteString(
@@ -408,7 +416,11 @@ func (s *screen) View() tea.View {
 	if s.afterCompaction != "" {
 		count++
 	}
-	title := fmt.Sprintf(" π  %s / %s   ·   %d tokens   %s", s.options.Provider, s.options.Model, s.tokens, s.log.Name)
+	name := ""
+	if s.cancel == nil {
+		name = s.log.Name
+	}
+	title := fmt.Sprintf(" π  %s / %s   ·   %d tokens   %s", s.options.Provider, s.options.Model, s.tokens, name)
 	status := s.status
 	if status == "" {
 		status = strings.Join(

@@ -66,10 +66,15 @@ func TestStartupTrust(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer r.close()
+	r.notify("session_start")
 	if !strings.Contains(notes.String(), "policy calls 1") {
 		t.Fatal(notes.String())
 	}
-	if err = r.load(); err != nil || !strings.Contains(notes.String(), "policy calls 0") {
+	if err = r.load(); err != nil {
+		t.Fatal(err)
+	}
+	r.notify("session_start")
+	if !strings.Contains(notes.String(), "policy calls 0") {
 		t.Fatal(notes.String(), err)
 	}
 }

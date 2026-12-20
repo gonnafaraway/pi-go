@@ -52,7 +52,17 @@ func contextEdits(path []*Entry) map[string]json.RawMessage {
 	edits := make(map[string]json.RawMessage)
 	for _, e := range path {
 		if e.Type == "context_edit" && len(e.Replacement) > 0 {
-			edits[e.TargetID] = e.Replacement
+			replacement := e.Replacement
+			// Pi v3 wraps replacement content in an object. Older pi-go logs
+			// stored the string or block array directly.
+			if replacement[0] == '{' {
+				var edit struct{ Content json.RawMessage }
+				if json.Unmarshal(replacement, &edit) != nil || len(edit.Content) == 0 {
+					continue
+				}
+				replacement = edit.Content
+			}
+			edits[e.TargetID] = replacement
 		}
 	}
 	return edits
@@ -68,7 +78,11 @@ func projectEntries(path []*Entry, edits map[string]json.RawMessage, includeComp
 		if e.Type == "custom_message" && e.Message == nil {
 			if blocks, err := content(e.Content); err == nil {
 				copyEntry := *e
-				copyEntry.Message = &agent.Message{Role: "custom", Content: blocks}
+				copyEntry.Message = &agent.Message{
+					Role:    "custom",
+					Content: blocks,
+					Custom:  &agent.CustomMessage{Kind: e.CustomType, Display: e.Display != nil && *e.Display},
+				}
 				e = &copyEntry
 			}
 		}

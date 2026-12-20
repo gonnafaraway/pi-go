@@ -71,7 +71,6 @@ func (r *sessionRuntime) load() error {
 	r.close()
 	r.startup = nil
 	r.current = next
-	r.notify("session_start")
 	return nil
 }
 
@@ -79,6 +78,7 @@ func (r *sessionRuntime) bind(c *chat.Chat, client *llm.Client) {
 	c.SetObserver(nil)
 	if r.current.hooks != nil {
 		c.SetObserver(r.current.hooks.Observe)
+		r.notify("session_start")
 	}
 	c.SetExpander(r.current.library.Expand)
 	c.SetReload(func() ([]string, error) {

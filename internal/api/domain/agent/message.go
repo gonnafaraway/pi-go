@@ -38,11 +38,19 @@ type Block struct {
 	Arguments         json.RawMessage `json:"arguments,omitempty"`
 }
 
+// CustomMessage controls display of extension context. Its metadata must
+// stay out of the model payload and the assistant's input history.
+type CustomMessage struct {
+	Kind    string
+	Display bool
+}
+
 type Message struct {
-	RawStopReason         string `json:"rawStopReason,omitempty"`
-	ResponseID            string `json:"responseId,omitempty"`
-	ResponseModel         string `json:"responseModel,omitempty"`
-	ProviderThinkingLevel string `json:"providerThinkingLevel,omitempty"`
+	Custom                *CustomMessage `json:"-"`
+	RawStopReason         string         `json:"rawStopReason,omitempty"`
+	ResponseID            string         `json:"responseId,omitempty"`
+	ResponseModel         string         `json:"responseModel,omitempty"`
+	ProviderThinkingLevel string         `json:"providerThinkingLevel,omitempty"`
 	*ShellResult
 	Command            string  `json:"command,omitempty"`
 	ExcludeFromContext bool    `json:"excludeFromContext,omitempty"`

@@ -13,6 +13,7 @@ import (
 	"github.com/evanw/esbuild/pkg/api"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
+	"github.com/gonnafaraway/pi-go/internal/api/repository/session"
 	"github.com/gonnafaraway/pi-go/internal/api/service/resources"
 )
 
@@ -43,7 +44,33 @@ const prelude = `(function(){
   throw Error("Unsupported extension import: "+name);
  };
  const module={exports:{}},exports=module.exports;
+ const bridge=globalThis.__piSession;
+ delete globalThis.__piSession;
+ function session(method,args={}){
+  const reply=JSON.parse(bridge(method,JSON.stringify(args)));
+  if(reply.error)throw Error(reply.error);
+  return reply.value;
+ }
+ const sessionManager={
+  getCwd:()=>session("getCwd"),
+  getSessionDir:()=>session("getSessionDir"),
+  getSessionId:()=>session("getSessionId"),
+  getSessionFile:()=>session("getSessionFile")||undefined,
+  getHeader:()=>session("getHeader"),
+  getLeafId:()=>session("getLeafId"),
+  getLeafEntry:()=>session("getLeafEntry")??undefined,
+  getEntries:()=>session("getEntries"),
+  getEntry:id=>session("getEntry",{id})??undefined,
+  getLabel:id=>session("getLabel",{id})||undefined,
+  getBranch:id=>session("getBranch",{id}),
+  getTree:()=>session("getTree"),
+  getSessionName:()=>session("getSessionName")||undefined,
+ };
  const pi={
+  appendEntry(customType,data){session("appendEntry",{customType,data})},
+  getSessionName:sessionManager.getSessionName,
+  setSessionName(name){session("setSessionName",{name})},
+  setLabel(id,label){session("setLabel",{id,label})},
   registerCommand(name,spec){
    if(typeof name!=="string"||!name||/[\s/]/.test(name)||typeof spec?.handler!=="function"||commands.has(name))throw Error("Invalid or duplicate extension command");
    commands.set(name,spec);
@@ -54,7 +81,7 @@ const prelude = `(function(){
   },
   on(name,fn){if(!Object.hasOwn(hooks,name))throw Error("Unsupported extension event: "+name);hooks[name].push(fn)}
  };
- const ctx={hasUI:false,ui:{notify(text){notes.push(String(text))}}};
+ const ctx={hasUI:false,sessionManager,ui:{notify(text){notes.push(String(text))}}};
  `
 
 const postlude = `
@@ -100,6 +127,7 @@ const postlude = `
 })()`
 
 type runtime struct {
+	log      *session.Log
 	commands []resources.Command
 	events   []string
 	vm       *goja.Runtime
@@ -132,6 +160,9 @@ func load(ctx context.Context, file string) (*runtime, []agent.Tool, error) {
 	}
 	rt := &runtime{vm: goja.New(), cwd: cwd}
 	rt.vm.SetMaxCallStackSize(2048)
+	if err := rt.vm.Set("__piSession", rt.sessionCall); err != nil {
+		return nil, nil, err
+	}
 	stop := rt.interrupt(ctx)
 	v, err := rt.vm.RunString(prelude + "\n" + string(code.OutputFiles[0].Contents) + "\n" + postlude)
 	stop()

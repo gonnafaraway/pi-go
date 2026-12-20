@@ -11,6 +11,7 @@ func (s *server) resetEntryOffset() {
 	s.publishedEntries = 0
 	if log := s.state.Log; log != nil {
 		s.publishedEntries = log.EntryCount()
+		s.publishedName = log.Name
 	}
 }
 
@@ -20,11 +21,15 @@ func (s *server) publishEntries() {
 	if log := s.state.Log; log != nil {
 		s.publishedEntries = log.WalkFrom(s.publishedEntries, func(entry *session.Entry) {
 			s.send(object{"type": "entry_appended", "entry": entry})
+			if entry.Type == "session_info" && entry.Name != s.publishedName {
+				s.publishedName = entry.Name
+				s.send(object{"type": "session_info_changed", "name": entry.Name})
+			}
 		})
 	}
 }
 
-func (s *server) publishChanges(previous State, req request, err error) {
+func (s *server) publishChanges(previous State) {
 	if previous.Log != s.state.Log {
 		s.resetEntryOffset()
 	} else {
@@ -32,8 +37,5 @@ func (s *server) publishChanges(previous State, req request, err error) {
 	}
 	if previous.Thinking != s.state.Thinking {
 		s.send(object{"type": "thinking_level_changed", "level": s.state.Thinking})
-	}
-	if err == nil && req.Type == "set_session_name" && s.state.Log != nil {
-		s.send(object{"type": "session_info_changed", "name": s.state.Log.Name})
 	}
 }

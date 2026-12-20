@@ -35,8 +35,14 @@ type Set struct {
 	log        storage
 }
 
-func New(base chat.Tools) *Set           { return &Set{base: base} }
-func (s *Set) SetJournal(j chat.Journal) { s.log, _ = j.(storage) }
+func New(base chat.Tools) *Set { return &Set{base: base} }
+func (s *Set) SetJournal(j chat.Journal) {
+	s.log, _ = j.(storage)
+	if aware, ok := s.base.(interface{ SetJournal(chat.Journal) }); ok {
+		aware.SetJournal(j)
+	}
+}
+
 func (s *Set) Definitions() []agent.Tool {
 	return append(
 		s.base.Definitions(),

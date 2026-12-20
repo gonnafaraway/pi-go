@@ -45,6 +45,7 @@ type object = map[string]any
 // callers may immediately submit another prompt without racing the old worker.
 type server struct {
 	publishedEntries int
+	publishedName    string
 	usage            *chat.ContextUsage
 	compacting       bool
 	manualCompact    bool
@@ -116,7 +117,7 @@ func Serve(ctx context.Context, in io.Reader, out io.Writer, c *chat.Chat, state
 			previous := s.state
 			data, err = s.handle(ctx, req)
 			if s.cancel == nil {
-				s.publishChanges(previous, req, err)
+				s.publishChanges(previous)
 			}
 			if data != nil {
 				resp["data"] = data
@@ -184,7 +185,7 @@ func (s *server) handle(ctx context.Context, r request) (any, error) {
 		steer, follow, n := s.queue.State()
 		name := ""
 		if s.state.Log != nil {
-			name = s.state.Log.Name
+			name = s.publishedName
 			if s.cancel == nil {
 				s.state.Path = s.state.Log.Path
 				s.state.ID = s.state.Log.ID

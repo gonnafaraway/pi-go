@@ -19,6 +19,7 @@ import (
 )
 
 type Log struct {
+	header         Entry
 	parentSession  string
 	cwd            string
 	legacy         bool
@@ -154,6 +155,8 @@ func (l *Log) readEntries(ctx context.Context, visit func(Entry)) error {
 			header = true
 			version = e.Version
 			l.legacy = version < 3
+			l.header = e
+			l.header.raw = bytes.Clone(raw)
 			l.ID = e.ID
 			l.cwd = e.CWD
 			l.parentSession = e.ParentSession
@@ -207,6 +210,9 @@ func (l *Log) write(e Entry, flags int) error {
 			return err
 		}
 		l.newline = false
+	}
+	if e.Type == "session" {
+		l.header = e
 	}
 	err = json.NewEncoder(f).Encode(e)
 	return errors.Join(err, f.Close())

@@ -41,6 +41,7 @@ type Entry struct {
 	Summary       string          `json:"summary,omitempty"`
 	FirstKept     string          `json:"firstKeptEntryId,omitempty"`
 	TokensBefore  int             `json:"tokensBefore,omitempty"`
+	Display       *bool           `json:"display,omitempty"`
 	CustomType    string          `json:"customType,omitempty"`
 	Data          json.RawMessage `json:"data,omitempty"`
 	raw           json.RawMessage
