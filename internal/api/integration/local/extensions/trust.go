@@ -32,14 +32,19 @@ func (l Loader) module(ctx context.Context, file string) (*runtime, []agent.Tool
 
 // Providers gathers registration data from the same module instances that
 // receive project_trust and session_start. It never evaluates a module twice.
-func (l Loader) Providers(ctx context.Context, paths []string, online bool) ([]catalog.Registration, error) {
+func (l Loader) Providers(
+	ctx context.Context,
+	paths []string,
+	online bool,
+	store CatalogStore,
+) ([]catalog.Registration, error) {
 	var registrations []catalog.Registration
 	for _, path := range paths {
 		rt, _, err := l.module(ctx, path)
 		if err != nil {
 			return nil, fmt.Errorf("load %s: %w", path, err)
 		}
-		entries, err := rt.registrations(ctx, online)
+		entries, err := rt.registrations(ctx, online, store)
 		if err != nil {
 			return nil, fmt.Errorf("refresh providers in %s: %w", path, err)
 		}

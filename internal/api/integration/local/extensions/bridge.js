@@ -204,6 +204,7 @@
         })),
         commands: Array.from(commands, ([name, spec]) => ({ name, description: spec.description || "" })),
         events: Object.keys(hooks).filter((name) => hooks[name].length),
+        catalogs: Array.from(providers.keys()).filter((id) => typeof providers.get(id).refreshModels === "function"),
       };
     } else if (e.type === "providers") {
       result = [];
@@ -215,9 +216,12 @@
           const context = {
             baseUrl,
             allowNetwork: e.allowNetwork,
+            stored: Object.prototype.hasOwnProperty.call(e.stored, id) ? e.stored[id] : undefined,
             signal: { aborted: false },
             publish: async (publication) => {
-              if (publication.persist !== undefined) return false;
+              if (publication.persist !== undefined) {
+                if (!globalThis.__piPublishCatalog?.(id, JSON.stringify(publication.persist))) return false;
+              }
               if (publication.update) publication.update();
               published = spec.getModels?.();
               return true;

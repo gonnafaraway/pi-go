@@ -8,13 +8,19 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 )
 
-func (r *runtime) registrations(ctx context.Context, online bool) ([]catalog.Registration, error) {
+type CatalogStore interface {
+	Published(ids []string) (map[string]json.RawMessage, error)
+	Publish(ctx context.Context, id string, previous, next json.RawMessage) (bool, error)
+}
+
+func (r *runtime) registrations(ctx context.Context, online bool, store CatalogStore) ([]catalog.Registration, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	if online {
@@ -31,8 +37,35 @@ func (r *runtime) registrations(ctx context.Context, online bool) ([]catalog.Reg
 		}
 		defer func() { _ = r.vm.GlobalObject().Delete("__piModelFetch") }()
 	}
+	stored := make(map[string]json.RawMessage)
+	if store != nil && len(r.catalogs) > 0 {
+		var err error
+		stored, err = store.Published(r.catalogs)
+		if err != nil {
+			return nil, err
+		}
+		publish := func(id, raw string) (bool, error) {
+			if !slices.Contains(r.catalogs, id) || ctx.Err() != nil {
+				return false, ctx.Err()
+			}
+			next := json.RawMessage(raw)
+			ok, err := store.Publish(ctx, id, stored[id], next)
+			if ok {
+				if raw == "null" {
+					delete(stored, id)
+				} else {
+					stored[id] = next
+				}
+			}
+			return ok, err
+		}
+		if err := r.vm.Set("__piPublishCatalog", publish); err != nil {
+			return nil, err
+		}
+		defer func() { _ = r.vm.GlobalObject().Delete("__piPublishCatalog") }()
+	}
 	var entries []catalog.Registration
-	_, err := r.call(ctx, object{"type": "providers", "allowNetwork": online}, &entries)
+	_, err := r.call(ctx, object{"type": "providers", "allowNetwork": online, "stored": stored}, &entries)
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}

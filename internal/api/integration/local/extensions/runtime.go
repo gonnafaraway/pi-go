@@ -26,6 +26,7 @@ import (
 var bridge string
 
 type runtime struct {
+	catalogs []string
 	ui       func(string, object) any
 	log      *session.Log
 	commands []resources.Command
@@ -80,12 +81,14 @@ func load(ctx context.Context, file string) (*runtime, []agent.Tool, error) {
 	}
 	rt.dispatch = fn
 	var init struct {
+		Catalogs []string
 		Tools    []agent.Tool
 		Commands []resources.Command
 		Events   []string
 	}
 	_, err = rt.call(ctx, object{"type": "init"}, &init)
 	rt.commands, rt.events = init.Commands, init.Events
+	rt.catalogs = init.Catalogs
 	for i := range rt.commands {
 		rt.commands[i].Source = "extension"
 		rt.commands[i].SourceInfo = resources.Source{Source: "cli", Scope: "temporary", Origin: "top-level", Path: file}

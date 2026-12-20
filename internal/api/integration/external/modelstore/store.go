@@ -61,10 +61,10 @@ func Open(dir string) *Store {
 	return s
 }
 
-func (s *Store) read() (map[string]entry, error) {
-	f, err := os.Open(filepath.Join(s.dir, "models-store.pi-go.json"))
+func readEntries[T any](path string) (map[string]T, error) {
+	f, err := os.Open(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return make(map[string]entry), nil
+		return make(map[string]T), nil
 	}
 	if err != nil {
 		return nil, err
@@ -74,9 +74,17 @@ func (s *Store) read() (map[string]entry, error) {
 	if err != nil {
 		return nil, err
 	}
-	var entries map[string]entry
+	var entries map[string]T
 	if err = json.Unmarshal(bytes.TrimPrefix(raw, []byte{0xef, 0xbb, 0xbf}), &entries); err != nil || entries == nil {
 		return nil, errInvalidCache
+	}
+	return entries, nil
+}
+
+func (s *Store) read() (map[string]entry, error) {
+	entries, err := readEntries[entry](filepath.Join(s.dir, "models-store.pi-go.json"))
+	if err != nil {
+		return nil, err
 	}
 	for provider, value := range entries {
 		value.Models = sanitize(provider, value.Models)
@@ -162,7 +170,17 @@ func (s *Store) persist(ctx context.Context, changes map[string]entry) error {
 			entries[p] = e
 		}
 	}
-	tmp, err := os.CreateTemp(s.dir, ".models-*.tmp")
+	if err := saveEntries(ctx, path, entries); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	s.entries = entries
+	s.mu.Unlock()
+	return nil
+}
+
+func saveEntries(ctx context.Context, path string, entries any) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".models-*.tmp")
 	if err != nil {
 		return err
 	}
@@ -177,11 +195,12 @@ func (s *Store) persist(ctx context.Context, changes map[string]entry) error {
 	if err = ctx.Err(); err != nil {
 		return err
 	}
-	if err = os.Rename(tmp.Name(), path); err != nil {
+	info, err := os.Stat(tmp.Name())
+	if err != nil {
 		return err
 	}
-	s.mu.Lock()
-	s.entries = entries
-	s.mu.Unlock()
-	return nil
+	if info.Size() > maxStore {
+		return errors.New("model store exceeds 64 MiB")
+	}
+	return os.Rename(tmp.Name(), path)
 }
