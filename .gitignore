@@ -3,6 +3,7 @@
 /pi.exe
 /pi-env
 /pi-env.exe
+/pi-app.exe
 /.idea/
 *.jsonl
 .env

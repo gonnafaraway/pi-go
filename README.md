@@ -338,6 +338,19 @@ Pass `tools` to the agent after checking `err`. Concurrent operations share the 
 
 Use `env.Start(ctx, executable)` to launch a trusted local daemon or `env.Connect` for an existing duplex stream. Call `conn.Tools(cwd, "read", "edit", "write", "bash")` and pass the result to `pi.New` or `durable.Options.Tools`. Select `powershell` on Windows. Close the connection when finished. The working directory does not restrict filesystem access. Reads and edits are limited to 32 MiB, and remote writes are not atomic.
 
+## Pi Roam desktop client
+
+Windows users with WebView2 can build a native host for an existing local Pi Roam server.
+
+```powershell
+go build -ldflags "-H=windowsgui" -o bin/pi-app.exe ./cmd/pi-app
+.\bin\pi-app.exe --pi dev
+```
+
+Omit the flag for the default Pi or use `--dir <path>` for a trusted data directory. The window waits for the selected server, verifies the named pipe against the server key, checks the owner link against the announced loopback port and opens it inside WebView2. Each Pi has separate browser storage. The current host requests a new owner link on each launch. It does not start or stop the server. Windows packaging, native macOS windows and the complete host bridge are still pending.
+
+The `roam` Go package exposes `Choose`, `Client.Origin` and `Client.OwnerLink`. Treat owner links as secrets. POSIX clients rely on a private directory and a Unix socket. Run the optional Windows WebView2 integration test with `$env:PI_TEST_WEBVIEW = "1"` and `go test -count=1 ./cmd/pi-app`. The test uses a hidden window, a temporary profile and a local HTTP fixture.
+
 ## Code mode
 
 Use `--tools read,grep,codemode` to let the model combine read-only calls in JavaScript. `--tools +codemode` also enables the default shell and file modification tools. Scripts use a fresh QuickJS runtime with a 64 MiB heap and a default two-minute deadline. The tool accepts a JSON object with a `code` string. Nested calls run serially and have the same side effects as direct calls. Only successful scripts persist store changes. Enable this experimental feature only in trusted workspaces.

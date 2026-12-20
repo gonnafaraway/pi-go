@@ -1,0 +1,93 @@
+// Package roam connects local clients to an already running Pi Roam server.
+package roam
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"strings"
+)
+
+type Client struct {
+	Dir string
+}
+
+var (
+	piName   = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
+	variable = regexp.MustCompile(`%[^%]+%`)
+)
+
+func dataRoot(home string) string {
+	switch runtime.GOOS {
+	case "windows":
+		local := os.Getenv("LOCALAPPDATA")
+		if !filepath.IsAbs(local) {
+			local = filepath.Join(home, "AppData", "Local")
+		}
+		return filepath.Join(local, "Pi")
+	case "darwin":
+		return filepath.Join(home, "Library", "Application Support", "Pi")
+	default:
+		root := os.Getenv("XDG_DATA_HOME")
+		if !filepath.IsAbs(root) {
+			root = filepath.Join(home, ".local", "share")
+		}
+		return filepath.Join(root, "pi")
+	}
+}
+
+// Choose uses the last occurrence of --pi or --dir, including the equals
+// form. A named profile and an explicit directory are mutually exclusive.
+func Choose(args []string) (Client, error) {
+	var name, dir string
+	for i := 0; i < len(args); i++ {
+		key, value, found := strings.Cut(args[i], "=")
+		if key != "--pi" && key != "--dir" {
+			continue
+		}
+		if !found {
+			i++
+			if i == len(args) || strings.HasPrefix(args[i], "--") {
+				return Client{}, fmt.Errorf("%s requires a value", key)
+			}
+			value = args[i]
+		}
+		if value == "" {
+			return Client{}, fmt.Errorf("%s requires a value", key)
+		}
+		if key == "--pi" {
+			name = value
+		} else {
+			dir = value
+		}
+	}
+	if name != "" && dir != "" {
+		return Client{}, errors.New("--pi and --dir cannot be combined")
+	}
+	if dir != "" {
+		if runtime.GOOS == "windows" {
+			dir = variable.ReplaceAllStringFunc(dir, func(v string) string {
+				if value, ok := os.LookupEnv(v[1 : len(v)-1]); ok {
+					return value
+				}
+				return v
+			})
+		}
+		absolute, err := filepath.Abs(dir)
+		return Client{Dir: absolute}, err
+	}
+	if name == "" {
+		name = "default"
+	}
+	if !piName.MatchString(name) {
+		return Client{}, errors.New("invalid local Pi name")
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return Client{}, err
+	}
+	return Client{Dir: filepath.Join(dataRoot(home), "pis", name)}, nil
+}
