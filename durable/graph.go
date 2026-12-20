@@ -17,11 +17,13 @@ type TaskGraph struct {
 }
 
 type TaskNode struct {
-	ID             string `json:"id"`
-	ConversationID string `json:"conversationId"`
-	Parent         string `json:"parent,omitempty"`
-	Status         string `json:"status"`
-	Phase          string `json:"phase"`
+	Signals        []SignalKey `json:"signals,omitempty"`
+	Until          int64       `json:"until,omitempty"`
+	ID             string      `json:"id"`
+	ConversationID string      `json:"conversationId"`
+	Parent         string      `json:"parent,omitempty"`
+	Status         string      `json:"status"`
+	Phase          string      `json:"phase"`
 }
 
 func (h *Harness) TaskGraph() (TaskGraph, error) {
@@ -48,6 +50,7 @@ func (h *Harness) graph() (TaskGraph, error) {
 	for _, id := range slices.Sorted(maps.Keys(h.rows)) {
 		var row struct {
 			ID, Parent, Phase string
+			Sleep             *sleepState
 			Format            int
 			Revision          uint64
 			Active            []string
@@ -67,10 +70,13 @@ func (h *Harness) graph() (TaskGraph, error) {
 			status = row.Phase
 		}
 		for _, active := range row.Active {
-			g.Tasks = append(
-				g.Tasks,
-				TaskNode{ID: active, ConversationID: id, Parent: row.Parent, Status: status, Phase: row.Phase},
-			)
+			node := TaskNode{ID: active, ConversationID: id, Parent: row.Parent, Status: status, Phase: row.Phase}
+			if row.Sleep != nil && active == row.Active[0] {
+				node.Status = "sleeping"
+				node.Signals = row.Sleep.Signals
+				node.Until = row.Sleep.Until
+			}
+			g.Tasks = append(g.Tasks, node)
 		}
 		for _, queued := range row.Queue {
 			g.Tasks = append(

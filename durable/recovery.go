@@ -43,11 +43,45 @@ func (h *Harness) prepareScheduling() error {
 			}
 		}
 	}
-	if err := h.abandon(pending); err != nil {
+	// A parked tool has a durable continuation, so its original children
+	// are not leftovers of an interrupted call. The owner's own abandonment
+	// still cascades to its foreground children in abandon.
+	eligible := pending[:0]
+	for _, sub := range pending {
+		keep, err := h.parkedOwner(sub)
+		if err != nil {
+			return err
+		}
+		if !keep {
+			eligible = append(eligible, sub)
+		}
+	}
+	if err := h.abandon(eligible); err != nil {
 		return err
 	}
 	h.recoveryPending = false
 	return nil
+}
+
+func (h *Harness) parkedOwner(sub Submission) (bool, error) {
+	child, err := h.read(sub.conversation.id)
+	if err != nil || child.Parent == "" {
+		return false, err
+	}
+	owner, err := h.read(child.Parent)
+	if err != nil {
+		return false, err
+	}
+	if owner.Phase != "tool" || owner.Sleep == nil || owner.Aborting || len(owner.Pending) == 0 ||
+		h.options.ReplaySafe == nil || !h.options.ReplaySafe(owner.Pending[0].Name) {
+		return false, nil
+	}
+	for _, link := range owner.Owned {
+		if link.ID == child.ID && link.RequestID == sub.id && link.Owner == owner.Active[0] {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // An ownership edge applies to the child's original submission. Other work

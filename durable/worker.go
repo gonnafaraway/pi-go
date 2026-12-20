@@ -50,6 +50,8 @@ func (s *checkpoint) finish(answer *pi.Message, reason string) {
 }
 
 func (s *checkpoint) settle(answer *pi.Message, reason string) {
+	s.Sleep = nil
+	s.Wakes = nil
 	s.Outcome = nil
 	status := "done"
 	if answer == nil {
@@ -74,6 +76,7 @@ func (s *checkpoint) settle(answer *pi.Message, reason string) {
 }
 
 func (s *checkpoint) result(blocks []pi.Block, err error) {
+	s.Sleep = nil
 	b := s.Pending[0]
 	if err != nil {
 		blocks = []pi.Block{{Type: "text", Text: err.Error()}}
@@ -95,6 +98,7 @@ func (s *checkpoint) result(blocks []pi.Block, err error) {
 }
 
 func (s *checkpoint) response(m pi.Message, err error) {
+	s.Sleep = nil
 	if err != nil {
 		s.finish(nil, err.Error())
 		return
@@ -190,10 +194,26 @@ func (h *Harness) work(ctx context.Context, id string) {
 			}
 			return
 		}
+		// After reopening, wait outside the model until the persisted
+		// reservation is ready. Never replay a tool without explicit opt-in.
+		replayTool := s.Phase == "tool" && len(s.Pending) > 0 && h.options.ReplaySafe != nil &&
+			h.options.ReplaySafe(s.Pending[0].Name)
+		if s.Sleep != nil && (s.Phase == "model" || replayTool) {
+			wake := s.nextWake()
+			if wake.Reason == "" {
+				changed := h.changed
+				h.mu.Unlock()
+				waitForChange(ctx, changed, s.Sleep.Until)
+				h.mu.Lock()
+				continue
+			}
+			s.recordWake(wake)
+			s.Attempts = max(0, s.Attempts-1)
+		}
 		if len(s.Pending) > 0 {
 			call := s.Pending[0]
 			if s.Phase == "tool" &&
-				(h.options.ReplaySafe == nil || !h.options.ReplaySafe(call.Name) || s.Attempts >= h.options.RestartLimit) {
+				(!replayTool || s.Attempts >= h.options.RestartLimit) {
 				reason := "interrupted"
 				if s.Attempts >= h.options.RestartLimit {
 					reason = "restart_limit"

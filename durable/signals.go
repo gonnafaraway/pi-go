@@ -52,6 +52,7 @@ type signalMemo struct {
 	Value    json.RawMessage `json:"value,omitempty"`
 	Version  int             `json:"version,omitempty"`
 	Deadline int64           `json:"deadline,omitempty"`
+	Consumed bool            `json:"consumed,omitempty"`
 	Expired  bool            `json:"expired,omitempty"`
 }
 
@@ -95,7 +96,7 @@ func (s Signal[T]) key(key string) (string, error) {
 	if s.name == "" || key == "" || !utf8.ValidString(key) {
 		return "", ErrSignalInvalid
 	}
-	return "pi.signal." + s.name + "/" + key, nil
+	return s.Key(key).name(), nil
 }
 
 // Deliver persists the first valid value. Delivery does not require the
@@ -145,7 +146,7 @@ func (s *checkpoint) deliver(id, name string, next signalMemo) (SignalResult, bo
 		return SignalDuplicate, false
 	case m.Expired:
 		return SignalClosed, false
-	case m.due():
+	case m.due() || s.expiredSleepKey(id, name):
 		s.putSignal(id, name, signalMemo{Expired: true})
 		return SignalClosed, true
 	default:
@@ -246,15 +247,6 @@ func (s Signal[T]) Wait(ctx context.Context, target Submission, key string, dead
 		if len(m.Value) > 0 {
 			return s.decode(m)
 		}
-		var timeout <-chan time.Time
-		if m.Deadline != 0 {
-			timeout = time.After(time.Until(time.UnixMilli(m.Deadline)))
-		}
-		select {
-		case <-ctx.Done():
-			return zero, ctx.Err()
-		case <-changed:
-		case <-timeout:
-		}
+		waitForChange(ctx, changed, m.Deadline)
 	}
 }
