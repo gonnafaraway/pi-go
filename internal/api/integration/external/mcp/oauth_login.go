@@ -17,8 +17,15 @@ import (
 	"golang.org/x/oauth2"
 )
 
+// LoginPrompt displays the authorization URL and optionally accepts a pasted
+// redirect. ReadRedirect must return when its context is cancelled.
+type LoginPrompt struct {
+	Show         func(string) error
+	ReadRedirect func(context.Context) (string, error)
+}
+
 // Login checks the server first. Only this explicit command may request consent.
-func (files Files) Login(ctx context.Context, name string, local bool, prompt func(string) error) (int, error) {
+func (files Files) Login(ctx context.Context, name string, local bool, prompt LoginPrompt) (int, error) {
 	spec, a, err := files.target(name, local)
 	if err != nil {
 		return 0, err
@@ -26,7 +33,7 @@ func (files Files) Login(ctx context.Context, name string, local bool, prompt fu
 	return a.login(ctx, spec, prompt)
 }
 
-func (a account) login(ctx context.Context, spec config, prompt func(string) error) (int, error) {
+func (a account) login(ctx context.Context, spec config, prompt LoginPrompt) (int, error) {
 	name := a.name
 	if _, err := oauthURL(a.server); err != nil {
 		return 0, err
@@ -99,7 +106,7 @@ func (a account) authorize(
 	ctx context.Context,
 	d discoveryState,
 	scope string,
-	prompt func(string) error,
+	prompt LoginPrompt,
 ) (oauthState, error) {
 	state := oauthState{ServerURL: a.server, Discovery: d, Tokens: oauthTokens{Scope: scope}}
 	ln, callback, err := a.settings.listen()
@@ -138,7 +145,12 @@ func (a account) authorize(
 		query.Set("prompt", "consent")
 	}
 	address.RawQuery = query.Encode()
-	code, err := awaitCallback(ctx, ln, callback, nonce, d.Server, func() error { return prompt(address.String()) })
+	if prompt.Show == nil {
+		return state, errors.New("MCP sign-in requires a prompt")
+	}
+	code, err := awaitCallback(ctx, ln, callback, nonce, d.Server, func() error {
+		return prompt.Show(address.String())
+	}, prompt.ReadRedirect)
 	if err != nil {
 		return state, err
 	}
@@ -154,6 +166,27 @@ type callbackResult struct {
 	err  error
 }
 
+// Unrelated browser requests must not consume the pending login. Never put
+// a URL containing an authorization code into an error or transcript.
+func checkRedirect(u, redirect *url.URL, nonce string, server authServer) (callbackResult, bool) {
+	if u == nil || u.Scheme != redirect.Scheme || u.Host != redirect.Host || u.User != nil ||
+		u.Fragment != "" || u.EscapedPath() != redirect.EscapedPath() {
+		return callbackResult{}, false
+	}
+	q, err := url.ParseQuery(u.RawQuery)
+	if err != nil || len(q["state"]) != 1 || q.Get("state") != nonce {
+		return callbackResult{}, false
+	}
+	switch {
+	case (server.RequireIssuer || q.Has("iss")) && (len(q["iss"]) != 1 || q.Get("iss") != server.Issuer):
+		return callbackResult{err: errors.New("MCP sign-in issuer mismatch")}, true
+	case q.Has("error") || len(q["code"]) != 1 || q.Get("code") == "":
+		return callbackResult{err: errors.New("MCP sign-in was denied or missing a code")}, true
+	default:
+		return callbackResult{code: q.Get("code")}, true
+	}
+}
+
 func awaitCallback(
 	ctx context.Context,
 	ln net.Listener,
@@ -161,26 +194,19 @@ func awaitCallback(
 	nonce string,
 	server authServer,
 	prompt func() error,
+	read func(context.Context) (string, error),
 ) (string, error) {
 	results := make(chan callbackResult, 1)
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		q := r.URL.Query()
-		if r.Method != http.MethodGet || r.Host != redirect.Host || r.URL.EscapedPath() != redirect.EscapedPath() ||
-			len(q["state"]) != 1 || q.Get("state") != nonce {
+		u := *r.URL
+		u.Scheme, u.Host = "http", r.Host
+		result, valid := checkRedirect(&u, redirect, nonce, server)
+		if r.Method != http.MethodGet || !valid {
 			http.Error(w, "Invalid sign-in callback", http.StatusBadRequest)
 			return
-		}
-		var result callbackResult
-		switch {
-		case (server.RequireIssuer || q.Has("iss")) && (len(q["iss"]) != 1 || q.Get("iss") != server.Issuer):
-			result.err = errors.New("MCP sign-in issuer mismatch")
-		case q.Has("error") || len(q["code"]) != 1 || q.Get("code") == "":
-			result.err = errors.New("MCP sign-in was denied or missing a code")
-		default:
-			result.code = q.Get("code")
 		}
 		select {
 		case results <- result:
@@ -216,6 +242,31 @@ func awaitCallback(
 	}()
 	if err := prompt(); err != nil {
 		return "", err
+	}
+	if read != nil {
+		input, cancel := context.WithCancel(ctx)
+		done := make(chan struct{})
+		defer func() { cancel(); <-done }()
+		go func() {
+			defer close(done)
+			text, err := read(input)
+			if input.Err() != nil || text == "" && err == nil {
+				return
+			}
+			result := callbackResult{err: err}
+			if err == nil {
+				u, parseErr := url.Parse(strings.TrimSpace(text))
+				var valid bool
+				result, valid = checkRedirect(u, redirect, nonce, server)
+				if parseErr != nil || !valid {
+					result.err = errors.New("invalid MCP sign-in redirect")
+				}
+			}
+			select {
+			case results <- result:
+			case <-input.Done():
+			}
+		}()
 	}
 	select {
 	case <-ctx.Done():

@@ -86,6 +86,7 @@ func TestMCPManagement(t *testing.T) {
 	if err := mcpCommand(
 		t.Context(),
 		[]string{"list", "--json"},
+		nil,
 		&out,
 	); err == nil || !strings.Contains(out.String(), "fetch") ||
 		!strings.Contains(out.String(), "bad") {
@@ -106,7 +107,7 @@ func TestInvalidMCPConfigPreserved(t *testing.T) {
 	if err := os.WriteFile(path, []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := mcpCommand(t.Context(), []string{"add", "docs", "--", "server"}, new(bytes.Buffer)); err == nil {
+	if err := mcpCommand(t.Context(), []string{"add", "docs", "--", "server"}, nil, new(bytes.Buffer)); err == nil {
 		t.Fatal("accepted invalid configuration")
 	}
 	if b, err := os.ReadFile(path); err != nil || string(b) != "{" {

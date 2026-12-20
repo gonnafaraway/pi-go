@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"io"
+	"os"
 	"strings"
 	"testing"
 
@@ -27,7 +28,7 @@ func (m *testMCP) MCPServers() []MCPServer {
 	}
 }
 
-func (m *testMCP) ManageMCP(_ context.Context, action, name string, _ io.Writer) error {
+func (m *testMCP) ManageMCP(_ context.Context, action, name string, _ *os.File, _ io.Writer) error {
 	m.called = action + " " + name
 	return nil
 }

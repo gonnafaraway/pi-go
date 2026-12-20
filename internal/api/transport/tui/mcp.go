@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 	"unicode"
 
@@ -19,7 +20,7 @@ type MCPServer struct {
 
 type mcpControl interface {
 	MCPServers() []MCPServer
-	ManageMCP(ctx context.Context, action, name string, out io.Writer) error
+	ManageMCP(ctx context.Context, action, name string, in *os.File, out io.Writer) error
 }
 
 type mcpResult struct {
@@ -33,14 +34,15 @@ type mcpCommand struct {
 	control      mcpControl
 	ctx          context.Context
 	action, name string
+	in           *os.File
 	out          io.Writer
 }
 
-func (c *mcpCommand) SetStdin(io.Reader)    {}
+func (c *mcpCommand) SetStdin(r io.Reader)  { c.in, _ = r.(*os.File) }
 func (c *mcpCommand) SetStdout(w io.Writer) { c.out = w }
 func (c *mcpCommand) SetStderr(io.Writer)   {}
 func (c *mcpCommand) Run() error {
-	return c.control.ManageMCP(c.ctx, c.action, c.name, c.out)
+	return c.control.ManageMCP(c.ctx, c.action, c.name, c.in, c.out)
 }
 
 func (row MCPServer) label() string {

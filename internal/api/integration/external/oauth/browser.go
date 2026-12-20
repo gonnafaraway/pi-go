@@ -63,3 +63,36 @@ func OpenBrowser(link string) error {
 	}
 	return launch(link)
 }
+
+// OpenMCPBrowser is only for explicit sign-in to a configured MCP server.
+// Unlike built-in providers, its authorization host comes from discovery.
+func OpenMCPBrowser(link string) error {
+	if !validMCPLogin(link) {
+		return errors.New("invalid MCP sign-in link")
+	}
+	return launch(link)
+}
+
+func validMCPLogin(link string) bool {
+	u, err := url.Parse(link)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil ||
+		u.Fragment != "" || strings.ContainsAny(link, "\r\n\\") {
+		return false
+	}
+	q, err := url.ParseQuery(u.RawQuery)
+	if err != nil || q.Get("response_type") != "code" || q.Get("code_challenge_method") != "S256" ||
+		q.Get("code_challenge") == "" || q.Get("state") == "" || q.Get("client_id") == "" {
+		return false
+	}
+	redirect, err := url.Parse(q.Get("redirect_uri"))
+	if err != nil || redirect.Scheme != "http" || redirect.User != nil || redirect.Port() == "" ||
+		redirect.Fragment != "" || redirect.RawQuery != "" {
+		return false
+	}
+	switch redirect.Hostname() {
+	case "localhost", "127.0.0.1", "::1":
+		return true
+	default:
+		return false
+	}
+}

@@ -119,12 +119,12 @@ func TestReconnectMCPServerBetweenTurns(t *testing.T) {
 		t.Fatal(err)
 	}
 	ready.Store(true)
-	if err := control.ManageMCP(t.Context(), "reconnect", "docs", io.Discard); err != nil {
+	if err := control.ManageMCP(t.Context(), "reconnect", "docs", nil, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	check("connected", true)
 	ready.Store(false)
-	if err := control.ManageMCP(t.Context(), "reconnect", "docs", io.Discard); err == nil {
+	if err := control.ManageMCP(t.Context(), "reconnect", "docs", nil, io.Discard); err == nil {
 		t.Fatal("missing auth error")
 	}
 	check("needs-auth", false)

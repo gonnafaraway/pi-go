@@ -175,11 +175,16 @@ func TestOAuthSignInRefreshAndLogout(t *testing.T) {
 		}
 	}
 	check("needs-auth", false)
-	if err = session.Manage(ctx, "login", "my-docs", show); err != nil || grants.Load() != 1 {
+	if err = session.Manage(ctx, "login", "my-docs", LoginPrompt{Show: show}); err != nil || grants.Load() != 1 {
 		t.Fatal(err, grants.Load())
 	}
 	check("connected", true)
-	count, err := files.Login(ctx, "my-docs", false, func(string) error { return errors.New("redundant prompt") })
+	count, err := files.Login(
+		ctx,
+		"my-docs",
+		false,
+		LoginPrompt{Show: func(string) error { return errors.New("redundant prompt") }},
+	)
 	if err != nil || count != 1 {
 		t.Fatal(count, err)
 	}
@@ -225,7 +230,7 @@ func TestOAuthSignInRefreshAndLogout(t *testing.T) {
 			t.Fatal("did not observe Pi's update", err)
 		}
 	}
-	if err := session.Manage(ctx, "logout", "my-docs", nil); err != nil {
+	if err := session.Manage(ctx, "logout", "my-docs", LoginPrompt{}); err != nil {
 		t.Fatal(err)
 	}
 	check("needs-auth", false)
@@ -272,6 +277,7 @@ func TestOAuthCallbackChecksIssuerAndCloses(t *testing.T) {
 			testCallback(t, ctx, cb.String(), "nonce", "https://other.example", 400)
 			return nil
 		},
+		nil,
 	)
 	if err == nil || !strings.Contains(err.Error(), "issuer mismatch") {
 		t.Fatal(err)

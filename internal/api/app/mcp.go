@@ -23,11 +23,11 @@ import (
 
 var variableName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
-func mcpCommand(ctx context.Context, args []string, out io.Writer) error {
+func mcpCommand(ctx context.Context, args []string, in *os.File, out io.Writer) error {
 	if len(args) == 0 || args[0] == "--help" {
 		_, err := fmt.Fprintln(
 			out,
-			"pi mcp add NAME [-l] (--url URL | -- COMMAND [ARG...])\npi mcp remove NAME [-l]\npi mcp list [--json]\npi mcp login NAME [-l] [--timeout SECONDS]\npi mcp logout NAME [-l]",
+			"pi mcp add NAME [-l] (--url URL | -- COMMAND [ARG...])\npi mcp remove NAME [-l]\npi mcp list [--json]\npi mcp login NAME [-l] [--timeout SECONDS] [--no-browser]\npi mcp logout NAME [-l]",
 		)
 		return err
 	}
@@ -36,7 +36,7 @@ func mcpCommand(ctx context.Context, args []string, out io.Writer) error {
 		return fmt.Errorf("unknown MCP command %q", op)
 	}
 	timeout := 5 * time.Minute
-	var local, machine bool
+	var local, machine, noBrowser bool
 	var name, dir string
 	var command []string
 	entry := map[string]any{}
@@ -53,6 +53,10 @@ func mcpCommand(ctx context.Context, args []string, out io.Writer) error {
 		}
 		if k == "-l" || k == "--local" {
 			local = true
+			continue
+		}
+		if k == "--no-browser" && op == "login" {
+			noBrowser = true
 			continue
 		}
 		if k == "--json" && op == "list" {
@@ -159,10 +163,7 @@ func mcpCommand(ctx context.Context, args []string, out io.Writer) error {
 		}
 		ctx, cancel := context.WithTimeout(ctx, timeout)
 		defer cancel()
-		count, err := files.Login(ctx, name, local, func(link string) error {
-			_, err := fmt.Fprintf(out, "Open this URL in your browser to sign in to %q:\n%s\n", name, link)
-			return err
-		})
+		count, err := files.Login(ctx, name, local, mcpLoginPrompt(name, in, out, noBrowser))
 		if err != nil {
 			return err
 		}

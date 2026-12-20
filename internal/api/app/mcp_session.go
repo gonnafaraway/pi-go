@@ -3,8 +3,8 @@ package app
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
+	"os"
 	"time"
 
 	"github.com/gonnafaraway/pi-go/internal/api/integration/external/mcp"
@@ -29,16 +29,13 @@ func (c mcpControl) MCPServers() []tui.MCPServer {
 	return rows
 }
 
-func (c mcpControl) ManageMCP(ctx context.Context, action, name string, out io.Writer) error {
+func (c mcpControl) ManageMCP(ctx context.Context, action, name string, in *os.File, out io.Writer) error {
 	if c.session == nil {
 		return errors.New("no MCP servers configured")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
-	err := c.session.Manage(ctx, action, name, func(link string) error {
-		_, err := fmt.Fprintf(out, "Open this URL in your browser to sign in to %q:\n%s\n", name, link)
-		return err
-	})
+	err := c.session.Manage(ctx, action, name, mcpLoginPrompt(name, in, out, false))
 	// A failed reconnect can also remove tools. Never leave old tools in
 	// the prompt or the script runtime after the server disconnected.
 	c.refresh()

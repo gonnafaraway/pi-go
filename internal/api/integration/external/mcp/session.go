@@ -77,7 +77,7 @@ func (s *Session) Servers() []ServerState {
 	return rows
 }
 
-func (s *Session) Manage(ctx context.Context, action, name string, prompt func(string) error) error {
+func (s *Session) Manage(ctx context.Context, action, name string, prompt LoginPrompt) error {
 	c, ok := s.specs[name]
 	if !ok || c.Enabled != nil && !*c.Enabled {
 		return fmt.Errorf("unknown or disabled MCP server %q", name)

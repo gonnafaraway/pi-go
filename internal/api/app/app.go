@@ -35,7 +35,7 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 	if len(argv) > 0 {
 		switch argv[0] {
 		case "mcp":
-			return mcpCommand(ctx, argv[1:], out)
+			return mcpCommand(ctx, argv[1:], in, out)
 		case "auth":
 			return authCommand(ctx, argv[1:], in, out, stderr)
 		case "update":
