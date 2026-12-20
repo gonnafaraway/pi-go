@@ -1,0 +1,27 @@
+name: Bug report
+description: Report a reproducible problem or a difference from upstream Pi
+body:
+  - type: markdown
+    attributes:
+      value: Remove tokens, prompts, local paths and account details. Please do not attach full session files or credentials.
+  - type: input
+    id: version
+    attributes:
+      label: pi-go version and platform
+      placeholder: pi-go 0.1.0, Windows amd64, PowerShell 7
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: How can we reproduce this?
+      description: Include the smallest command, configuration and fixture that trigger the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened and what did you expect?
+      description: If this differs from Pi, include the upstream version and its result.
+    validations:
+      required: true

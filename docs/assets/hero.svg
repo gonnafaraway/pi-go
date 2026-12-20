@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="300" viewBox="0 0 1200 300" role="img" aria-labelledby="title description">
+  <title id="title">pi-go</title>
+  <desc id="description">A native coding agent and Go SDK. A terminal shows a file read, an edit and a passing test.</desc>
+  <defs>
+    <linearGradient id="background" x2="1" y2="0.35">
+      <stop stop-color="#101829"/>
+      <stop offset="1" stop-color="#0b2228"/>
+    </linearGradient>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#87e3d8" opacity=".14"/>
+    </pattern>
+    <linearGradient id="mark" x1="0" x2="1" y2="1">
+      <stop stop-color="#91ffdc"/>
+      <stop offset="1" stop-color="#35e4ca"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="300" rx="20" fill="url(#background)"/>
+  <rect x="4" y="4" width="1192" height="292" rx="16" fill="url(#grid)"/>
+  <g transform="translate(68 72)">
+    <rect width="96" height="96" rx="24" fill="url(#mark)"/>
+    <path d="M21 34h54M39 34l-7 32M62 34l-4 23q-2 12 11 8" stroke="#0a222a" stroke-width="9" stroke-linecap="round" fill="none"/>
+  </g>
+  <g font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif">
+    <text x="192" y="147" font-size="94" font-weight="700" letter-spacing="-5" fill="#f3f8ff">pi-go</text>
+    <text x="69" y="223" fill="#b9cddd" font-size="29" font-weight="500">Native coding agent and Go SDK</text>
+  </g>
+  <g transform="translate(607 43)">
+    <rect width="530" height="214" rx="16" fill="#09121d" stroke="#32505b" stroke-width="2"/>
+    <path d="M0 43h530" stroke="#263b49"/>
+    <circle cx="25" cy="22" r="5" fill="#ff927a"/>
+    <circle cx="43" cy="22" r="5" fill="#ffd47a"/>
+    <circle cx="61" cy="22" r="5" fill="#70e6be"/>
+    <g font-family="SFMono-Regular, Consolas, Liberation Mono, monospace" font-size="21">
+      <text x="265" y="28" fill="#8da7b7" text-anchor="middle" font-size="17">pi</text>
+      <text x="24" y="82" fill="#e1eef7"><tspan fill="#7af6d6">❯ </tspan>Fix the failing sum test</text>
+      <path d="M34 112v67" stroke="#355465" stroke-width="2"/>
+      <g fill="#78e6cf">
+        <circle cx="34" cy="113" r="4"/>
+        <circle cx="34" cy="146" r="4"/>
+      </g>
+      <text x="56" y="120" fill="#84b9ff">read<tspan x="144" fill="#bfcedc">sum.go</tspan></text>
+      <text x="56" y="153" fill="#84b9ff">edit<tspan x="144" fill="#bfcedc">sum.go</tspan></text>
+      <path d="m27 178 5 5 10-11" stroke="#7af6d6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+      <text x="56" y="186" fill="#7af6d6">pass<tspan x="144" fill="#bfcedc">go test ./...</tspan></text>
+    </g>
+  </g>
+</svg>

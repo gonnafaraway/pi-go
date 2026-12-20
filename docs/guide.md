@@ -1,0 +1,478 @@
+# pi-go guide
+
+[Overview](../README.md) · [Compatibility](port.md) · [Development](../CONTRIBUTING.md)
+
+- [Quick start](#quick-start)
+- [Configuration](#configuration)
+- [Interactive terminal](#interactive-terminal)
+- [Model catalog](#model-catalog)
+- [Context management](#context-management)
+- [Responses and attachments](#responses-and-attachments)
+- [Configuration and trust](#configuration-and-trust)
+- [Telemetry](#telemetry)
+- [Durable Go SDK](#durable-go-sdk)
+- [Authentication](#authentication)
+- [Packages](#packages)
+- [Extensions](#extensions)
+- [Execution environment](#execution-environment)
+- [Chord document and table synchronization](#chord-document-and-table-synchronization)
+- [Pi Roam desktop client](#pi-roam-desktop-client)
+- [Code mode](#code-mode)
+- [Tool schemas](#tool-schemas)
+- [Evaluations](#evaluations)
+- [MCP tools](#mcp-tools)
+- [Go API](#go-api)
+
+## Quick start
+
+Go 1.26 or newer. Install from a release or build from a checkout.
+
+```sh
+go build -o pi ./cmd/pi
+./pi --help
+./pi --list-models
+./pi --provider ollama --model qwen2.5-coder --no-tools -p "Explain Go interfaces"
+```
+
+The Ollama example needs a running local server with the model installed. For a hosted model, set `OPENAI_API_KEY`, `GEMINI_API_KEY` or `ANTHROPIC_API_KEY` in your environment. Choose a model available to your account.
+
+```sh
+pi --provider openai --tools read,grep,ls,find -p "Summarize this repository"
+pi --provider google --no-tools -p "Explain Go contexts"
+pi --provider anthropic --no-tools @README.md "Review the documentation"
+pi --provider openai --session review.jsonl
+pi --provider openai --session review.jsonl -p "What did we decide?"
+pi --fork review.jsonl --name experiment -p "Explore another approach"
+pi --export review.jsonl review.html
+git diff | pi --no-tools --no-session -p "Review the patch"
+pi --mode json -p "Inspect the failing tests"
+```
+
+**Run in trusted working directories only.** Default tools are `read,bash,edit,write`. The model may execute commands without prompting, access files outside the working directory and transmit tool results to the provider. Shell commands inherit your environment. For Windows with PowerShell use `--tools read,powershell,edit,write`. Pass `--no-tools --no-context-files --no-session` to disable tools, automatic AGENTS.md inclusion and local history. Explicit `@file` attachments are still sent.
+
+## Configuration
+
+- `PI_PROVIDER` and `PI_MODEL` set defaults. Flags override them. `--list-models [search]` searches the bundled catalog plus newer cached models. Configured providers normally recheck pi.dev after four hours. An authenticated Radius account instead requests `/v1/config` from its own gateway on each online refresh. The built-in OpenRouter integration also calls its own `/models/user` API on each online refresh. For catalog requests, only the default endpoint and `https://us.openrouter.ai/api/v1` accept the OpenRouter credential. Set `providers.openrouter.baseUrl` in `models.json` to the US endpoint to use it for both inference and account filtering. Regional account data is bound to the endpoint and a one-way key fingerprint. Other custom endpoints skip personalization. Full-screen sessions refresh in the background. Use `--offline` to skip network refresh. Print and RPC modes only read the cache. A catalog entry does not imply live availability. The last column indicates whether the provider has a configured adapter or only metadata.
+- With no selected provider, model, key, API or endpoint, pi-go checks configured accounts in [Pi's provider order](../internal/api/env/initial_model.go). If several accounts are configured, set `--provider` to choose which service receives your prompts. A bare `--api-key` or `--base-url` keeps the OpenAI-compatible default.
+- For an OpenAI-compatible endpoint use `--provider custom --base-url http://localhost:8000/v1 --model NAME`. Only `PI_API_KEY` or explicit `--api-key` is used for a custom URL. Prefer environment variables over command-line secrets.
+- `--session-dir` or `PI_SESSION_DIR` overrides the default `~/.pi-go/sessions/<project>`. `-c` continues the most recently modified JSONL in that directory. Session files contain prompts, replies and tool results in plaintext. Only resume trusted sessions. Their saved system instructions can affect later model requests. Opening v1 or v2 logs for export leaves them unchanged. Continuing a legacy file writes to a new v3 sibling.
+- `--prompt-template path/to/prompts` loads Markdown commands such as `/review`. `--skill path/to/skills` enables `/skill:NAME`. Place options before the prompt. Quote a complete command if its arguments contain spaces.
+- Interactive commands include `/history`, `/session` and `/quit`. Use `--mode rpc` for JSON Lines on stdin and stdout. The [paired RPC test](port.md#upstream-rpc-client-check) exercises all **33 command names** through Pi's TypeScript client against both Pi 1.10.0 and Go. It checks selected outputs and events, including live Bash output and cancellation. RPC journals include system instructions, project context and tool definitions from the first accepted prompt. Treat these files as private. Pass `--no-session` to keep a run in memory.
+
+## Interactive terminal
+
+The transcript renders headings, nested lists, checkboxes, tables, quotations, links, emphasis and fenced code. Markdown image references show their label. The terminal never fetches a remote image from a Markdown link. Attached PNG, JPEG, GIF and WebP images use terminal graphics when available. Bubble Tea detects Kitty, iTerm2 and Sixel support and falls back to Unicode half-blocks. The viewport decodes images only while visible, clips them to the transcript and releases offscreen pixels. Search uses text markers. The protocol tests inspect all four output formats in memory. The default width is 60 cells. Change `terminal.showImages` and `terminal.imageWidthCells` in `settings.json` or use `/settings`. The renderer limits previews to 100 columns and 20 rows and shows a placeholder for invalid or oversized images.
+
+Use `--models 'openai/gpt-*:low,google/gemini-*:high'` or the `enabledModels` settings array to scope model cycling. Ctrl+P moves forward and Ctrl+Shift+P moves back in full-screen mode. The RPC command `cycle_model` uses the same order. An explicit `--model` wins at startup. Exact IDs, including bracketed names, take precedence over patterns. Use `provider/id` to disambiguate a shared ID. For nested IDs such as `openrouter/team/model` use `openrouter/**`. If a custom model is unknown and `--thinking` is explicit, a suffix such as `:high` remains part of its ID.
+
+The full-screen editor supports `Ctrl+-` to undo, `Ctrl+Y` to insert the latest cut and `Alt+Y` to rotate through earlier cuts. Use `Ctrl+]` or `Ctrl+Alt+]` followed by a character to jump forward or backward. Editor and picker shortcuts are configurable separately with `tui.editor.*` and `tui.select.*` in `keybindings.json`. Use `/reload` to apply changes.
+
+In full-screen mode use `--use-theme dark`, `--use-theme light/dark` or `/theme my-theme`. Custom JSON files belong under `<agent-dir>/themes`. Start with [the full dark palette](../internal/api/transport/tui/dark.json). The active custom file reloads after a valid save. Five colors have fallbacks, including scrollbar, search and maximum thinking colors. Other roles are required. The `theme` setting sets the default. The system theme uses ANSI colors. Automatic pairs use the terminal background when available and fall back to `COLORFGBG` or dark.
+
+The Go key map recognizes **all 90 action names** in the pinned Pi source. The optional `TestUpstreamBindingNames` test checks the names against both original key maps when `PI_TEST_PI_SOURCE` points to that checkout. Terminal key reporting and platform behavior still vary.
+
+In `/tree` use Ctrl+O to cycle through five filters, Ctrl+Left or Ctrl+Right to fold or navigate branches, Shift+L to edit a label and Shift+T to toggle its timestamp. Save the initial `treeFilterMode` in `/settings`. Ctrl+Up and Ctrl+Down jump between user prompts.
+
+Ctrl+V pastes a clipboard image or text. On macOS, Finder file selections take priority. Pi-go inserts one path per line in a prompt and quotes paths in a `!` shell command. It reads file URLs through AppKit using the system `osascript` command. On Windows, Alt+V also works. The image reader uses Windows PowerShell, `pngpaste` on macOS, `wl-paste` on Wayland or `xclip` on X11. Delete the image marker before submitting to omit that attachment. Clipboard images are limited to 32 MiB before resizing.
+
+Use `/hotkeys` to inspect active full-screen shortcuts and `/reload` to reread the theme and `<agent-dir>/keybindings.json`. Supported action names accept a key, a list of alternatives or an empty list to disable the shortcut. Ctrl+Shift+F (also Ctrl+F on Windows and WSL) searches the transcript. Enter and Shift+Enter move through matches. Escape returns to the draft.
+
+Use `/scoped-models` to choose which models Ctrl+P cycles through. Enter toggles the highlighted model, Ctrl+P toggles its provider, Ctrl+A enables filtered matches and Ctrl+X clears them. Alt+Up and Alt+Down reorder a subset. With all or no models selected, cycling uses all available models. Changes apply to the session immediately. Ctrl+S writes the selection to your profile.
+
+Use `/settings` to change automatic compaction, retries, thinking visibility, queue modes, theme, completion rows, image visibility, image width and double Escape. Enter cycles the selected value and saves it to the active user profile. Explicit CLI flags and trusted project settings can override these defaults at startup. Double Escape in an empty editor opens the session tree by default. Choose `fork` or `none` to change this.
+
+Use `/resume` to browse saved sessions. By default forks appear beneath their parent, with the most recently active thread first. Ctrl+S cycles between threads, recent activity and search relevance. Ctrl+N filters to named sessions and Ctrl+P shows log paths. Search names, IDs, working directories and messages using words, quoted phrases or `re:pattern`.
+
+In the default session store, Tab switches between the current project and all projects. Opening another project's history keeps tools in the current working directory. Ctrl+R renames a session. Ctrl+D requests **permanent deletion** of the selected JSONL file. Enter confirms and Esc cancels. The active session and files that changed after listing are protected.
+
+Use `/changelog` for recent changes in the Go port. Run `/bug [description]` to write a ZIP under `bug-reports/` in the agent directory. It contains the description, runtime and model identifiers, session counts and failed turn IDs with timestamps and stop reasons. It excludes the transcript by default. `/bug --session [description]` also includes the active branch as raw JSONL, which can contain secrets, source files and command output. Review the archive before sharing it. This command never uploads data.
+
+Use `/copy` or Ctrl+X to copy the last assistant reply. Ctrl+X prefers selected editor text. Remote terminals need OSC 52 support. Set `PI_CLIPBOARD_OSC52=1` to request it explicitly.
+
+`/share gist` sends the current branch as HTML using an authenticated GitHub CLI. A secret gist is readable by anyone who has the link. `/share radius` sends the raw branch, system prompt and tool definitions to your Radius organization. The confirmation shows the selected gateway. OAuth refresh happens only after confirmation. Both formats may include private messages and tool output. Review them before confirming with Y. Press Esc to cancel. `/share` follows `sessionShareDestination` and defaults to Radius when its built-in account is configured, otherwise Gist. The client never switches services after confirmation. The upload adapters have been tested with simulated services.
+
+Use `/export snapshot.jsonl` to save just the current branch or `pi --export original.jsonl snapshot.jsonl` from the command line. The default export format is HTML. In another profile, use `/import snapshot.jsonl` and press Y to confirm. Import keeps the ID and recorded working directory, runs tools in the current workspace, and refuses duplicate IDs. Existing exports are never overwritten. With `--no-session` the imported conversation stays in memory.
+
+Type `@` to search project files or `/` to complete commands, including loaded skills, prompts and extension commands. Use ↑ and ↓ to select, Tab to insert and Esc to dismiss. The `tui.input.tab` binding is configurable. Directory completion continues under the chosen path. Use `/reload` to refresh the file index.
+
+Run `pi` in a terminal to start the full-screen editor. Use `--tui-mode regular` for a line-oriented prompt. Piped input, print, JSON and RPC modes bypass the full-screen interface.
+
+| Key | Action |
+|---|---|
+| Enter | Submit, or steer an active turn |
+| Alt+Enter or Ctrl+Q on Windows and WSL | Send a follow-up after the current task |
+| Alt+Up or Alt+Q on Windows and WSL | Restore queued messages before the current draft for editing |
+| Shift+Enter or Ctrl+J | New line |
+| Esc | Cancel generation or clear the editor |
+| Up / Down | Recall single-line history |
+| Page Up / Page Down | Scroll the conversation |
+| Ctrl+G | Edit the draft in an external editor |
+| Ctrl+S inside `/thinking` | Save the highlighted level as the profile default |
+| Ctrl+O | Toggle tool output while idle |
+| Ctrl+D | Exit when idle with an empty editor |
+
+Ctrl+G uses `externalEditor` in the user or trusted project settings, then `VISUAL`, then `EDITOR`. The fallback is Notepad on Windows and nano on Unix. Quote paths containing spaces. Use a command that waits for the file to close, such as `code --wait`. The editor runs directly, with no shell expansion. Its temporary Markdown file is removed on return. A failed edit leaves the draft in place.
+
+In the full-screen editor, submit `!command` to run a command and include its result in the conversation. `!!command` shows output without appending it to the session. Large outputs may still spill to temporary files. The first enabled shell in `--tools` is used. On Windows the local and pi-env Bash tools look for Git Bash before the WSL launcher. Configure an absolute `shellPath` and an optional `shellCommandPrefix` in user or trusted project settings for Bash. Use `--tools read,powershell,edit,write` for PowerShell. These commands run locally with your account permissions. Shell tools receive the current `PI_SESSION_ID`, `PI_SESSION_FILE` (when persisted), `PI_MODEL`, `PI_PROVIDER` and `PI_REASONING_LEVEL`. Esc cancels the shell process group. Model shell calls accept a positive timeout in seconds, including fractions. Without a timeout the command runs until completion or cancellation.
+
+Use `--tools "read,grep,ls"` to select tools, or `--tools "-bash,+grep"` to modify the defaults. Modifiers require exact names. `--exclude-tools` takes precedence and accepts `*` patterns, including extension and MCP names. A list without an `mcp__` pattern normally keeps MCP tools. Use `--no-mcp` to skip MCP connections.
+
+Place `--agent-dir DIR` before or after a subcommand to isolate settings, authentication, and packages. CLI options may follow the prompt. After `--` all arguments are positional. Repeat `--skill`, `--theme`, `--prompt-template` and `--append-system-prompt` to combine sources. System prompt arguments can be text or paths to files. `--no-themes`, `-ns` and `-np` turn off discovery while retaining explicit paths. Use `--verbose` for startup counts and `PI_OFFLINE=1` for cached packages.
+
+In full-screen mode, labelled Markdown code fences use the active theme's syntax colors. Go code uses the standard scanner. Other supported languages use [Chroma](https://github.com/alecthomas/chroma) grammars loaded on first use. Unlabelled or unknown languages and snippets above 64 KiB keep the plain code-block style. The grammar archive is reproducible with `go generate ./internal/api/transport/tui`.
+
+Use `/help` for commands. `/model` (Ctrl+L) and `/thinking` open searchable selectors, `/model provider/id` selects a model. `/new`, `/resume [FILE]`, `/clone`, `/tree` and `/fork ENTRY_ID` manage sessions. `/export FILE.html` writes a self-contained HTML transcript.
+
+## Model catalog
+
+The bundled [Pi catalog](https://pi.dev/api/models/revisions/sha256-06f4aa900bf508b51715f729198d49f942a0f4e07cfb4b628bf28c00d32b371b?types=chat,image,classifier) matches the upstream Nix pin. Search with `pi --list-models gemini` or `pi.SearchModels("chat", "gemini")`. The SDK can also search image and classifier metadata. RPC session cost estimates multiply reported usage by the snapshot's per-million token rates. These estimates omit provider-specific tier adjustments and unreported usage. Always check actual billing with the provider.
+
+### Gateway and token plan presets
+
+The model picker switches protocol and endpoint together for mixed catalogs such as OpenCode, Fireworks and OpenRouter. `--base-url` or `--api` pins the initial route. The Go client resolves all **1,695 chat entries across 43 providers and 11 protocols** in the pinned snapshot. The offline test builds each request, checks its endpoint suffix, returns a synthetic response for that protocol and verifies the decoded reply. It does not check live account access, remote model behavior or every optional parameter.
+
+```sh
+go test -count=1 -v ./internal/api/env -run TestBundledChatRoutes
+go test -count=1 -v ./internal/api/integration/external/llm -run TestCatalogChatRoundTrips
+```
+
+| Chat protocol | Catalog entries |
+|---|---:|
+| OpenAI Chat Completions | 740 |
+| Anthropic Messages | 444 |
+| Amazon Bedrock ConverseStream | 211 |
+| OpenAI Responses | 139 |
+| Azure OpenAI Responses | 41 |
+| Pi Messages | 36 |
+| Google GenerateContent | 34 |
+| Mistral Conversations | 22 |
+| Google Vertex AI | 14 |
+| OpenAI Codex Responses | 10 |
+| Google Interactions | 4 |
+
+| Provider | Environment variables |
+|---|---|
+| `opencode`, `opencode-go` | `OPENCODE_API_KEY` |
+| `fireworks` | `FIREWORKS_API_KEY` |
+| `vercel-ai-gateway` | `AI_GATEWAY_API_KEY` |
+| `cloudflare-workers-ai` | `CLOUDFLARE_API_KEY` and `CLOUDFLARE_ACCOUNT_ID` |
+| `cloudflare-ai-gateway` | Both Cloudflare values above and `CLOUDFLARE_GATEWAY_ID` |
+| `qwen-token-plan`, `qwen-token-plan-individual` | `QWEN_TOKEN_PLAN_TEAM_API_KEY` or `QWEN_TOKEN_PLAN_INDIVIDUAL_API_KEY`, falling back to `QWEN_TOKEN_PLAN_API_KEY`. The `-cn` presets insert `_CN` before `_API_KEY`. |
+| `xiaomi-token-plan-ams`, `xiaomi-token-plan-cn`, `xiaomi-token-plan-sgp` | `XIAOMI_TOKEN_PLAN_AMS_API_KEY`, `XIAOMI_TOKEN_PLAN_CN_API_KEY` or `XIAOMI_TOKEN_PLAN_SGP_API_KEY` |
+
+### Classification
+
+`client.Classify(ctx, input, pi.ClassifierOptions{})` accepts a `pi.ClassifierContext` with a state object, optional image blocks and named questions. Set `Criteria` to a map of choices or the meanings of "true" and "false". Use `Levels` for ordered scores. The result retains reported usage even when an answer is refused. Callers must supply a key or token resolver. Cloudflare also requires a base URL containing the account ID.
+
+```go
+input := pi.ClassifierContext{
+    State: map[string]any{"testOutput": "ok example.org/demo"},
+    Questions: map[string]pi.ClassifierQuestion{
+        "passed": {Type: "bool", Instructions: "Did the test pass?",
+            Criteria: map[string]string{"true": "passed", "false": "failed"}},
+    },
+}
+result, err := client.Classify(ctx, input, pi.ClassifierOptions{})
+if err != nil {
+    return err
+}
+fmt.Println(*result.Answers["passed"].Probability)
+```
+
+### Image generation
+
+Call `client.GenerateImages(ctx, []pi.Block{{Type: "text", Text: prompt}}, pi.ImagesOptions{AspectRatio: "1:1", Size: "1K"})` with a `pi.Client` configured with `HTTP`, `Provider`, `Model` and `Key` or `Token`. Use `pi.LookupModel("image", provider, id)` to inspect the endpoint and capabilities. For a custom model, provide `BaseURL` and `API`. Supported APIs are `openrouter-images`, `openrouter-chat-images` and `pi-image`. Output contains text and inline base64 image blocks. On failure check both the Go error and the returned result for reported usage. The client makes one request per call.
+
+## Context management
+
+You can keep typing during manual compaction. The first submitted message starts a turn when the summary is ready. Remaining messages keep their steering or follow-up behavior. Cancelling a turn or a failed compaction restores unsent text to the editor. The `app.message.dequeue` shortcut restores queued text without interrupting the model.
+
+Agent turns continue until the model finishes or the caller cancels. Set `--max-turns N` to cap the number of turns per prompt. Use `/retry` to continue from a pending user message or completed tool result without repeating that tool.
+
+Use `--session` with a file path, exact local ID or ID prefix. `--session-id build-42` opens that exact local session or creates it. `--fork build-42 --session-id experiment` copies the active branch into a new session in the destination directory. For sessions in another project, pass the source file path explicitly. The active branch restores its reasoning level and model within the current provider. Explicit startup model and thinking flags take precedence. Switching to another provider requires an explicit selection.
+
+Start with `pi -r` or `pi --resume` to pick a conversation before sending a prompt. In the full-screen chat `/resume` searches the current session directory by name, ID, and user or assistant text. Combine words, use `"quoted phrases"` or `re:pattern` (Go regular expressions). Esc cancels the selection.
+
+In full-screen mode use `/tree` to filter and select entries. Selecting a user message restores its text for editing and branches from its parent on the next submission. Selecting an assistant response continues from that response. After choosing a destination in the tree, leave the old branch as-is or summarize it with optional instructions. The default is no summary. A summary uses the current model and can incur charges. It includes the diverging messages after context edits and omits tool results. Esc cancels and preserves the current branch. Set `branchSummary.skipPrompt` to `true` to always move without summarizing. `branchSummary.reserveTokens` defaults to 16384. Direct `/tree ENTRY_ID` moves without a model call. `/fork` creates a separate session from a user message. Use `/label <entry-id> [text]` to set or clear a label.
+
+Live compaction redraws retained messages between an earlier-history notice and the summary. Use `/tree` to access the original messages. The JSON and RPC streams now use `compaction_start` and `compaction_end` for both automatic and manual compaction. These replace the old `auto_compaction_*` event names. An end event includes `reason`, `aborted` and `willRetry`, with `result` on success. A pending RPC `compact` request accepts `get_state` and `abort`. Go callers can use `Chat.CompactWithEvents` and `Event.Wire()` for the JSON event shape.
+
+Use `/compact` in the interactive prompt to summarize older turns. Automatic compaction is enabled by default before model requests, including between groups of tools. It follows the catalog context size, falling back to 128000 tokens. Use `--context-window 0` to disable it or set `compaction.enabled`, `compaction.reserveTokens` and `compaction.keepRecentTokens` in settings. Set `compaction.modelOverrides` by exact `provider/modelId` for independent reserve and recent-token limits. Each field inherits from the matching user override and then ordinary settings. Defaults are 16384 reserved and 20000 recent tokens. Use `modelThinkingLevels` for startup reasoning levels. Explicit command-line levels take priority. The threshold uses the last valid provider token count plus an estimate for newer messages. Without reliable counts it estimates from the projected history. After compaction, `/session`, `Chat.ContextUsage()` and RPC `get_session_stats` show pending context usage until a new reply reports usage. Compaction calls the configured model and can incur charges. It appends a summary and a reference to the retained turns. All previous entries remain in the session file.
+
+## Responses and attachments
+
+For `--provider amazon-bedrock` set `AWS_BEARER_TOKEN_BEDROCK` or configure the AWS SDK credential chain. `AWS_REGION` takes precedence over `AWS_DEFAULT_REGION`. An inference-profile ARN selects its embedded region. An explicit `--base-url` disables automatic AWS signing. In the Go SDK, set `Client.Bedrock.UseCredentialChain` for signed requests to standard AWS endpoints. The [ConverseStream](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ConverseStream.html) adapter reads binary AWS events, groups tool results and preserves reasoning signatures. Tests cover local fixtures and request signing with dummy credentials.
+
+For `--provider google-vertex` set `GOOGLE_CLOUD_API_KEY` for express mode. Alternatively, configure `GOOGLE_CLOUD_PROJECT` (or `GCLOUD_PROJECT`), `GOOGLE_CLOUD_LOCATION` and an application default credentials file. The adapter checks the gcloud config directory or an absolute path in `GOOGLE_APPLICATION_CREDENTIALS`. It supports authorized-user and service-account JSON with the Google OAuth token endpoint. External-account federation and metadata-server credentials are unsupported. Custom endpoints do not automatically receive local Google credentials.
+
+Use `--provider mistral` with `MISTRAL_API_KEY` for Mistral Conversations. The default model is `mistral-medium-latest`. The adapter handles typed thinking blocks, tool IDs, prompt cache usage and original finish reasons. Set `Client.Mistral.CacheRetention` to `"none"` in Go to disable the session cache key and affinity header.
+
+For `--provider azure` set `AZURE_OPENAI_API_KEY` and either `AZURE_OPENAI_RESOURCE_NAME` or `AZURE_OPENAI_BASE_URL`. The base URL takes precedence. Set `AZURE_OPENAI_DEPLOYMENT_NAME_MAP` to comma-separated pairs such as `gpt-6.2-sol=production,deepseek-v4-pro=review` when deployments have different names. The model ID in a session stays unchanged. Responses uses `AZURE_OPENAI_API_VERSION` (default `v1`). The DeepSeek preset uses Chat Completions. In Go, `Client.Azure` accepts `AzureOptions` with `APIVersion` and `DeploymentName` overrides.
+
+The HTTP adapters do not follow redirects with model requests. Configure the final endpoint directly.
+
+Use `--provider radius` with `RADIUS_API_KEY` or `pi auth login radius` for the native `pi-messages` endpoint. Radius supports browser sign-in, a full redirect URL with `--manual-code` and device login with `--device-code`. Set `PI_RADIUS_GATEWAY` to a trusted HTTPS origin before signing in to another gateway. HTTP is allowed only on loopback. The gateway receives the environment key if one is set and no saved account takes precedence. Saved credentials are bound to their issuer. Old entries without an issuer work only with the default gateway. Sign in again after switching gateways. The CLI prints custom sign-in links for manual navigation.
+
+Run `pi --list-models radius` once after configuring a private gateway, or specify an explicit model with `--provider radius --model <id>`. The cached list replaces the public defaults for that gateway, including when it contains no chat models. Switching gateways hides the old list. A failed refresh preserves the last usable list. Model responses cannot redirect requests or supply authentication headers.
+
+For another compatible service, set `--api pi-messages`, `--base-url`, `--model` and an explicit gateway key via `PI_API_KEY`. The Go client exposes `PiOptions` for temperature, max tokens, cache retention, session ID, tool choice and debug routing. The adapter requires an explicit terminal event and complete content blocks.
+
+Chat Completions separates reasoning from the displayed reply. The client preserves OpenRouter reasoning details and GitHub Copilot opaque state for subsequent requests to the same provider, model and API. These values can be sensitive and are saved with the session. Use `--no-session` to keep them in memory. Reported OpenRouter totals take precedence over estimates when billing data is complete, including upstream charges for bring-your-own-key requests.
+
+Use `--api openai-responses` for the Responses endpoint. The standard OpenAI preset uses Responses. Custom OpenAI URLs default to Chat Completions. Override this with `--api`. `--thinking medium` requests reasoning effort on models that support it. For supported Claude models the catalog selects adaptive thinking or a token budget. Signed and redacted blocks are stored with the session and replayed only to the same Anthropic model and provider. Use `@image.png` to attach an image with a prompt. JPEG, GIF and WebP are supported subject to the selected model. Images are sent to the configured endpoint and retained in the session unless `--no-session` is set.
+
+```sh
+pi --provider openai --api openai-responses --model gpt-5 --no-tools --no-session -p @diagram.png "Describe this diagram"
+```
+
+## Configuration and trust
+
+User settings live in `~/.pi/agent/settings.json`. Set `PI_CODING_AGENT_DIR` or `--agent-dir` to isolate this installation. The supported settings include defaultProvider, defaultModel, defaultThinkingLevel, enabledModels, defaultTools, steeringMode, followUpMode, sessionDir, tuiMode, retry.enabled and defaultProjectTrust. Project settings override user settings and explicit flags take precedence.
+
+Transient model failures use `retry.maxRetries` (3), `retry.baseDelayMs` (2000) and `retry.maxAgentDelayMs` (60000). Provider transport settings are `retry.provider.maxRetries` (0), `retry.provider.maxRetryDelayMs` (60000) and `retry.provider.timeoutMs` (300000, total request deadline). A server-requested delay above the configured limit stops retries. RPC `abort_retry` cancels an active delay.
+
+**Startup can execute MCP commands.** User resources load automatically, including `mcp.json`, `prompts/`, `skills/`, `SYSTEM.md` and `APPEND_SYSTEM.md`. Project resources under `.pi/` require trust. Use `--approve` or `--no-approve` for one run. Before loading protected project resources, user-profile extensions and extensions explicitly named with `-e` can handle `project_trust`. A handler can return `{ trusted: "yes" }`, `{ trusted: "no" }` or `{ trusted: "undecided" }`. The first yes or no wins. Set `remember: true` to store it for this directory. Project-discovered extensions are loaded after this decision. The command-line trust flags bypass these handlers. The hook context currently has `hasUI: false`. Unanswered requests fall back to saved decisions and settings.
+
+The closest matching directory in the agent directory's `trust.json` takes precedence over defaultProjectTrust. Without a saved decision the default is to ask in an interactive terminal and skip protected project resources in print, JSON or RPC mode. In an interactive session, `/trust` shows the nearest saved decision and paths. Use `/trust allow` or `/trust deny` for this folder, `/trust parent` to trust the parent and clear the current override, or `/trust clear` to inherit the parent decision. Changes take effect on the next launch. Trust does not sandbox tools.
+
+When tools are enabled, visible skill names, descriptions and file paths are included in the system prompt. Set `disable-model-invocation: true` in the Markdown frontmatter to hide a skill from the model while keeping its explicit slash command. RPC `get_commands` reports descriptions and source paths.
+
+Unless `--no-context-files` is set, the agent directory and ancestors from the filesystem root to the working directory contribute instructions even for untrusted projects. Each directory selects the first available AGENTS.override.md, AGENTS.md or CLAUDE.md (including uppercase MD variants). Use `--no-mcp` to disable MCP completely.
+
+### Custom providers
+
+Use `models.json` in the agent directory for additional chat endpoints. For example, the following configuration enables `pi --provider team --model coder`.
+
+```json
+{
+  "providers": {
+    "team": {
+      "baseUrl": "https://example.com/v1",
+      "api": "openai-completions",
+      "apiKey": "$TEAM_API_KEY",
+      "models": [{"id": "coder"}]
+    }
+  }
+}
+```
+
+An explicit API key takes precedence over an `api_key` entry in the agent directory's `auth.json`, then the provider's `apiKey` and finally its standard environment variable on its built-in URL. The client supports literal keys, environment interpolation and provider headers. Command-based secrets and OAuth entries are not executed. An explicit `--base-url` bypasses stored keys and provider headers.
+
+## Telemetry
+
+The optional `telemetry` package provides callback-scoped tracing, explicit carriers, links, counters and histograms. Use `recorder := new(telemetry.Memory)` with `telemetry.WithAdapter(ctx, recorder)` on model requests or `durable.Options{Telemetry: recorder}` on a harness. Retrieve detached snapshots with `recorder.Spans()` and `recorder.Measurements("")`. Use `recorder.FindTraces(telemetry.TraceQuery{Errors: true})` for failed traces, newest first. Continue with the returned cursor and the same filters. `recorder.GetTrace(id)` returns the complete recorded trace. `telemetry.RenderTrace(trace.Spans)` formats the call tree with events, links and durations. `recorder.FindMetrics` returns one row per measurement. Time bounds are inclusive Unix milliseconds. There is no network exporter or implicit global recorder. Built-in instrumentation excludes prompt and output text. Treat attributes supplied by your own code as potentially sensitive.
+
+## Durable Go SDK
+
+Import `github.com/gonnafaraway/pi-go/durable` and call `durable.Open(path, durable.Options{Model: model, Tools: tools})`. An empty path selects memory, a `.jsonl` suffix selects a synced append-only journal and other paths select SQLite. Use a separate file from CLI sessions and TypeScript Pi storage. The Go checkpoint format is independent. JSONL appends complete snapshots and can grow quickly.
+
+Use `h.Root().Submit(durable.Input{Text: prompt, RequestID: id})` and `submission.Wait(ctx)`. Call `h.Resume()` on reopen, or wait on `h.Root().Submission(id)`. Closing interrupts work and leaves pending checkpoints on disk. A cancelled wait only detaches its caller. Tools interrupted after their intent was committed return an error on recovery unless `ReplaySafe` explicitly allows repetition. A repeated model attempt can incur another charge. Use concurrency-safe model and tool adapters when multiple conversations share one harness.
+
+Use `parent.Spawn(durable.Input{Text: prompt, RequestID: id})` for an independent child with a fresh history. Within one parent, reusing an ID returns the same child and submission, even after restart. Each child runs concurrently and shares the configured model and tools. These tools may access the same files. Use separate working directories or read-only tools for work that could conflict.
+
+`durable.WaitAny(ctx, a, b)` reports a settled submission and its index. `durable.WaitAll(ctx, a, b)` returns both results in input order. Cancelling either wait leaves the children running. Call `a.Conversation().Abort()` to interrupt a child. `h.TaskGraph()` and `h.WatchTaskGraph(ctx, revision)` expose the current queued and active submissions without prompts or answers. An independent read-only harness can follow commits made by a writer.
+
+Use `durable.DefineSignal[T]` to define a named, versioned JSON reply. Call `signal.Deliver(sub, key, value)` to send it, even before a worker starts waiting. A model or tool can call `sub, ok := durable.CurrentSubmission(ctx)` and then `signal.Wait(ctx, sub, key, deadline)`. The first valid reply wins. The reply or expiry survives a restart. Cancelling a wait leaves the key open. Call `conversation.AbortAndWait(ctx)` to withdraw queued inputs in order and wait for active work to stop. Signal values are absent from views and task graphs but may remain in historical checkpoints on disk.
+
+Set `Input.AbandonOnRestart` for work whose caller cannot resume. The first scheduling operation in a later harness ends the active turn as `unanswered` and withdraws flagged queued inputs with reason `restart`. This also ends the turn's foreground children. Other queued inputs and independent or background tasks keep their own policies. Steering already merged into a turn shares its lifetime. Opening the store to inspect it does not trigger cancellation.
+
+Use `sub.SpawnOwned(input, false)` during a model or tool call when the answer must wait for a child. Pass `true` for background work. A parent in `completing` resumes without repeating its model call. `conversation.AbortTree(ctx, true)` also cancels background descendants. Forks and children created with `conversation.Spawn` remain independent. SQLite stores each group in one transaction. JSONL uses one array line for a group, so older readers that only accept one object per line cannot open such journals.
+
+## Authentication
+
+Run `/login` or `/logout` in a full-screen session and choose a provider. You can also type `/login openai`, `/login openrouter --api-key` or `/logout openai`. Enter API keys only at the separate hidden terminal prompt. The selected account reloads without restarting the session. Logout removes only the stored entry. Environment variables, custom endpoints and keys supplied at launch still apply.
+
+`pi auth login openai-codex` starts device authorization. The CLI refreshes stored credentials on demand. Alternatively, `PI_CODEX_ACCESS_TOKEN` accepts a current OAuth access token containing the account claim. For Codex Responses the CLI accepts `transport` in `settings.json`. The default `auto` and `websocket-cached` modes reuse a connection and send only the new input when the prior request, reply and settings still match. `websocket` sends the full input each time. `sse` always uses HTTP.
+
+A rejected continuation retries once with full history. A WebSocket failure before the first response event can fall back to HTTP. After output begins, an interruption is reported without replaying that request. Connection reuse expires after five minutes idle or 45 minutes total. These paths are tested with local HTTP and WebSocket servers. Live Codex account behavior remains unverified.
+
+`--provider google-ai-ultra` uses Google Interactions with a valid `GOOGLE_AI_ULTRA_ACCESS_TOKEN` or a non-expired OAuth entry in `auth.json`. To run `pi auth login google-ai-ultra`, configure `PI_GOOGLE_AI_ULTRA_CLIENT_ID` and `PI_GOOGLE_AI_ULTRA_CLIENT_SECRET` for a Google-approved desktop OAuth client registered for this application. The original Pi registration belongs to that project. Login uses a temporary loopback callback or the complete redirect URL with `--manual-code --no-browser`. Google may log and review prompts and responses under its [Unpaid Services terms](https://ai.google.dev/gemini-api/terms#unpaid-services).
+
+The CLI stores the proof key with the tokens in `auth.json`. Keep this file private. It refreshes a bound token five minutes before expiry and handles a fresh nonce or server clock correction. Tests use synthetic credentials and verify the signed requests locally. Google approval and a live sign-in are still required for end-to-end verification. The Go default is `gemini-4-neon` because the upstream default `gemini-helium` is absent from the pinned snapshot.
+
+Nine providers have interactive sign-in flows. `pi auth login anthropic` and `pi auth login openrouter` print a sign-in URL and wait up to five minutes for a loopback callback. Anthropic uses port 53692 when available and requests profile and inference access. For a terminal on another machine, append `--manual-code --no-browser` and paste the sign-in code or redirect URL into the hidden prompt. The CLI checks the redirect address and state before exchanging a callback URL. Kimi, GitHub Copilot, OpenAI Codex, xAI and Meta use device codes. Run `pi auth login xai` or `pi auth login meta` for the subscription flows. xAI renews access five minutes before expiry. Meta uses a separate identity token to obtain a 24-hour inference key. The model endpoint receives only that inference key. Provider approval and subscription eligibility still apply. The test suite simulates all network exchanges for both providers. `pi auth login kimi-coding` displays a device code. In a terminal the CLI also tries to open the provider sign-in page. Use `--no-browser` for manual navigation. Use `pi auth login <provider> --api-key` for a hidden terminal prompt. Credentials are stored in the agent directory's `auth.json`. For GitHub Copilot individual accounts, set `COPILOT_GITHUB_TOKEN` to a Copilot API token or configure your own device-flow OAuth application with `PI_GITHUB_CLIENT_ID` and run `pi auth login github-copilot`. Access depends on provider approval for the client. The exchange is tested against a simulated service only. Enterprise account discovery and model policy changes are unsupported. Kimi and Copilot tokens refresh on demand. OAuth tokens are restricted to the built-in provider endpoint.
+
+Run `pi auth check --provider openrouter --json` for a non-secret status. Exit codes 0, 1 and 2 mean ready, not ready and invalid respectively. `pi auth logout openrouter` removes the stored entry only. `--credentials`, `print-api-key` and `print-bearer-token` explicitly print secrets. Do not pipe them to logs. `auth check --credentials` emits the value alone, or adds the `credentials` field with `--json`. Use `--no-refresh` for a read-only check. It can return an expired stored token. An AWS profile or Google Application Default Credentials can be configured without a printable secret. In that case `--credentials` reports `credential_not_available`. The default minimum remaining lifetime for `print-bearer-token` is 30 minutes. Override it with `--min-expiry 5m`.
+
+## Packages
+
+`pi update --models` forces a fresh check of configured public catalogs even inside the four-hour cache window. `pi update --extension <source>` targets one package. `pi update --extensions` updates the profile's packages. Add `--local` to update only the current project's packages.
+
+`pi update`, `pi update self` and `pi update --self` update the CLI. For a Go-managed executable in `GOBIN` or the first `GOPATH/bin` directory, pi-go resolves the latest module through the Go toolchain and runs `go install` with that version. `--force` reinstalls a matching version. `--all` runs the CLI update followed by profile package updates. Executables in other directories require an explicit updater. Set `selfUpdateCommand` in the user profile to an argument array such as `["go","install","{installSpec}"]`. The whitespace-separated `PI_SELF_UPDATE_COMMAND` environment variable takes priority. The placeholders `{packageName}`, `{version}` and `{installSpec}` expand to the Go command path, module version and versioned install target. The updater runs from the user's home directory without a shell. Only configure trusted commands.
+
+A fresh fullscreen chat shows new extension release notes from `CHANGELOG.md` or `pi.changelogPath` in the package manifest. Set that path to an empty string to disable notes for the package. Pi-go reads regular files of up to 1 MiB inside the package and records the first installed version silently in `extensionChangelogVersions` in your profile. The source and scope form the key. Toggle `collapseChangelog` in `/settings` for one line per update. Resuming a chat does not mark notes as read.
+
+Use `pi install ./my-package`, `pi install npm:@scope/name@1.2.3` or `pi install git:github.com/owner/repo@v1`. Run `pi list`, `pi update --extensions`, `pi update <source>` and `pi remove <source>`. Use `--local` for project declarations. `pi remove` and `pi uninstall` unregister a local directory without deleting its files. For npm and Git they remove the configured package's current managed installation and its marked releases from the selected cache. Save changes outside managed checkouts before uninstalling. Older inactive directories without a release marker remain on disk. Use `-e <source>` for one run and `--offline` to prevent package downloads. Use `--agent-dir <path>` after the package subcommand for a separate installation.
+
+Startup resolves packages from the user settings and trusted projects. An uncached remote package can start npm or git. Review source and dependency metadata before trusting it. Package installs use npm with lifecycle scripts disabled and Git over HTTPS. The managed cache is specific to pi-go. Local packages are never installed or modified. The loader recognizes conventional resource directories and the `pi` manifest's extensions, skills, prompts and themes. Settings may narrow these with filter arrays.
+
+## Extensions
+
+Pass `-e path/to/extension.ts` or `--extension path/to/extension.js` once per module. The Go-hosted runtime supports a subset of Pi's TypeScript extension API. Tests run the upstream `hello.ts`, `protected-paths.ts` and `input-transform.ts` examples unchanged. Pi discovers files in the agent directory's `extensions/` and trusted `.pi/extensions/`. Subdirectories may use `index.ts`, `index.js` or a `package.json` with `pi.extensions`. The `extensions` setting accepts paths and exclusions. `--no-extensions` suppresses automatic extension loading and the MCP, codemode and tool-search built-ins. Explicit `-e` arguments still load, including `-e builtin:mcp`. Review these modules before startup. In an idle terminal session, `/reload` rebuilds extension modules, MCP connections, templates and skills under the original trust decision. A failure during preparation leaves the previous resources active.
+
+At startup, `pi.registerProvider(id, config)` adds chat models to an existing provider or declares a provider using a supported API. `pi.unregisterProvider(id)` removes a registration from that module before initialization finishes. A synchronous `getDefaultModelId()` may recommend an available model. An explicit choice takes priority. To inspect an explicit provider without a model call, run `pi --offline -e ./provider.ts --list-models`.
+
+Only load trusted provider extensions. Provider keys and headers can reference environment variables, which are expanded for requests to the configured endpoint. Changes to an existing account's endpoint require an explicit `models.json` entry. Changes to provider registrations take effect on restart. Custom streaming, OAuth and asynchronous catalog callbacks are unsupported.
+
+Extensions can persist private state with `pi.appendEntry`, bookmark entries with `pi.setLabel`, rename a session and read it through `ctx.sessionManager`. The bridge implements 13 read methods, including `getBranch`, `getEntries`, `getTree` and `getLeafId`. A two-run integration test restores a counter and two bookmarks while keeping the model history empty. Extension entries are stored in session files and can appear in exports. Avoid storing secrets.
+
+Supported operations include `registerCommand` with argument text and `ctx.ui.notify`, RPC command discovery, session startup and shutdown, agent, turn, message and tool event observers, `registerTool`, `defineTool`, basic Type schemas, `input` transformations, `tool_call` blocking, `tool_result` content transforms and immediate promises. Hooks run serially. esbuild bundles relative imports and installed JavaScript dependencies. During full-screen and RPC prompts, extensions can use `ctx.ui.select`, `confirm`, `input`, `editor`, `notify`, `setStatus`, `setWidget` with text lines, `setTitle` and `setEditorText`. The terminal keeps dialog input separate from the prompt draft. RPC clients receive `extension_ui_request` events and answer dialogs with `extension_ui_response` using the request ID and `value`, `confirmed` or `cancelled`. Dialogs release the JavaScript execution timer while waiting for the user. Aborting a prompt or closing stdin ends outstanding dialogs. The bridge has no Node built-ins or asynchronous I/O event loop. Load trusted modules only. Hooks can see prompts and tool data, and are not an operating-system security boundary. RPC user Bash execution is separate from model tool hooks.
+
+## Execution environment
+
+Build `go build ./cmd/pi-env` for the protocol v1 stdio file and command service. The `exec` operation supports `window` and `spill`. Large remote shell results include a path on the execution host to the complete output. Treat the files as potentially sensitive and remove them when finished. The `env` package also provides a multiplexed connection over a caller-supplied duplex stream. Use only a trusted, authenticated transport. The sync token identifies the start of framing and provides no authentication. Use `env.OpenSearch` for a background file index with deferred directories and scoped fuzzy queries. Close the search when done. Use `Connection.ListFiles` for bounded directory traversal with Git ignore rules and per-request cancellation. File operations run with the process user's permissions and require absolute paths. The `exec` operation runs commands with the privileges of the service account and streams stdout and stderr. It supports argv, a shell command, working directory, environment, timeout and cancellation. The service only reads from stdin and writes to stdout.
+
+For SSH, pin the verified host key under the selected alias in a dedicated known-hosts file. Set `Daemon` to an existing remote executable or use `DeployDir` to install a trusted local build automatically. The SDK runs OpenSSH with strict key checking, batch mode and forwarding disabled. The executable and SSH config must be trusted. Set `LoginShell: true` for a POSIX host to start the daemon via `$SHELL -lc` and inherit the login profile. Keep the profile silent on stdout so it does not corrupt protocol frames. Automatic deployment ignores this option on Windows. The OpenSSH integration test uses a loopback server and temporary keys to verify host rejection, reconnect and file transfers.
+
+```go
+remote, err := env.NewSSH(ctx, env.SSHTarget{
+    Host: "build-box", User: "developer",
+    HostKeyAlias: "workstation", KnownHostsFile: knownHosts,
+    Daemon: "/usr/local/bin/pi-env",
+})
+if err != nil {
+    return err
+}
+defer remote.Close()
+tools, err := remote.Tools(ctx, "/home/developer/project", "read", "edit")
+```
+
+For automatic installation, replace the `Daemon` field with `DeployDir: absoluteLocalDirectory`. Use the original package layout under that directory, for example `pi-env-linux-x64/pi-env`, `pi-env-darwin-arm64/pi-env` or `pi-env-windows-x64/pi-env.exe`. Only include builds you trust and want to share with that host. The SSH client detects the remote platform, compares SHA-256 digests on each connection and uploads the matching binary to Pi's per-user tools folder when needed. A failed transfer preserves the old binary. Older versions remain on disk.
+
+Pass `tools` to the agent after checking `err`. Concurrent operations share the connection. When it drops, the interrupted tool returns an error. The next tool can reconnect. No shell command or partial edit is automatically replayed. For direct protocol calls, use `remote.Connect(ctx)` and reopen file handles after reconnecting.
+
+Use `remote.Watch` to follow files across SSH reconnects, or `conn.Watch` for a single daemon connection. Pass absolute paths on the daemon host. Opening returns after the initial scan.
+
+```go
+watcher, err := remote.Watch(ctx, []env.WatchTarget{{
+    Path: "/home/developer/project", Recursive: true,
+    Exclude: env.WatchExclude{Hidden: true, Names: []string{"node_modules"}},
+}}, env.WatchOptions{})
+if err != nil {
+    return err
+}
+defer watcher.Stop()
+for change := range watcher.Changes() {
+    // "paths" lists changed files or subtrees. "overflow" requires a rescan.
+    if change.Kind == "failed" {
+        return change.Err
+    }
+    // Refresh the affected files here.
+}
+```
+
+The default directory budget is 10,000. Windows and known network or FUSE file systems on Linux default to polling every two seconds. Edits undone between snapshots can be missed. Other hosts prefer native notifications with snapshot reconciliation. Connection loss, native fallback or a slow consumer can produce `overflow`. Local tests use the original TypeScript watcher against the Go daemon and the Go client against a loopback OpenSSH connection. See [the reproduction steps](port.md#file-watcher-compatibility).
+
+### Interactive terminals
+
+Use `conn.OpenTerminal(ctx, env.TerminalOptions{CWD: dir, Cols: 100, Rows: 30, OnData: onData})` on a trusted daemon. The same method works on `*env.Remote` over SSH. Omit `Argv` for the user's shell or specify a program and arguments. The callback receives raw terminal bytes and their offset. Return promptly so other requests can progress. Treat terminal control sequences as untrusted output.
+
+Call `term.WriteInput(ctx, data)`, `term.Resize(ctx, cols, rows)` or `term.Foreground(ctx)` to control it. `term.Wait(ctx)` returns the exit code after output delivery. Cancelling just the wait leaves the program running. `term.Close()`, cancelling the opening context or losing the connection ends the terminal. The client never replays input after reconnecting. This implementation uses a Unix PTY or Windows ConPTY. Windows reports an unknown foreground job. Persistent terminals and reattachment remain open.
+
+### Local environment service
+
+Use `env.Start(ctx, executable)` to launch a trusted local daemon or `env.Connect` for an existing duplex stream. Call `conn.Tools(cwd, "read", "edit", "write", "bash")` and pass the result to `pi.New` or `durable.Options.Tools`. Select `powershell` on Windows. Close the connection when finished. The working directory does not restrict filesystem access. Reads and edits are limited to 32 MiB, and remote writes are not atomic.
+
+## Chord document and table synchronization
+
+`chord/replica` reads format 1 snapshots and version 2 log batches from Pi. Use a zero-value `replica.Replica`, then call `Restore(ctx, snapshot)` and `Apply(ctx, batch, endSequence)`. `Get(id)` returns a detached live document. An invalid version, stale edit, truncated stream or checksum failure leaves the prior state unchanged. Replaying a received batch skips previously applied commits.
+
+The in-memory replica supports document creation, base replacement, deltas and retirement. `Schema("owner:table")` returns column definitions, primary keys and indexes. `Row("owner:table", key...)` looks up a detached row in primary key order. Mixed batches can include table definitions, indexes, column edits, upserts, keyed mutations and filtered updates or deletes. If any affected-row count disagrees, the whole batch is discarded. The tests use four gzip fixtures generated with the original TypeScript codecs. SQLite coercion and all migration sequences have yet to be verified. The streaming codecs also expose the raw JSON records for other consumers. The decoder limits each decompressed line to 64 MiB. This package does not connect to a remote server or modify the durable agent database.
+
+## Pi Roam desktop client
+
+Windows users with WebView2 can build a native host for an existing local Pi Roam server.
+
+```powershell
+go build -ldflags "-H=windowsgui" -o bin/pi-app.exe ./cmd/pi-app
+.\bin\pi-app.exe --pi dev
+```
+
+Omit the flag for the default Pi or use `--dir <path>` for a trusted data directory. The window waits for the selected server, verifies the named pipe against the server key, checks the saved sign-in at `/_p4/signed-in` and asks for an owner link only when the sign-in is missing or rejected with HTTP 401. WebView2 keeps the login in local storage for the selected profile. The host verifies the origin again before redeeming a link and rejects redirects. Network errors leave the saved login intact. Server startup and shutdown remain separate. Windows packaging, native macOS windows and the complete host bridge are still pending.
+
+The `roam` Go package exposes `Choose`, `Client.Origin` and `Client.OwnerLink`. Treat owner links as secrets. POSIX clients rely on a private directory and a Unix socket. Long socket paths use Pi's hashed short links in a private `XDG_RUNTIME_DIR/pi` on Linux or the per-user temporary directory on macOS. Pi-go refuses shared directories and leaves unrelated regular files intact. Run the optional Windows WebView2 integration test with `$env:PI_TEST_WEBVIEW = "1"` and `go test -count=1 ./cmd/pi-app`. The tests launch hidden windows in separate processes with two disposable profiles and local HTTP fixtures.
+
+## Code mode
+
+Use `--tools read,grep,codemode` to let the model combine read-only calls in JavaScript. `--tools +codemode` also enables the default shell and file modification tools. Scripts use a fresh QuickJS runtime with a 64 MiB heap and a default two-minute deadline. The tool accepts a JSON object with a `code` string. Nested calls run serially and have the same side effects as direct calls. Only successful scripts persist store changes. Enable this experimental feature only in trusted workspaces.
+
+## Tool schemas
+
+The `schema` package builds JSON Schemas and compiles validators. Use `Check` for strict checks, `Errors` for JSON Pointer locations and `Parse` for coercion on a private copy. Model tool calls are checked before dispatch, including durable tasks and nested codemode calls. Validators support local references. External schema loading is disabled.
+
+## Evaluations
+
+`go build -o bin/pi-evals ./cmd/pi-evals` builds the paired Docker runner. It requires a trusted checkout of the original Pi repository, Docker with Linux containers, a new output directory and a separate evaluation-only `auth.json` outside the build context. The selected images receive the entire auth file read-only. Running these tests can incur model charges. Session artifacts may contain sensitive text.
+
+```sh
+bin/pi-evals --repo ../pi-reference --auth ../eval-auth.json --artifacts ../eval-run --provider openai --model gpt-4o --runs-per-variant 2
+```
+
+The runner builds both original documentation variants, rejects identical image IDs, compares the discovered cases in both images and runs each selected case in a fresh container. Each observation is synced to disk before the next task. The output includes `protocol.json`, `expected-runs.json`, `observations.jsonl`, saved sessions when present and `report.json`. These images run the upstream evaluation harness. The comparison measures the impact of its documentation. The [CLI benchmarks](../benchmarks/README.md) compare Pi with pi-go. Local tests use a simulated Docker command and real Vitest JSON structures.
+
+Use the Go `evals` package to parse discovered cases with `Discover`, build a counterbalanced plan with `Plan`, call `Execute` with your own isolated runner, then call `Summarize` with the original plan and observations. Failed runs are recorded and execution continues unless the context is cancelled. Missing or duplicate observations suppress aggregate pass rates for the affected set. The test fixture compares the plan and schema v3 report against upstream Pi.
+
+## MCP tools
+
+The public [MCP client](../mcp/client.go) lists and calls tools, reads resources, lists URI templates, and lists and renders prompts. List methods follow all pages. Calls and reads return the original JSON result so consumers can preserve binary content and server-specific fields.
+
+```go
+client, err := mcp.Dial(ctx, mcp.Options{
+    URL: endpoint,
+    Watch: mcp.Changes{Prompts: true, Resources: true},
+})
+if err != nil {
+    return err
+}
+defer client.Close()
+prompts, err := client.ListPrompts(ctx)
+```
+
+Import `github.com/gonnafaraway/pi-go/mcp`. The connection lives until `Close` or cancellation of the supplied context. The SDK treats headers and environment overrides as literal strings. A child process inherits its parent's environment. SDK workspace sharing requires `ShareRoots: true`. The CLI configuration default is described below.
+
+Register trusted callbacks by exact method name in `Options.RequestHandlers`. A handler receives a context and raw JSON parameters and returns a JSON result. It can answer an incoming stateful request or one item in a stateless `input_required` response. Handlers can run concurrently. Honor cancellation and avoid calling back into the same client from a handler. Stdio handles server cancellation while an input is pending. Local error details stay out of JSON-RPC replies. `Options.ExtensionResults` maps additional stateless result types to callbacks returning the next `requestState` string. The 16-round limit applies to both kinds of continuation.
+
+Receive from `client.Changes()` and list each flagged catalog again. The channel combines unread changes. On stateless servers the client requests the selected notification types and accepts only those acknowledged for that subscription. A reconnect invalidates acknowledged lists. Older servers can send changes on stdio and active HTTP streams. To track specific resources on a stateless server, set `Options.ResourceSubscriptions` to the exact URIs. Each batch from `client.ResourceUpdates()` lists changed URIs in request order. Read the current contents using `client.ReadResource(ctx, uri)`. The client coalesces duplicates and reports all acknowledged URIs after reconnecting. Dialing an older protocol with this option returns an error.
+
+If a stateless server explicitly rejects a call with header mismatch `-32020`, both the CLI and SDK refresh the tool schemas and retry once if the same tool remains available. Network failures and other error codes do not trigger this retry.
+
+On `notifications/tools/list_changed`, pi-go reloads every page from the affected server. It continues serving the previous complete list until the replacement passes validation. Exclusions, hidden tools and deferred discovery still apply. The stdio client listens between requests. HTTP notifications are handled on active response streams. Stateless servers advertising `tools.listChanged` also get a dedicated `subscriptions/listen` request over stdio or HTTP. The client retries a short-lived subscription after 1, 5 and 30 seconds. On a new acknowledgement it reloads the catalog to recover missed changes. A declined filter stops this subscription.
+
+When a stateful HTTP server supplies event IDs and an answer stream drops, pi-go requests the remaining events with `Last-Event-ID`. It never repeats the tool POST. A missing cursor, expired session or stateless protocol ends the affected call. The reconnect test interrupts a response twice and returns one temporary HTTP 503. It verifies one tool invocation, three resume requests and one final result.
+
+Use `pi mcp add docs --url https://example.com/mcp --bearer-token-env-var DOCS_TOKEN` or `pi mcp add files -- my-server --stdio`. Add `-l` to write project configuration. `pi mcp remove files` removes one entry. Neither operation connects to a server. `pi mcp list --json` connects to enabled servers, skips untrusted project configuration, and exits with an error on connection failure. OAuth client options can be saved but MCP browser sign-in is pending.
+
+Pass `--mcp-config path/to/mcp.json` to connect to trusted stdio or HTTP servers. The file format is `{"mcpServers":{"demo":{"command":"my-server","args":[]}}}`. Servers inherit the environment and run with your permissions. Server tools use names like `mcp__demo__NAME`. By default they are callable inside codemode. Set `exposure` to `direct` to declare them immediately, `deferred` for discovery through `tool_search`, or `hidden` to block them. Use `toolExposure` for exact names or ordered wildcard overrides. Search results remain available on the current session branch. Use `--exclude-tools 'mcp__demo__delete*'` to block calls from both the model and scripts. Use `--no-mcp` or `--no-tools` to prevent server startup. An explicit configuration replaces discovered MCP files. Cancelling a stdio request terminates that server for the rest of the session.
+
+For a remote server use `{"mcpServers":{"docs":{"url":"https://example.com/mcp","headers":{"Authorization":"Bearer ${DOCS_TOKEN}"}}}}`. Configure secrets in environment variables. HTTP redirects are refused. Servers advertising resource support expose `list_mcp_resources`, `list_mcp_resource_templates` and `read_mcp_resource` for text and image content. Each server can specify `timeout` in seconds (default 60). During a tool call, a numeric progress notification with its matching token restarts the idle timer over stdio or HTTP streaming. An earlier caller deadline still applies. The default protocol attempts `initialize` and falls back to `server/discover` on rejection. Set `"protocol":"2026-07-28"` on a server to start with stateless discovery.
+
+Configured MCP servers can ask for `roots/list`. By default this shares the working directory's name and file URI, including with HTTP servers. Set `"shareRoots": false` on a server to withhold it. The client also answers `ping`. Stateless `tools/call`, `resources/read` and `prompts/get` can request these inputs in up to 16 rounds. Each round carries the server's request state and a fresh progress token. Unknown input methods stop the request.
+
+For stateless HTTP, `x-mcp-header` on a string, integer or boolean input property mirrors the value in a `Mcp-Param-*` request header. Nested properties and nullable primitives are supported. Invalid annotations and case-insensitive name collisions exclude the tool. A proxy can log these headers. Avoid putting secrets in annotated parameters.
+
+## Go API
+
+```go
+journal, history, err := pi.OpenSession("") // in memory
+if err != nil { return err }
+tools, err := pi.LocalTools("read,grep,find,ls")
+if err != nil { return err }
+model := pi.Client{
+    HTTP: &http.Client{Timeout: 2 * time.Minute},
+    Provider: "openai", BaseURL: "https://api.openai.com/v1",
+    Key: os.Getenv("OPENAI_API_KEY"), Model: "gpt-4o-mini",
+    System: "Explain the repository.",
+}
+agent := pi.New(model, tools, journal, history)
+return agent.Prompt(ctx, "Find the entry point", func(e pi.Event) {
+    if e.Type == "message_update" { fmt.Print(e.Delta) }
+})
+```
+
+Import `pi "github.com/gonnafaraway/pi-go"`. Supply your own `Model`, `Tools` or `Journal` implementations for alternative transports or storage. Use one goroutine per conversation.
+
+A Go tool can call `pi.ReportToolProgress(ctx, "Indexed 12 files")` before returning from `Execute`. The terminal shows the latest update. SDK callbacks, extension observers, JSON and RPC receive `tool_execution_update` with `toolCallId`, `toolName`, `args` and `partialResult.content`. Only the final result enters the conversation. MCP updates arrive during the call. JavaScript tools can call `onUpdate`, with updates delivered in order when their synchronous invocation settles.
+
+Large shell outputs are truncated to their tail. The full output is retained in a private temporary file and its path is returned to the model. Remove these files when no longer needed, especially if commands printed secrets. In Git working trees, search uses Git to filter ignored untracked files. When Git is unavailable or the directory is outside a worktree, `find` also reads local `.gitignore` files within the search root. Other searches can include ignored files in that case.
+
+`find` matches `src/*.ts` only in the root's `src` directory. Use `**/src/*.ts` to include other directories named `src`. A lowercase pattern ignores case. `grep` accepts a negated glob such as `!*.generated.go` and includes the requested context after the last match. Both tools check for an extra match before reporting that a result limit cut off the output.
