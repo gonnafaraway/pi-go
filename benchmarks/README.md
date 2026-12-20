@@ -12,18 +12,18 @@ node --experimental-transform-types benchmarks/upstream.mjs ../pi-bench ../pi-re
 
 ## Current CLI comparison
 
-The README uses `4d0d3c6` against Pi 1.10.0, Node.js 22.23.2 and Go 1.26.12 on a Ryzen 9 7900X. The [file read](#cli-file-read) and [project repair](#cli-project-repair) runners alternate execution order and use one warm-up followed by 11 processes for each CLI. For [Ubuntu under WSL](#ubuntu-cli-measurements), the executables and fixtures live on the Linux filesystem. The repair task runs `go test` before and after the edit. The measurements include local inference fixtures, shell startup and the compiler when used. They exclude hosted inference time.
+The README uses `1991f15` against Pi 1.10.0, Node.js 22.23.2 and Go 1.26.12 on a Ryzen 9 7900X. The [file read](#cli-file-read) and [project repair](#cli-project-repair) runners alternate execution order and use one warm-up followed by 11 processes for each CLI. For [Ubuntu under WSL](#ubuntu-cli-measurements), the executables and fixtures live on the Linux filesystem. The repair task runs `go test` before and after the edit. The measurements include local inference fixtures, shell startup and the compiler when used. They exclude hosted inference time.
 
 | System | Task | CLI | Median (ms) | All samples (ms) |
 |---|---|---|---:|---|
-| Windows | Read | Pi 1.10.0 | 445.79 | 436.77, 439.95, 441.22, 441.59, 444.68, 445.79, 446.18, 454.83, 459.62, 460.54, 461.78 |
-| Windows | Read | pi-go | 51.32 | 48.69, 49.81, 50.04, 50.27, 50.48, 51.32, 51.38, 51.49, 51.91, 52.89, 53.91 |
-| Windows | Repair | Pi 1.10.0 | 2915.49 | 2833.85, 2856.62, 2874.43, 2884.59, 2915.09, 2915.49, 2926.15, 2936.34, 2975.55, 2978.76, 3012.76 |
-| Windows | Repair | pi-go | 2515.21 | 2417.27, 2419.13, 2463.77, 2495.57, 2501.40, 2515.21, 2520.18, 2550.28, 2559.42, 2568.29, 2631.49 |
-| Ubuntu (WSL) | Read | Pi 1.10.0 | 305.41 | 299.92, 301.36, 302.04, 302.48, 303.46, 305.41, 306.45, 309.27, 315.02, 316.70, 316.81 |
-| Ubuntu (WSL) | Read | pi-go | 34.98 | 33.87, 34.66, 34.86, 34.88, 34.95, 34.98, 35.01, 35.10, 37.50, 37.71, 41.69 |
-| Ubuntu (WSL) | Repair | Pi 1.10.0 | 650.97 | 540.27, 562.09, 639.51, 646.86, 647.34, 650.97, 653.60, 654.14, 655.85, 662.48, 667.56 |
-| Ubuntu (WSL) | Repair | pi-go | 392.26 | 334.86, 363.66, 382.43, 390.18, 391.92, 392.26, 393.76, 393.99, 395.82, 408.25, 408.33 |
+| Windows | Read | Pi 1.10.0 | 363.06 | 356.49, 357.33, 360.61, 360.83, 362.73, 363.06, 364.03, 364.28, 367.08, 369.04, 379.58 |
+| Windows | Read | pi-go | 40.61 | 38.69, 39.14, 40.02, 40.04, 40.33, 40.61, 40.87, 40.90, 41.24, 41.40, 42.33 |
+| Windows | Repair | Pi 1.10.0 | 2339.10 | 2306.03, 2312.49, 2330.49, 2334.28, 2337.05, 2339.10, 2339.24, 2343.27, 2348.30, 2370.21, 2421.13 |
+| Windows | Repair | pi-go | 1987.05 | 1943.57, 1948.88, 1957.01, 1978.90, 1979.96, 1987.05, 1987.67, 1996.25, 2041.03, 2048.19, 2100.07 |
+| Ubuntu (WSL) | Read | Pi 1.10.0 | 243.70 | 240.24, 240.71, 241.07, 241.61, 242.48, 243.70, 243.71, 245.58, 250.02, 251.07, 255.47 |
+| Ubuntu (WSL) | Read | pi-go | 28.77 | 27.64, 28.20, 28.55, 28.59, 28.60, 28.77, 28.77, 28.84, 29.10, 29.41, 29.45 |
+| Ubuntu (WSL) | Repair | Pi 1.10.0 | 502.51 | 493.95, 494.35, 496.10, 499.49, 500.60, 502.51, 503.19, 503.46, 504.14, 507.44, 510.76 |
+| Ubuntu (WSL) | Repair | pi-go | 301.31 | 295.68, 298.35, 299.09, 299.35, 300.86, 301.31, 301.50, 302.16, 302.71, 302.74, 307.09 |
 
 ## Chord list filter
 
