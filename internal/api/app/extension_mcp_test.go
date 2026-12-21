@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 	"github.com/gonnafaraway/pi-go/internal/api/env"
@@ -116,6 +117,14 @@ func TestExtensionMCPRegistration(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer rt.close()
+			// This case exercises replacing a live registration. Without the
+			// barrier session_start may cancel it before the first HTTP request.
+			if flag == "" {
+				if _, timedOut := rt.current.mcpSession.WaitStartup(t.Context(), 5*time.Second); timedOut {
+					t.Fatal("initial registration did not finish")
+				}
+				rt.current.refreshTools()
+			}
 			client := &llm.Client{
 				Provider: "fixture",
 				Model:    "demo",

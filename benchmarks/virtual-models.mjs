@@ -62,7 +62,10 @@ try {
     }
     for (const [label, first, second] of [["Pi to Go", node, go], ["Go to Pi", go, node]]) {
         const profile = join(root, label);
-        const file = join(profile, "session.jsonl");
+        // Pi migrates top-level agent-dir journals before parsing --session on POSIX.
+        // Keep the explicit journal outside the profile in both directions.
+        const file = join(root, label + ".jsonl");
+        let sessionId;
         await mkdir(profile);
         await writeFile(join(profile, "models.json"), JSON.stringify({ providers }));
         requests.length = 0;
@@ -74,6 +77,12 @@ try {
             proc.child.stdin.end();
             const { stdout } = await proc;
             assert.equal(stdout.trim(), "ok", label);
+            const firstLine = (await readFile(file, "utf8")).split("\n", 1)[0];
+            const header = JSON.parse(firstLine);
+            assert.equal(header.type, "session");
+            assert.ok(header.id);
+            if (turn === 0) sessionId = header.id;
+            else assert.equal(header.id, sessionId, "session replaced during " + label);
         }
         assert.deepEqual(requests, [["fast", "Bearer fast-key", "user"], ["deep", "Bearer deep-key", "tool"],
             ["fast", "Bearer fast-key", "user"]], label);

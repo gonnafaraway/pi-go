@@ -27,7 +27,7 @@ The README uses `0b0452d` against Pi 1.10.0, Node.js 22.23.2 and Go 1.26.12 on a
 
 ## Virtual model handoff
 
-Run `node benchmarks/virtual-models.mjs <npm-prefix> <go-binary>` with Pi 1.10.0 installed under the prefix. One isolated extension selects two loopback providers with distinct test credentials. Each CLI starts a session and the other resumes it. Both directions must produce one model selection, three physical replies (fast, deep, fast) and three successive state entries. The provider omits usage to exercise replay of these responses in Pi.
+Run `node benchmarks/virtual-models.mjs <npm-prefix> <go-binary>` with Pi 1.10.0 installed under the prefix. One isolated extension selects two loopback providers with distinct test credentials. Each CLI starts a session and the other resumes it with the same session ID. Keep explicit test journals outside the agent directory. Pi moves top-level JSONL files into its sessions directory on POSIX before handling the requested path. Both directions must produce one model selection, three physical replies (fast, deep, fast) and three successive state entries. The provider omits usage to exercise replay of these responses in Pi.
 
 ## MCP configuration compatibility
 
