@@ -178,7 +178,7 @@ func padLines(value string, padding int) string {
 func (s *screen) conversationView(bar, line, footer string) tea.View {
 	e := &s.extensions
 	display := s.options.Display
-	parts := []string{bar, padLines(s.transcriptView(), display.OutputPadding), line}
+	parts := []string{bar, s.viewportText(), line}
 	parts = append(parts, e.above...)
 	parts = append(parts, padLines(s.editor.View(), display.EditorPadding))
 	parts = append(parts, e.below...)

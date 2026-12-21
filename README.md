@@ -122,7 +122,7 @@ These checks cover the `main` branch. For the features in the latest tagged buil
 | [Chord sync](docs/guide.md#chord-document-and-table-synchronization) | Go and Pi read each other's folder backups on Windows and Linux. **30 recovery plans, 14 upload scenarios and 6 retry schedules** matched, including lost acknowledgements and conflicts. The Radius adapter matched **25 HTTP exchanges** with Pi Roam on a local server. Conflicting edits survived a restart in separate backups. |
 | [Process pipes](docs/guide.md#process-pipes) | Pi's original client round-tripped **5 MiB** of binary input on Windows and Linux with separate stderr, ordered EOF and cancellation. |
 | [Persistent terminals](docs/guide.md#interactive-terminals) | Pi's client reconnected after daemon exit on **Windows and Linux**. Two readers followed the same process, with up to **4 MiB** of replay per terminal. |
-| [Terminal](docs/guide.md) | **90 keybinding actions**, clickable Markdown links and file previews with all **62 path-to-language mappings** from Pi. |
+| [Terminal](docs/guide.md) | **90 keybinding actions**, drag-to-copy, a draggable scrollbar, clickable Markdown links and file previews with all **62 path-to-language mappings** from Pi. |
 | [Pi Roam for Windows](docs/guide.md) | **9 WebView2 launches** across two isolated profiles tested saved sign-in, renewal, denied links and redirects. |
 | [Durable tasks](docs/guide.md#durable-go-sdk) | [1,000 suspended conversations](durable/scheduler_test.go) held **0 active workers**. One matching signal resumed one conversation. SQLite and JSONL tests also cover restart and notification delivery. |
 

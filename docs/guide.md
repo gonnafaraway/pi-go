@@ -61,6 +61,17 @@ pi --mode json -p "Inspect the failing tests"
 
 ## Interactive terminal
 
+The fullscreen terminal saves four additional preferences through `/settings`.
+
+| Setting | Default | Behavior |
+| --- | --- | --- |
+| `fullscreenScrollbar` | `auto` | Scrolling reveals the bar for one second. Drag the thumb or click the track. `always` reserves one column and `hidden` removes the bar. |
+| `fullscreenCopyOnSelect` | `true` | Drag across transcript text to copy on release. When disabled, select and press Ctrl+C to copy. Clipboard access uses the same local or OSC 52 path as `/copy`. |
+| `fullscreenExitOutput` | `transcript` | The normal terminal receives the visible conversation text on exit. Choose `resume-hint` to print only the command for reopening a saved session. Drafts and dialogs are omitted. |
+| `terminal.showTerminalProgress` | `false` | Requests an indeterminate progress bar during work on terminals that support it. |
+
+After a live compaction the notice above retained messages shows the pre-compaction token count. The summary follows those messages. Open `/tree` to see the full history.
+
 The transcript renders headings, nested lists, checkboxes, tables, quotations, links, emphasis and fenced code. On terminals with hyperlink support, Markdown links open through OSC 8. Set `terminal.hyperlinks` to `true`, `false` or `"auto"`. Automatic detection honors `PI_HYPERLINKS=1` and `PI_HYPERLINKS=0`. Unknown terminals, screen and tmux default to visible URLs. Set `markdown.showLinkUrls` to keep URLs visible even for clickable links. `markdown.codeBlockIndent` defaults to two spaces and accepts an empty string. Markdown image references show their label. The terminal never fetches a remote image from a Markdown link. Attached PNG, JPEG, GIF and WebP images use terminal graphics when available. Bubble Tea detects Kitty, iTerm2 and Sixel support and falls back to Unicode half-blocks. The viewport decodes images only while visible, clips them to the transcript and releases offscreen pixels. Search uses text markers. The protocol tests inspect all four output formats in memory. The default width is 60 cells. Change `terminal.showImages` and `terminal.imageWidthCells` in `settings.json` or use `/settings`. The renderer limits previews to 100 columns and 20 rows and shows a placeholder for invalid or oversized images.
 
 Use `--models 'openai/gpt-*:low,google/gemini-*:high'` or the `enabledModels` settings array to scope model cycling. Ctrl+P moves forward and Ctrl+Shift+P moves back in full-screen mode. The RPC command `cycle_model` uses the same order. An explicit `--model` wins at startup. Exact IDs, including bracketed names, take precedence over patterns. Use `provider/id` to disambiguate a shared ID. For nested IDs such as `openrouter/team/model` use `openrouter/**`. If a custom model is unknown and `--thinking` is explicit, a suffix such as `:high` remains part of its ID.
@@ -457,7 +468,18 @@ Use `conn.OpenProcess(ctx, env.ProcessOptions{CWD: dir, Argv: argv, OnStdout: on
 
 Call `p.WriteInput(ctx, data)` to queue bytes, then `p.CloseStdin(ctx)` to send EOF after the queue drains. Use `p.Wait(ctx)` for the exit code after output delivery. Cancelling just the wait leaves the program running. Calling `p.Close()`, cancelling the opening context or losing the connection ends the process group. A reconnect never repeats an earlier command or replays stdin. Windows requires a working job object for this implementation.
 
-### Interactive terminals
+### Interactive terminal
+
+The fullscreen terminal saves four additional preferences through `/settings`.
+
+| Setting | Default | Behavior |
+| --- | --- | --- |
+| `fullscreenScrollbar` | `auto` | Scrolling reveals the bar for one second. Drag the thumb or click the track. `always` reserves one column and `hidden` removes the bar. |
+| `fullscreenCopyOnSelect` | `true` | Drag across transcript text to copy on release. When disabled, select and press Ctrl+C to copy. Clipboard access uses the same local or OSC 52 path as `/copy`. |
+| `fullscreenExitOutput` | `transcript` | The normal terminal receives the visible conversation text on exit. Choose `resume-hint` to print only the command for reopening a saved session. Drafts and dialogs are omitted. |
+| `terminal.showTerminalProgress` | `false` | Requests an indeterminate progress bar during work on terminals that support it. |
+
+After a live compaction the notice above retained messages shows the pre-compaction token count. The summary follows those messages. Open `/tree` to see the full history.s
 
 Use `conn.OpenTerminal(ctx, env.TerminalOptions{CWD: dir, Cols: 100, Rows: 30, OnData: onData})` on a trusted daemon. The same method works on `*env.Remote` over SSH. Omit `Argv` for the user's shell or specify a program and arguments. The callback receives raw terminal bytes and their offset. Return promptly so other requests can progress. Treat terminal control sequences as untrusted output.
 

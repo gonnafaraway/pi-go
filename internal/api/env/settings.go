@@ -26,6 +26,9 @@ type settings struct {
 	EditorPaddingX             int
 	OutputPad                  *int
 	FullscreenWheelScrollLines json.RawMessage
+	FullscreenScrollbar        string
+	FullscreenExitOutput       string
+	FullscreenCopyOnSelect     *bool
 	ShowHardwareCursor         *bool
 	Markdown                   struct {
 		CodeBlockIndent *string
@@ -44,9 +47,10 @@ type settings struct {
 	HideThinkingBlock       bool
 	CollapseChangelog       bool
 	Terminal                struct {
-		Hyperlinks      json.RawMessage
-		ShowImages      *bool
-		ImageWidthCells int
+		ShowTerminalProgress bool
+		Hyperlinks           json.RawMessage
+		ShowImages           *bool
+		ImageWidthCells      int
 	}
 	AutocompleteMaxVisible int
 	DoubleEscapeAction     string

@@ -15,7 +15,7 @@ func TestLiveCompaction(t *testing.T) {
 		s.transcript.WriteString("discarded text")
 		result := &agent.Compaction{
 			Summary:      "new summary",
-			TokensBefore: 999,
+			TokensBefore: 1234567,
 			Kept:         []agent.Message{{Role: "user", Content: agent.Text("retained text")}},
 			Usage:        &agent.Usage{Cost: &agent.Cost{Total: 0.125}},
 		}
@@ -25,18 +25,15 @@ func TestLiveCompaction(t *testing.T) {
 			s.Update(finished{compaction: result})
 		}
 		got := s.transcript.String()
-		if strings.Contains(got, "discarded") || !strings.Contains(got, "999") || !strings.Contains(got, "$0.125000") ||
-			!strings.Contains(
-				got,
-				"/tree",
-			) || !strings.Contains(got, "retained text") || !strings.Contains(got, "new summary") ||
-			strings.Index(
-				got,
-				"retained text",
-			) > strings.Index(
-				got,
-				"new summary",
-			) || s.editor.Value() != "draft" || len(s.history) != 1 {
+		for _, want := range []string{"1,234,567 tokens", "$0.125000", "/tree", "retained text", "new summary"} {
+			if !strings.Contains(got, want) {
+				t.Fatalf("missing %q in %s", want, got)
+			}
+		}
+		wrongOrder := strings.Index(got, "retained text") > strings.Index(got, "new summary")
+		if strings.Contains(got, "discarded") || wrongOrder ||
+			s.editor.Value() != "draft" ||
+			len(s.history) != 1 {
 			t.Fatal(got)
 		}
 		result.Kept = nil

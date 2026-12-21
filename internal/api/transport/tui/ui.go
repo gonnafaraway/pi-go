@@ -42,6 +42,8 @@ type Resources interface {
 }
 
 type screen struct {
+	scrollbar               scrollbar
+	selection               textSelection
 	themeFiles              func() []string
 	hookMu                  sync.Mutex
 	hookCancel              context.CancelFunc
@@ -135,7 +137,10 @@ func Run(
 	cancel()
 	s.hookMu.Lock()
 	defer s.hookMu.Unlock()
-	return errors.Join(err, s.startupErr)
+	if err != nil || s.startupErr != nil {
+		return errors.Join(err, s.startupErr)
+	}
+	return s.exitOutput(out)
 }
 
 func newScreen(ctx context.Context, o env.Options, c *chat.Chat, log *session.Log, models chat.ModelControl) *screen {
@@ -177,6 +182,7 @@ func newScreen(ctx context.Context, o env.Options, c *chat.Chat, log *session.Lo
 }
 
 func (s *screen) restore() {
+	s.selection = textSelection{}
 	s.transcript.Reset()
 	clear(s.fileCalls)
 	s.pictures = nil
@@ -214,7 +220,12 @@ func (s *screen) Init() tea.Cmd {
 
 func (s *screen) resize(w, h int) {
 	s.width = max(12, w)
-	s.view.SetWidth(s.width - 2*s.options.Display.OutputPadding)
+	width := s.width - 2*s.options.Display.OutputPadding
+	if s.options.Display.Scrollbar == "always" {
+		width--
+	}
+	s.view.SetWidth(width)
+	s.selection = textSelection{}
 	s.height = h
 	s.layoutWidgets()
 	s.resizeDialog()
@@ -335,7 +346,7 @@ func (s *screen) activity(e agent.Event) {
 	}
 }
 
-func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+func (s *screen) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if s.extensions.dialog != nil {
 		switch msg.(type) {
 		case tea.KeyPressMsg, tea.PasteMsg, tea.MouseWheelMsg:
@@ -399,7 +410,7 @@ func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if v.err != nil {
 			s.status = "Clipboard unavailable: " + safe(v.err.Error())
 		} else {
-			s.status = "Copied last agent message"
+			s.status = "Copied to clipboard"
 		}
 		return s, nil
 	case completionResult:
@@ -486,6 +497,14 @@ func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (s *screen) View() tea.View {
+	v := s.renderView()
+	if s.options.Display.TerminalProgress && s.cancel != nil {
+		v.ProgressBar = tea.NewProgressBar(tea.ProgressBarIndeterminate, 0)
+	}
+	return v
+}
+
+func (s *screen) renderView() tea.View {
 	if s.extensions.dialog != nil {
 		return s.dialogView()
 	}

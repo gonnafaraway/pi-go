@@ -68,6 +68,10 @@ func (s *screen) openSettings() {
 		wheel = strconv.Itoa(d.WheelLines)
 	}
 	add("fullscreenWheelScrollLines", "Wheel scroll lines", wheel)
+	add("fullscreenScrollbar", "Scrollbar", d.Scrollbar)
+	add("fullscreenExitOutput", "On exit", d.ExitOutput)
+	toggle("fullscreenCopyOnSelect", "Copy on select", d.CopyOnSelect)
+	toggle("terminal.showTerminalProgress", "Terminal progress", d.TerminalProgress)
 	toggle("markdown.showLinkUrls", "Show link URLs", d.ShowLinkURLs)
 	add("autocompleteMaxVisible", "Completion rows", strconv.Itoa(s.completionRows()))
 	theme := s.options.Theme
@@ -216,6 +220,22 @@ func (s *screen) updateSetting(key string) {
 		next := cycle(s.options.Display.OutputPadding, 0, 1)
 		value = next
 		apply = func() { s.options.Display.OutputPadding = next; s.resize(s.width, s.height) }
+	case "fullscreenScrollbar":
+		next := cycle(s.options.Display.Scrollbar, "auto", "always", "hidden")
+		value = next
+		apply = func() { s.options.Display.Scrollbar = next; s.scrollbar = scrollbar{}; s.resize(s.width, s.height) }
+	case "fullscreenExitOutput":
+		next := cycle(s.options.Display.ExitOutput, "transcript", "resume-hint")
+		value = next
+		apply = func() { s.options.Display.ExitOutput = next }
+	case "fullscreenCopyOnSelect":
+		on := !s.options.Display.CopyOnSelect
+		value = on
+		apply = func() { s.options.Display.CopyOnSelect = on }
+	case "terminal.showTerminalProgress":
+		on := !s.options.Display.TerminalProgress
+		value = on
+		apply = func() { s.options.Display.TerminalProgress = on }
 	case "fullscreenWheelScrollLines":
 		next := cycle(s.options.Display.WheelLines, 0, 1, 2, 3, 5, 10, 20, 50, 100)
 		value = next

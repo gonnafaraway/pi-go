@@ -9,22 +9,36 @@ import (
 // DisplayOptions contains the resolved screen settings. Zero wheel lines and
 // nil hyperlinks defer to the terminal. An empty code indent is meaningful.
 type DisplayOptions struct {
-	EditorPadding  int
-	OutputPadding  int
-	WheelLines     int
-	HardwareCursor bool
-	Hyperlinks     *bool
-	CodeIndent     string
-	ShowLinkURLs   bool
+	Scrollbar        string
+	ExitOutput       string
+	CopyOnSelect     bool
+	TerminalProgress bool
+	EditorPadding    int
+	OutputPadding    int
+	WheelLines       int
+	HardwareCursor   bool
+	Hyperlinks       *bool
+	CodeIndent       string
+	ShowLinkURLs     bool
 }
 
 func (cfg settings) display() DisplayOptions {
 	d := DisplayOptions{
-		EditorPadding:  max(0, min(3, cfg.EditorPaddingX)),
-		OutputPadding:  1,
-		HardwareCursor: os.Getenv("PI_HARDWARE_CURSOR") == "1",
-		CodeIndent:     "  ",
-		ShowLinkURLs:   cfg.Markdown.ShowLinkURLs,
+		Scrollbar:        "auto",
+		ExitOutput:       "transcript",
+		CopyOnSelect:     cfg.FullscreenCopyOnSelect == nil || *cfg.FullscreenCopyOnSelect,
+		TerminalProgress: cfg.Terminal.ShowTerminalProgress,
+		EditorPadding:    max(0, min(3, cfg.EditorPaddingX)),
+		OutputPadding:    1,
+		HardwareCursor:   os.Getenv("PI_HARDWARE_CURSOR") == "1",
+		CodeIndent:       "  ",
+		ShowLinkURLs:     cfg.Markdown.ShowLinkURLs,
+	}
+	if cfg.FullscreenScrollbar == "always" || cfg.FullscreenScrollbar == "hidden" {
+		d.Scrollbar = cfg.FullscreenScrollbar
+	}
+	if cfg.FullscreenExitOutput == "resume-hint" {
+		d.ExitOutput = cfg.FullscreenExitOutput
 	}
 	if cfg.OutputPad != nil && *cfg.OutputPad == 0 {
 		d.OutputPadding = 0

@@ -100,7 +100,7 @@ func TestDisplayDefaults(t *testing.T) {
 	}
 	d := o.Display
 	if d.CodeIndent != "  " || !d.HardwareCursor || d.OutputPadding != 1 || d.EditorPadding != 0 || d.WheelLines != 0 ||
-		d.Hyperlinks != nil {
+		d.Hyperlinks != nil || d.Scrollbar != "auto" || d.ExitOutput != "transcript" || !d.CopyOnSelect || d.TerminalProgress {
 		t.Fatal(d)
 	}
 }

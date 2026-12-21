@@ -84,7 +84,7 @@ func TestImageViewport(t *testing.T) {
 	s.resize(100, 40)
 	s.redrawCompaction(&agent.Compaction{Kept: []agent.Message{m}, Summary: "summary"})
 	view = s.View()
-	if len(view.Images) != 1 || view.Images[0].Y != 4 {
+	if len(view.Images) != 1 || view.Images[0].Y != 10 {
 		t.Fatal("compaction offset", view.Images)
 	}
 	s.restore()
