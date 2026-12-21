@@ -355,6 +355,8 @@ The directory test also exchanges per-device bookmarks with Pi's `FileSyncStateS
 
 Run `go test -count=1 -run TestFlushScheduleAgainstPi ./chord/replica` with the same environment to compare Pi's [scheduler on a virtual clock](chord-scheduler.mjs) with Go's `testing/synctest`. All six schedules matched on Windows and Ubuntu under WSL. An unavailable remote received six attempts over a minute with 600 urgent commits. Separate Go tests cover urgency during an upload and eight concurrent callers waiting for the same final result.
 
+Run `go test -count=1 -run TestBackup ./chord/replica` to exercise conflict recovery. Two devices write the same session. The test reopens the second device's bookmarks from disk, uploads its next batch to the conflict copy, checks that the original slots did not change and restores the copy. Additional cases cover failure before writing a copy pointer, deletion, a missing or invalid target, a repeated reset and a permanent refusal.
+
 ### Radius backup transport
 
 With `PI_TEST_PI_SOURCE` set, run `go test -count=1 -run TestRadiusWire ./chord/radius`. A local HTTP server records the same 25 exchanges for Go and [Pi Roam's original RadiusSyncRemote](chord-radius.mjs) on Windows and Ubuntu under WSL. It compares methods, escaped URLs, the protocol header, a rotating test bearer, content types, bodies and decoded results. Cases include malformed input, missing bodies, conflicts, pagination, metadata and deletion. The other Go tests check streaming before EOF, cancellation and credential isolation on redirects. These tests use no live Radius account.

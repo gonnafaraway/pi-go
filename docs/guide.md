@@ -479,6 +479,12 @@ An acknowledged slot advances the bookmark before `Trim` runs. A retry recognize
 
 Use `NewFlushScheduler` with a `Flush` callback that calls `Upload`. Return errors for transient failures and handle permanent outcomes in the callback. Call `Notify(false)` after each commit or `Notify(true)` for an urgent save. The default delays are 5 seconds and 200 ms. Failed attempts retry after 1, 2, 4 and then up to 60 seconds, even if edits keep arriving. A commit during an upload retains its original deadline. Before releasing the store, call `Close` from outside the callbacks. It waits for the current upload and attempts a final flush.
 
+### Scheduled backups with conflict copies
+
+For Pi Roam's backup policy, use `StartBackup` instead of scheduling calls to `Upload` yourself. Pass the session ID, device, outbox, remote and a per-target local bookmark directory in `BackupOptions`. The optional `Report` callback receives transitions and the acknowledged head. Call `Committed(urgent)` after each transaction, `UploadNow(ctx)` for a manual save, `Close` to finish or `Stop` to leave pending edits in the outbox. Keep the parent context alive until shutdown.
+
+An empty target causes one restart from the beginning. When another device has continued the original session, the backup writes copy metadata, records `<session>.copy` locally and uploads to `<session>.<eight hex digits>`. The next process resumes that copy. Supply a snapshot exporter if local history has been trimmed. A second conflict, a local history gap or a permanent refusal stops the backup and keeps the remaining edits. Resolve the cause before starting another backup.
+
 ### Radius backup transport
 
 Use `chord/radius.Remote` in place of the shared directory for `Pull` and `Uploader.Remote`. Supply an `Access` callback that returns a trusted gateway, server ID and bearer for each request. Set `Uploader.Device` to that server ID. Radius records the server identity on the slot. Keep the bookmark folder local and separate for each target. This SDK does not read CLI credentials or start backups on its own.
