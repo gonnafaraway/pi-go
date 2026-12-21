@@ -8,7 +8,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
 const [root, binary] = process.argv.slice(2);
-assert(root && binary, "Pass the Pi source checkout and the pi-env binary");
+assert(root && binary, "Pass the Pi source checkout and the pi executable");
 const file = path => pathToFileURL(resolve(root, "packages", path)).href;
 registerHooks({
     resolve(id, context, next) {

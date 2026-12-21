@@ -3,7 +3,7 @@
 Run `make bench` at the module root, or run the Go command below. For comparison, point the Node runner at an isolated npm directory and an upstream source checkout. Measurements require no provider keys or external network access. The CLI test uses a loopback server.
 
 ```sh
-go test -run '^$' -bench 'Benchmark(AgentTurn|Replay|CatalogSearch)$' -benchmem -benchtime=350ms -count=3 ./sdk/agent ./internal/api/domain/chord/delta ./internal/api/domain/catalog
+go test -run '^$' -bench 'Benchmark(AgentTurn|Replay|CatalogSearch)$' -benchmem -benchtime=350ms -count=3 ./sdk/agent ./internal/domain/chord/delta ./internal/domain/catalog
 npm install --prefix ../pi-bench --ignore-scripts --save-exact @earendil-works/pi-agent-core@1.10.0 @earendil-works/pi-ai@1.10.0
 git clone https://github.com/earendil-works/pi ../pi-reference
 git -C ../pi-reference checkout b26feb748c83e678aecd1945bf9706cde0b2b278
@@ -12,18 +12,18 @@ node --experimental-transform-types benchmarks/upstream.mjs ../pi-bench ../pi-re
 
 ## Current CLI comparison
 
-The README uses `5f51bce` against Pi 1.10.0, Node.js 22.23.2 and Go 1.26.12 on a Ryzen 9 7900X. The [file read](#cli-file-read) and [project repair](#cli-project-repair) runners alternate execution order and use one warm-up followed by 11 processes for each CLI. For [Ubuntu under WSL](#ubuntu-cli-measurements), the executables and fixtures live on the Linux filesystem. The repair task runs `go test` before and after the edit. The measurements include local inference fixtures, shell startup and the compiler when used. They exclude hosted inference time.
+The README uses `5da563c` against Pi 1.10.0, Node.js 22.23.2 and Go 1.26.12 on a Ryzen 9 7900X. The [file read](#cli-file-read) and [project repair](#cli-project-repair) runners alternate execution order and use one warm-up followed by 11 processes for each CLI. For [Ubuntu under WSL](#ubuntu-cli-measurements), the executables and fixtures live on the Linux filesystem. The repair task runs `go test` before and after the edit. The measurements include local inference fixtures, shell startup and the compiler when used. They exclude hosted inference time.
 
 | System | Task | CLI | Median (ms) | All samples (ms) |
 |---|---|---|---:|---|
-| Windows | Read | Pi 1.10.0 | 369.97 | 361.43, 365.42, 365.45, 365.96, 367.35, 369.97, 371.29, 371.48, 374.10, 378.51, 379.24 |
-| Windows | Read | pi-go | 41.83 | 39.95, 41.20, 41.21, 41.45, 41.61, 41.83, 42.36, 42.56, 42.81, 42.89, 43.59 |
-| Windows | Repair | Pi 1.10.0 | 2375.46 | 2331.54, 2336.47, 2357.82, 2366.86, 2372.04, 2375.46, 2375.80, 2381.73, 2386.69, 2423.44, 2425.25 |
-| Windows | Repair | pi-go | 2017.42 | 1977.12, 2006.67, 2008.02, 2009.06, 2014.04, 2017.42, 2023.09, 2030.97, 2040.77, 2062.52, 2090.27 |
-| Ubuntu (WSL) | Read | Pi 1.10.0 | 254.64 | 252.88, 253.02, 253.53, 253.87, 254.34, 254.64, 254.93, 255.73, 256.65, 262.64, 265.21 |
-| Ubuntu (WSL) | Read | pi-go | 31.46 | 30.95, 31.17, 31.30, 31.33, 31.38, 31.46, 31.72, 32.58, 32.63, 32.81, 32.96 |
-| Ubuntu (WSL) | Repair | Pi 1.10.0 | 524.70 | 520.56, 521.55, 524.03, 524.22, 524.62, 524.70, 524.80, 525.76, 528.38, 530.44, 532.27 |
-| Ubuntu (WSL) | Repair | pi-go | 320.81 | 317.40, 317.99, 318.13, 318.75, 319.90, 320.81, 321.09, 321.77, 324.62, 325.03, 328.26 |
+| Windows | Read | Pi 1.10.0 | 389.17 | 382.69, 384.63, 385.90, 386.92, 387.84, 389.17, 392.44, 396.61, 412.59, 421.39, 426.00 |
+| Windows | Read | pi-go | 49.20 | 46.79, 46.83, 47.06, 48.26, 48.75, 49.20, 49.56, 52.10, 52.77, 55.54, 65.49 |
+| Windows | Repair | Pi 1.10.0 | 2553.07 | 2446.99, 2501.06, 2515.19, 2534.28, 2540.41, 2553.07, 2556.50, 2609.53, 2627.86, 2647.25, 2673.34 |
+| Windows | Repair | pi-go | 2180.22 | 2108.20, 2124.56, 2129.84, 2143.03, 2176.26, 2180.22, 2225.31, 2247.37, 2270.16, 2283.01, 2290.34 |
+| Ubuntu (WSL) | Read | Pi 1.10.0 | 271.98 | 258.27, 261.16, 268.18, 269.56, 270.67, 271.98, 273.32, 275.40, 280.70, 283.67, 314.78 |
+| Ubuntu (WSL) | Read | pi-go | 31.35 | 29.71, 30.65, 31.02, 31.20, 31.27, 31.35, 31.44, 31.98, 32.46, 32.81, 34.45 |
+| Ubuntu (WSL) | Repair | Pi 1.10.0 | 586.74 | 555.63, 556.48, 571.60, 584.20, 585.51, 586.74, 588.62, 612.51, 634.72, 638.62, 653.55 |
+| Ubuntu (WSL) | Repair | pi-go | 359.31 | 330.24, 330.81, 343.89, 355.56, 358.29, 359.31, 360.80, 362.41, 363.09, 375.09, 392.49 |
 
 ## Virtual model handoff
 
@@ -31,25 +31,25 @@ Run `node benchmarks/virtual-models.mjs <npm-prefix> <go-binary>` with Pi 1.10.0
 
 ## MCP configuration compatibility
 
-`TestRegistrationValidation` checks 44 stdio, HTTP, exposure, timeout and OAuth fixtures. With `PI_TEST_PI_NPM` pointing to the Pi 1.10.0 installation directory, run `go test -count=1 -v ./internal/api/integration/external/mcp -run TestRegistrationValidation`. [The reference runner](mcp-config.mjs) passes the same JSON to Pi's `validateMcpServerConfig`. All 44 accept or reject decisions agreed. This test opens no connections. It excludes provider credential delegation, mixed transports and timeouts above the Go limit of 24 hours.
+`TestRegistrationValidation` checks 44 stdio, HTTP, exposure, timeout and OAuth fixtures. With `PI_TEST_PI_NPM` pointing to the Pi 1.10.0 installation directory, run `go test -count=1 -v ./internal/integration/external/mcp -run TestRegistrationValidation`. [The reference runner](mcp-config.mjs) passes the same JSON to Pi's `validateMcpServerConfig`. All 44 accept or reject decisions agreed. This test opens no connections. It excludes provider credential delegation, mixed transports and timeouts above the Go limit of 24 hours.
 
 ## MCP output compatibility
 
-`PI_TEST_PI_SOURCE=../pi-reference go test ./internal/api/integration/external/mcp -run '^TestModelContentAgainstPi$' -count=1` executes [the reference converters](mcp-output.mjs) from the pinned Pi checkout. Seven inputs cover an audio placeholder and unknown blocks, resource links, textual blobs, binary files, the exact 20 KiB boundary, multibyte text with images, and trailing newlines. Tests compare model-facing blocks and saved bytes. The paired run keeps all files in memory. Separate Go tests check local file permissions, write failures and ordered extension hooks.
+`PI_TEST_PI_SOURCE=../pi-reference go test ./internal/integration/external/mcp -run '^TestModelContentAgainstPi$' -count=1` executes [the reference converters](mcp-output.mjs) from the pinned Pi checkout. Seven inputs cover an audio placeholder and unknown blocks, resource links, textual blobs, binary files, the exact 20 KiB boundary, multibyte text with images, and trailing newlines. Tests compare model-facing blocks and saved bytes. The paired run keeps all files in memory. Separate Go tests check local file permissions, write failures and ordered extension hooks.
 
 ## Chord pages and text expressions
 
-With `PI_TEST_PI_SOURCE` pointing to the pinned Pi checkout, run `go test -count=1 -v -run 'PageAgainstPiSQLite|ReplacePrefixAgainstSQLite' ./internal/api/usecase/replica`. The [Node fixture](chord-page.mjs) runs Pi's `TableSql` and `readPage` with SQLite. The same 15 rows, four filters including the unfiltered case, two directions and a limit of three produced 24 identical pages including the continuation tokens. Every continuation from Go was consumed by Pi. A separate set of seven subjects and five prefixes checks SQLite's treatment of NULL, zero bytes and Unicode in `substr`.
+With `PI_TEST_PI_SOURCE` pointing to the pinned Pi checkout, run `go test -count=1 -v -run 'PageAgainstPiSQLite|ReplacePrefixAgainstSQLite' ./internal/usecase/replica`. The [Node fixture](chord-page.mjs) runs Pi's `TableSql` and `readPage` with SQLite. The same 15 rows, four filters including the unfiltered case, two directions and a limit of three produced 24 identical pages including the continuation tokens. Every continuation from Go was consumed by Pi. A separate set of seven subjects and five prefixes checks SQLite's treatment of NULL, zero bytes and Unicode in `substr`.
 
 ## Chord list filter
 
 `BenchmarkInArrayScan` compiles a 512-element integer condition and filters 4,096 rows, including 512 matches. The old loop compared every candidate against the list. Lists longer than eight values now use a hash index. On Windows amd64 with Go 1.26.12 and the same Ryzen 9 7900X, the median fell from 8,535,967 to 86,986 ns per scan. Bytes allocated per scan grew from 64 to 27,384. This measures a local table operation within Go.
 
 ```sh
-go test ./internal/api/usecase/replica -run '^$' -bench '^BenchmarkInArrayScan$' -benchmem -count=7 -benchtime=250ms
+go test ./internal/usecase/replica -run '^$' -bench '^BenchmarkInArrayScan$' -benchmem -count=7 -benchtime=250ms
 ```
 
-To reproduce the baseline, copy only `internal/api/usecase/replica/filter_benchmark_test.go` into a checkout of `4d0d3c6`. The samples below include the cost of constructing the index.
+To reproduce the baseline, copy only `internal/usecase/replica/filter_benchmark_test.go` into a checkout of `4d0d3c6`. The samples below include the cost of constructing the index.
 
 | Revision | Samples in ns/op |
 |---|---|
@@ -77,7 +77,7 @@ The tables below retain earlier runs, including their original revision numbers.
 
 ## Chord synchronization fixtures
 
-Run `node --experimental-transform-types benchmarks/chord-sync.mjs ../pi-reference` from the repository root with the pinned Pi checkout. The script imports the original Chord encoder and decoder, resolves the two workspace dependencies from that same checkout, verifies all four round trips and rewrites the binary fixtures in `internal/api/usecase/replica/testdata`. Run `go test -count=1 ./internal/api/usecase/replica` to check snapshot import, incremental edits, retransmission and rejected input. The mixed table and document fixtures include two commits. Tests exercise composite keys, JSON cell versions, column edits, filtered changes and rollback on a mismatched write count.
+Run `node --experimental-transform-types benchmarks/chord-sync.mjs ../pi-reference` from the repository root with the pinned Pi checkout. The script imports the original Chord encoder and decoder, resolves the two workspace dependencies from that same checkout, verifies all four round trips and rewrites the binary fixtures in `internal/usecase/replica/testdata`. Run `go test -count=1 ./internal/usecase/replica` to check snapshot import, incremental edits, retransmission and rejected input. The mixed table and document fixtures include two commits. Tests exercise composite keys, JSON cell versions, column edits, filtered changes and rollback on a mismatched write count.
 
 ## CLI file read
 
@@ -208,6 +208,19 @@ The main README uses the run on `7de2f38`. To run the Go commands against that r
 | Chord immutable replay | 74456, 72731, 75461 | 74456 | 10467, 10727, 11802 | 10727 |
 | Search chat catalog | — | — | 39538, 40413, 40040 | 40040 |
 
+### Previous run on `5f51bce`
+
+| System | Task | CLI | Median (ms) | All samples (ms) |
+|---|---|---|---:|---|
+| Windows | Read | Pi 1.10.0 | 369.97 | 361.43, 365.42, 365.45, 365.96, 367.35, 369.97, 371.29, 371.48, 374.10, 378.51, 379.24 |
+| Windows | Read | pi-go | 41.83 | 39.95, 41.20, 41.21, 41.45, 41.61, 41.83, 42.36, 42.56, 42.81, 42.89, 43.59 |
+| Windows | Repair | Pi 1.10.0 | 2375.46 | 2331.54, 2336.47, 2357.82, 2366.86, 2372.04, 2375.46, 2375.80, 2381.73, 2386.69, 2423.44, 2425.25 |
+| Windows | Repair | pi-go | 2017.42 | 1977.12, 2006.67, 2008.02, 2009.06, 2014.04, 2017.42, 2023.09, 2030.97, 2040.77, 2062.52, 2090.27 |
+| Ubuntu (WSL) | Read | Pi 1.10.0 | 254.64 | 252.88, 253.02, 253.53, 253.87, 254.34, 254.64, 254.93, 255.73, 256.65, 262.64, 265.21 |
+| Ubuntu (WSL) | Read | pi-go | 31.46 | 30.95, 31.17, 31.30, 31.33, 31.38, 31.46, 31.72, 32.58, 32.63, 32.81, 32.96 |
+| Ubuntu (WSL) | Repair | Pi 1.10.0 | 524.70 | 520.56, 521.55, 524.03, 524.22, 524.62, 524.70, 524.80, 525.76, 528.38, 530.44, 532.27 |
+| Ubuntu (WSL) | Repair | pi-go | 320.81 | 317.40, 317.99, 318.13, 318.75, 319.90, 320.81, 321.09, 321.77, 324.62, 325.03, 328.26 |
+
 ### Previous run on `29b8f0e`
 
 | System | Task | CLI | Median (ms) | All samples (ms) |
@@ -289,7 +302,7 @@ Windows amd64, Ryzen 9 7900X, Go 1.26.2, Node 22.23.2. Medians of three timed sa
 
 ## Model selection
 
-Run `go test -run '^$' -bench '^BenchmarkModelScope$' -benchmem -count=5 -benchtime=500ms ./internal/api/env`. The earlier revision is `2d07999` with `scope_bench_test.go` copied in. The optimized revision was `d7c283b`. Both runs use eight patterns over the pinned catalog with fixture credentials, return 679 models and warm up once before timing. The measured operation includes provider filtering, pattern matching, deduplication and selection of the initial model. It excludes loading a profile from disk.
+Run `go test -run '^$' -bench '^BenchmarkModelScope$' -benchmem -count=5 -benchtime=500ms ./internal/config`. The earlier revision is `2d07999` with `scope_bench_test.go` copied in. The optimized revision was `d7c283b`. Both runs use eight patterns over the pinned catalog with fixture credentials, return 679 models and warm up once before timing. The measured operation includes provider filtering, pattern matching, deduplication and selection of the initial model. It excludes loading a profile from disk.
 
 | Windows amd64 | Samples (ms) | Median | Bytes allocated per operation (median) |
 |---|---|---:|---:|
@@ -302,18 +315,18 @@ The change avoids cloning provider-specific maps and pricing data for each model
 
 A 12-frame response starts with 48 lines of Go code, then adds a sentence fragment per frame. The first frame always colors all tokens. Later frames can reuse the unchanged block from the previous frame. Both paths use the same Go parser and renderer. The test excludes provider time, terminal I/O and line wrapping.
 
-Run `go test ./internal/api/transport/tui -run '^$' -bench '^BenchmarkReplyFrames$' -benchmem -count=5 -benchtime=350ms`. On Windows amd64 with Go 1.26.12 and a Ryzen 9 7900X, the median fell from 9.934 ms to 0.990 ms per 12 frames. Changing the code on every frame removes this reuse opportunity.
+Run `go test ./internal/ui/tui -run '^$' -bench '^BenchmarkReplyFrames$' -benchmem -count=5 -benchtime=350ms`. On Windows amd64 with Go 1.26.12 and a Ryzen 9 7900X, the median fell from 9.934 ms to 0.990 ms per 12 frames. Changing the code on every frame removes this reuse opportunity.
 
 | Renderer | Five runs in µs per 12 frames | Median allocated bytes |
 |---|---|---:|
 | Recompute every block | 9948.652, 9934.457, 9938.071, 9895.979, 9932.379 | 756,655 |
 | Reuse unchanged blocks | 972.700, 990.238, 987.473, 1031.443, 1016.469 | 319,213 |
 
-`TestWritePrefixAgainstPi` checks [Pi AI's streaming parser](write-stream.mjs) after every Unicode character of four write calls. With `PI_TEST_PI_NPM` set, run `go test -count=1 -v ./internal/api/transport/tui -run TestWritePrefixAgainstPi`. Paths and contents matched in 264 partial snapshots. This checks argument previews, independent of syntax colors and terminal emulation.
+`TestWritePrefixAgainstPi` checks [Pi AI's streaming parser](write-stream.mjs) after every Unicode character of four write calls. With `PI_TEST_PI_NPM` set, run `go test -count=1 -v ./internal/ui/tui -run TestWritePrefixAgainstPi`. Paths and contents matched in 264 partial snapshots. This checks argument previews, independent of syntax colors and terminal emulation.
 
 ## Full-screen streaming
 
-Run `go test -timeout 240s -run '^$' -bench '^BenchmarkTerminalStream$' -benchmem -count=5 -benchtime=500ms ./internal/api/transport/tui`. Compare `74f787e` with `8caf4a4` plus the same test file. Each iteration creates a 100 × 30 screen, sends a prompt to a scripted Go model, processes 1,024 immediately available 16-byte fragments and renders the final view. The test checks the whole transcript and a visible portion of the reply. It includes the agent loop and Go viewport layout, excluding network, model latency and output to a physical terminal.
+Run `go test -timeout 240s -run '^$' -bench '^BenchmarkTerminalStream$' -benchmem -count=5 -benchtime=500ms ./internal/ui/tui`. Compare `74f787e` with `8caf4a4` plus the same test file. Each iteration creates a 100 × 30 screen, sends a prompt to a scripted Go model, processes 1,024 immediately available 16-byte fragments and renders the final view. The test checks the whole transcript and a visible portion of the reply. It includes the agent loop and Go viewport layout, excluding network, model latency and output to a physical terminal.
 
 | 16 KiB reply | Earlier Go samples (ms) | Optimized Go samples (ms) | Median ratio |
 |---|---|---|---:|
@@ -327,14 +340,14 @@ These are burst tests of two Go implementations. A slowly streaming provider can
 ## Session selection
 
 ```sh
-go test -run '^$' -bench '^BenchmarkSelection$' -benchmem -count=5 ./internal/api/repository/session
+go test -run '^$' -bench '^BenchmarkSelection$' -benchmem -count=5 ./internal/repository/session
 ```
 
 On Windows amd64 with Go 1.26.2 and a Ryzen 9 7900X, the median of five runs fell from 1,091,204 to 30,758 ns per lookup (35.48×). Allocations fell from 19 to zero, saving 5.04 MB per lookup. The baseline uses `780f239` with the benchmark adapted to its three return values. The test puts a model change at the end and a thinking level at the beginning of a 10,000-entry branch, forcing a full scan. This measures a lookup in a loaded session, excluding disk I/O, parsing and model requests.
 
 ## Session list
 
-Run `go test -run '^$' -bench '^BenchmarkSessionList$' -benchmem -count=5 -benchtime=500ms ./internal/api/repository/session`. Compare `3041c03` plus `list_bench_test.go` with `55db7eb`. Each iteration reads a temporary v3 log from disk, validates the parent chain and builds a searchable index for 2,048 messages with 1 KiB of text each. The benchmark verifies message count and text length. It excludes fixture creation, search and rendering.
+Run `go test -run '^$' -bench '^BenchmarkSessionList$' -benchmem -count=5 -benchtime=500ms ./internal/repository/session`. Compare `3041c03` plus `list_bench_test.go` with `55db7eb`. Each iteration reads a temporary v3 log from disk, validates the parent chain and builds a searchable index for 2,048 messages with 1 KiB of text each. The benchmark verifies message count and text length. It excludes fixture creation, search and rendering.
 
 | Windows amd64 | Samples (ms) | Median | Bytes allocated per operation (median) |
 |---|---|---:|---:|
@@ -345,7 +358,7 @@ The main gain here was 66% fewer bytes allocated. The indexer discards decoded v
 
 ## Provider list refresh
 
-Run `go test -run '^$' -bench '^BenchmarkAvailableModels$' -count=5 -benchmem -benchtime=400ms ./internal/api/app`. The same 41-model fixture ran on Windows amd64, Ryzen 9 7900X, Go 1.26.12. The two builds share the same extension loader. The baseline uses the picker from `6d560ef`. This is a local Go comparison, independent of provider latency.
+Run `go test -run '^$' -bench '^BenchmarkAvailableModels$' -count=5 -benchmem -benchtime=400ms ./internal/service/coding`. The same 41-model fixture ran on Windows amd64, Ryzen 9 7900X, Go 1.26.12. The two builds share the same extension loader. The baseline uses the picker from `6d560ef`. This is a local Go comparison, independent of provider latency.
 
 | Picker | All samples (ns) | Median (ns) | Bytes/op | Allocations/op |
 |---|---|---:|---:|---:|
@@ -354,7 +367,7 @@ Run `go test -run '^$' -bench '^BenchmarkAvailableModels$' -count=5 -benchmem -b
 
 ## Listing available models
 
-Run `go test -run '^$' -bench '^BenchmarkAvailableModels$' -count=5 -benchmem -benchtime=400ms ./internal/api/app` on `8396a7c`. For the baseline, copy only `internal/api/app/available_benchmark_test.go` to a worktree at `bcd6c21`. The benchmark constructs the list for one provider with a warm catalog. Each run returns 41 OpenAI chat models with the same initial selection. The benchmark clears other provider credentials in its process. No network request or screen rendering is timed.
+Run `go test -run '^$' -bench '^BenchmarkAvailableModels$' -count=5 -benchmem -benchtime=400ms ./internal/service/coding` on `8396a7c`. For the baseline, copy only `internal/app/available_benchmark_test.go` to a worktree at `bcd6c21`. The benchmark constructs the list for one provider with a warm catalog. Each run returns 41 OpenAI chat models with the same initial selection. The benchmark clears other provider credentials in its process. No network request or screen rendering is timed.
 
 | Windows amd64 | Samples (µs) | Median (µs) | Median B/op | Median allocs/op |
 |---|---|---:|---:|---:|
@@ -365,7 +378,7 @@ Building this list ran **18.12× faster** and allocated **96.27% fewer bytes**. 
 
 ## Streaming JSON updates
 
-Run `go test -run '^$' -bench '^BenchmarkWireStream$' -count=5 -benchmem -benchtime=400ms ./internal/api/domain/agent` on `ab5bfa4`. For the baseline, copy only `internal/api/domain/agent/wire_benchmark_test.go` to a worktree at `375637f`. Each iteration encodes 1,024 prebuilt 16-byte text deltas into a counting writer. The final text is 16 KiB. This isolates serialization of `message_update`. It excludes the separate start and end events, model latency, network I/O and terminal rendering.
+Run `go test -run '^$' -bench '^BenchmarkWireStream$' -count=5 -benchmem -benchtime=400ms ./internal/domain/agent` on `ab5bfa4`. For the baseline, copy only `internal/domain/agent/wire_benchmark_test.go` to a worktree at `375637f`. Each iteration encodes 1,024 prebuilt 16-byte text deltas into a counting writer. The final text is 16 KiB. This isolates serialization of `message_update`. It excludes the separate start and end events, model latency, network I/O and terminal rendering.
 
 | Windows amd64 | Samples (ms) | Median (ms) | JSON bytes | Median B/op | Median allocs/op |
 |---|---|---:|---:|---:|---:|
@@ -376,7 +389,7 @@ Encoding ran **11.22× faster** and produced **98.44% fewer bytes**. Previously,
 
 ## Opening the session tree
 
-Run `go test -run '^$' -bench '^BenchmarkOpenTree$' -count=5 -benchmem -benchtime=400ms ./internal/api/transport/tui` on each revision. The benchmark opens `/tree` on 4,096 in-memory messages without forks, builds the rows, and verifies the row count and selected leaf. File reads and terminal rendering are outside the timer.
+Run `go test -run '^$' -bench '^BenchmarkOpenTree$' -count=5 -benchmem -benchtime=400ms ./internal/ui/tui` on each revision. The benchmark opens `/tree` on 4,096 in-memory messages without forks, builds the rows, and verifies the row count and selected leaf. File reads and terminal rendering are outside the timer.
 
 | Windows amd64 | Samples (ms) | Median (ms) | Median B/op | Median allocs/op |
 |---|---|---:|---:|---:|
@@ -387,7 +400,7 @@ The linear case is **5.00× faster** with **91.2% fewer bytes allocated**. It re
 
 ## Sparse file search
 
-Run `go test -run '^$' -bench '^BenchmarkGrepSparse$' -count=5 -benchmem -benchtime=500ms ./internal/api/integration/local/tools` on `ad0d969`. For the baseline, copy only `internal/api/integration/local/tools/search_benchmark_test.go` into a worktree at `8d0c35d` and run the same command there. The benchmark opens a warm 5,000,007-byte file with 100,000 ordinary lines followed by one match. It checks the exact file name, line number and output. Directory traversal, Git, model calls and fixture creation are outside the timed interval.
+Run `go test -run '^$' -bench '^BenchmarkGrepSparse$' -count=5 -benchmem -benchtime=500ms ./internal/integration/local/tools` on `ad0d969`. For the baseline, copy only `internal/integration/local/tools/search_benchmark_test.go` into a worktree at `8d0c35d` and run the same command there. The benchmark opens a warm 5,000,007-byte file with 100,000 ordinary lines followed by one match. It checks the exact file name, line number and output. Directory traversal, Git, model calls and fixture creation are outside the timed interval.
 
 | Windows amd64 | Samples (ms) | Median (ms) | Median B/op | Median allocs/op |
 |---|---|---:|---:|---:|
@@ -398,7 +411,7 @@ This scan ran **3.32× faster** using a reusable 64 KiB buffer and matching the 
 
 ## Streaming and session projection
 
-Run `make bench` or `go test -run '^$' -bench 'Benchmark(StreamSnapshots|SessionHistory)$' -benchmem -count=3 -benchtime=400ms ./internal/api/integration/external/llm ./internal/api/repository/session`. A second local run compared `d3c2205` plus these benchmarks against the buffer and projection changes in `f5d785f`.
+Run `make bench` or `go test -run '^$' -bench 'Benchmark(StreamSnapshots|SessionHistory)$' -benchmem -count=3 -benchtime=400ms ./internal/integration/external/llm ./internal/repository/session`. A second local run compared `d3c2205` plus these benchmarks against the buffer and projection changes in `f5d785f`.
 
 | Go operation | Before | After | Allocated before → after |
 |---|---:|---:|---:|
@@ -411,42 +424,42 @@ The Node benchmark uses the published agent SDK for the loop and the source chec
 
 ## Release recovery
 
-Point `PI_TEST_RELEASE_DIR` at a folder with all six archives and `SHA256SUMS`, set `PI_TEST_RELEASE_TAG` to their tag and run `go test -count=1 -run 'TestRelease|TestRollback' ./internal/api/integration/local/packages`. The host archive supplies disposable copies for four cases. A partial set rolls back, a missing executable returns, an unexpectedly modified backup blocks all changes, and a complete set stays installed. Each recovery is repeated to check that it is safe to retry. A separate child process exits with the lock held. The next updater can acquire the same lock.
+Point `PI_TEST_RELEASE_DIR` at a folder with all six archives and `SHA256SUMS`, set `PI_TEST_RELEASE_TAG` to their tag and run `go test -count=1 -run 'TestRelease|TestRollback' ./internal/integration/local/packages`. The host archive supplies disposable copies for four cases. A partial set rolls back, a missing executable returns, an unexpectedly modified backup blocks all changes, and a complete set stays installed. Each recovery is repeated to check that it is safe to retry. A separate child process exits with the lock held. The next updater can acquire the same lock.
 
-The Windows CLI was also tested without GitHub CLI on PATH. An interrupted upgrade between two locally built versions restored the prior SHA-256 values for both `pi.exe` and `pi-env.exe`. A second check launched the verified `pi.exe.previous` directly with `update --release` after the CLI name went missing. This simulates interrupted file replacement. Physical disk failure was not tested.
+Before v0.4.0, the Windows CLI was also tested without GitHub CLI on PATH. An interrupted upgrade between two locally built versions restored the prior SHA-256 values for both `pi.exe` and `pi-env.exe`. A second check launched the verified `pi.exe.previous` directly with `update --release` after the CLI name went missing. This simulates interrupted file replacement. Physical disk failure was not tested.
 
 ## Model profile overrides
 
-With `PI_TEST_PI_NPM` pointing to Pi 1.10.0, run `go test -count=1 -v -run 'Test(ModelOverrides|BuiltinAndExtensionOverrides)' ./internal/api/env`. The [reference composer](model-overrides.mjs) and Go agreed on eight configured models for names, reasoning flags, thinking levels, compatibility fields, input types, prices and output and context limits. Separate assertions check header isolation, catalog search, immutable defaults and precedence over an extension.
+With `PI_TEST_PI_NPM` pointing to Pi 1.10.0, run `go test -count=1 -v -run 'Test(ModelOverrides|BuiltinAndExtensionOverrides)' ./internal/config`. The [reference composer](model-overrides.mjs) and Go agreed on eight configured models for names, reasoning flags, thinking levels, compatibility fields, input types, prices and output and context limits. Separate assertions check header isolation, catalog search, immutable defaults and precedence over an extension.
 
 ## Reasoning and output budgets
 
-With `PI_TEST_PI_NPM` pointing to the installation of Pi 1.10.0, run `go test -count=1 -v -run TestBudgetAgainstPi ./internal/api/integration/external/llm`. The [comparison script](thinking-budgets.mjs) loads both the transcript estimator and the provider helpers from Pi AI. It compares input estimates, response ceilings, reasoning caps and Gemini budgets for six effort levels across seven contexts. All 42 rows agreed. Other Go tests inspect the Anthropic, Bedrock, Gemini and OpenAI-compatible request fields and check profile inheritance. No paid inference is involved.
+With `PI_TEST_PI_NPM` pointing to the installation of Pi 1.10.0, run `go test -count=1 -v -run TestBudgetAgainstPi ./internal/integration/external/llm`. The [comparison script](thinking-budgets.mjs) loads both the transcript estimator and the provider helpers from Pi AI. It compares input estimates, response ceilings, reasoning caps and Gemini budgets for six effort levels across seven contexts. All 42 rows agreed. Other Go tests inspect the Anthropic, Bedrock, Gemini and OpenAI-compatible request fields and check profile inheritance. No paid inference is involved.
 
 ## Pi Roam command channel
 
-Set `PI_TEST_PI_SOURCE` to the pinned Pi checkout and run `go test -count=1 -v -run 'ClientWith|LocalChannel' ./internal/api/integration/local/roam`. The [fixture](roam-channel.mjs) loads Pi's local socket and Windows pipe code directly, using the failed-start validator from its file store. No plugin process or HTTP service is required. The Go client talked to Pi and Pi's client talked to Go on both Windows and Ubuntu. Repeat with source revisions `b26feb7` and `e96b9ca9` for the legacy P4 and Pi Roam layouts respectively. The fixture selects the protocol from the checkout.
+Set `PI_TEST_PI_SOURCE` to the pinned Pi checkout and run `go test -count=1 -v -run 'ClientWith|LocalChannel' ./internal/integration/local/roam`. The [fixture](roam-channel.mjs) loads Pi's local socket and Windows pipe code directly, using the failed-start validator from its file store. No plugin process or HTTP service is required. The Go client talked to Pi and Pi's client talked to Go on both Windows and Ubuntu. Repeat with source revisions `b26feb7` and `e96b9ca9` for the legacy P4 and Pi Roam layouts respectively. The fixture selects the protocol from the checkout.
 
 ## Chord directory interoperability
 
-Set `PI_TEST_PI_SOURCE` to the pinned Pi checkout and run `go test -count=1 -run TestDirectoryAgainstPi ./internal/api/usecase/replica` with Node.js 22.23.2 on PATH. The test uses [a Node filesystem adapter](chord-directory.mjs) and imports Pi's `FileSystemSyncRemote` and `remoteHistory` directly. Pi reads a Go snapshot and batch after the original archive slot has been folded, then writes an archive and incremental batch for Go. The test compares 30 history plans covering five starting positions, three sets of snapshots and the presence or absence of an archive. All files are under the temporary test directory. Both directions passed on Windows and Ubuntu under WSL.
+Set `PI_TEST_PI_SOURCE` to the pinned Pi checkout and run `go test -count=1 -run TestDirectoryAgainstPi ./internal/usecase/replica` with Node.js 22.23.2 on PATH. The test uses [a Node filesystem adapter](chord-directory.mjs) and imports Pi's `FileSystemSyncRemote` and `remoteHistory` directly. Pi reads a Go snapshot and batch after the original archive slot has been folded, then writes an archive and incremental batch for Go. The test compares 30 history plans covering five starting positions, three sets of snapshots and the presence or absence of an archive. All files are under the temporary test directory. Both directions passed on Windows and Ubuntu under WSL.
 
-The directory test also exchanges per-device bookmarks with Pi's `FileSyncStateStore` in a separate folder. With the same settings, run `go test -count=1 -run TestUploadAgainstPi ./internal/api/usecase/replica`. The [upload comparison](chord-upload.mjs) calls Pi's `uploadSession` against 14 deterministic outbox and remote combinations. It compares the result, saved bookmark and fingerprint, trim point and uncompressed JSON lines. Both implementations agreed on Windows and Ubuntu under WSL. The standalone Go tests interrupt a real directory upload between remote acceptance and saving the bookmark, retry from two devices, restore the document and check for a rewritten commit.
+The directory test also exchanges per-device bookmarks with Pi's `FileSyncStateStore` in a separate folder. With the same settings, run `go test -count=1 -run TestUploadAgainstPi ./internal/usecase/replica`. The [upload comparison](chord-upload.mjs) calls Pi's `uploadSession` against 14 deterministic outbox and remote combinations. It compares the result, saved bookmark and fingerprint, trim point and uncompressed JSON lines. Both implementations agreed on Windows and Ubuntu under WSL. The standalone Go tests interrupt a real directory upload between remote acceptance and saving the bookmark, retry from two devices, restore the document and check for a rewritten commit.
 
-Run `go test -count=1 -run TestFlushScheduleAgainstPi ./internal/api/usecase/replica` with the same environment to compare Pi's [scheduler on a virtual clock](chord-scheduler.mjs) with Go's `testing/synctest`. All six schedules matched on Windows and Ubuntu under WSL. An unavailable remote received six attempts over a minute with 600 urgent commits. Separate Go tests cover urgency during an upload and eight concurrent callers waiting for the same final result.
+Run `go test -count=1 -run TestFlushScheduleAgainstPi ./internal/usecase/replica` with the same environment to compare Pi's [scheduler on a virtual clock](chord-scheduler.mjs) with Go's `testing/synctest`. All six schedules matched on Windows and Ubuntu under WSL. An unavailable remote received six attempts over a minute with 600 urgent commits. Separate Go tests cover urgency during an upload and eight concurrent callers waiting for the same final result.
 
-Run `go test -count=1 -run TestBackup ./internal/api/usecase/replica` to exercise conflict recovery. Two devices write the same session. The test reopens the second device's bookmarks from disk, uploads its next batch to the conflict copy, checks that the original slots did not change and restores the copy. Additional cases cover failure before writing a copy pointer, deletion, a missing or invalid target, a repeated reset and a permanent refusal.
+Run `go test -count=1 -run TestBackup ./internal/usecase/replica` to exercise conflict recovery. Two devices write the same session. The test reopens the second device's bookmarks from disk, uploads its next batch to the conflict copy, checks that the original slots did not change and restores the copy. Additional cases cover failure before writing a copy pointer, deletion, a missing or invalid target, a repeated reset and a permanent refusal.
 
 ### Radius backup transport
 
-With `PI_TEST_PI_SOURCE` set, run `go test -count=1 -run TestRadiusWire ./internal/api/integration/external/radius`. A local HTTP server records the same 25 exchanges for Go and [Pi Roam's original RadiusSyncRemote](chord-radius.mjs) on Windows and Ubuntu under WSL. It compares methods, escaped URLs, the protocol header, a rotating test bearer, content types, bodies and decoded results. Cases include malformed input, missing bodies, conflicts, pagination, metadata and deletion. The other Go tests check streaming before EOF, cancellation and credential isolation on redirects. These tests use no live Radius account.
+With `PI_TEST_PI_SOURCE` set, run `go test -count=1 -run TestRadiusWire ./internal/integration/external/radius`. A local HTTP server records the same 25 exchanges for Go and [Pi Roam's original RadiusSyncRemote](chord-radius.mjs) on Windows and Ubuntu under WSL. It compares methods, escaped URLs, the protocol header, a rotating test bearer, content types, bodies and decoded results. Cases include malformed input, missing bodies, conflicts, pagination, metadata and deletion. The other Go tests check streaming before EOF, cancellation and credential isolation on redirects. These tests use no live Radius account.
 
 ## Session interoperability
 
 Use the Pi 1.10.0 npm installation from the CLI comparison. Set `PI_TEST_PI_NPM` to its absolute root directory, containing `node_modules`. Run the following command from the Go checkout.
 
 ```sh
-go test -count=1 -v ./internal/api/repository/session -run '^TestPiSessionInterop$'
+go test -count=1 -v ./internal/repository/session -run '^TestPiSessionInterop$'
 ```
 
 The unmodified npm `SessionManager` writes a temporary v3 file with 11 entry types. Go checks the selected branch, edits, labels, hidden extension messages, usage and tool results, appends new entries and compacts the session again. Pi checks the retained messages, ordered system sections, tool changes and metadata, then appends another turn that Go reopens. The test uses no external models. Without the environment variable this optional test is skipped.
