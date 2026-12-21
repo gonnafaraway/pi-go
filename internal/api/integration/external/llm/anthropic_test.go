@@ -28,7 +28,8 @@ data: {"type":"message_stop"}`
 	history := []agent.Message{
 		{Role: "assistant", Model: c.Model, Provider: c.Provider, API: "anthropic-messages", Content: blocks},
 	}
-	_, body := c.anthropic(history)
+	meta, _ := c.metadata()
+	_, body := c.anthropic(history, meta)
 	data, _ := json.Marshal(body)
 	for _, want := range []string{"adaptive", "xhigh", "abcdef", "opaque", "summary"} {
 		if !strings.Contains(string(data), want) {
@@ -37,7 +38,8 @@ data: {"type":"message_stop"}`
 	}
 	c.Model = "claude-haiku-4-5"
 	c.Thinking = "medium"
-	_, body = c.anthropic(history)
+	meta, _ = c.metadata()
+	_, body = c.anthropic(history, meta)
 	data, _ = json.Marshal(body)
 	if strings.Contains(string(data), "abcdef") || strings.Contains(string(data), "opaque") ||
 		!strings.Contains(string(data), `"budget_tokens":8192`) {

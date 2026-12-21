@@ -20,6 +20,7 @@ type BranchSummarySettings struct {
 }
 
 type settings struct {
+	ThinkingBudgets            map[string]int
 	HTTPIdleTimeoutMS          json.RawMessage
 	WebSocketConnectTimeoutMS  json.RawMessage
 	EditorPaddingX             int
@@ -284,6 +285,17 @@ func (o *Options) configure(f *flag.FlagSet, trust *TrustPolicy) error {
 		o.AutoCompact = o.ContextWindow > 0
 	}
 	o.ModelThinkingLevels = cfg.ModelThinkingLevels
+	for level, budget := range cfg.ThinkingBudgets {
+		switch level {
+		case "minimal", "low", "medium", "high":
+			if int64(budget) > 1<<53-1 || budget < -1 {
+				return fmt.Errorf("invalid thinking budget for %q", level)
+			}
+		default:
+			return fmt.Errorf("invalid thinking budget level %q", level)
+		}
+	}
+	o.ThinkingBudgets = cfg.ThinkingBudgets
 	o.limits = cfg.Compaction.TokenLimits
 	o.overrides = cfg.Compaction.ModelOverrides
 	for name, limits := range o.overrides {

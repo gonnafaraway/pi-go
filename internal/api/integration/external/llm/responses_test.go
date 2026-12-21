@@ -39,7 +39,7 @@ func TestImageEncoding(t *testing.T) {
 		{Role: "user", Content: []agent.Block{{Type: "image", Data: "abcd", MIMEType: "image/png"}}},
 	}
 	c := Client{}
-	for _, fn := range []func([]agent.Message) (string, object){c.openAI, c.anthropic, c.responses} {
+	for _, fn := range []func([]agent.Message) (string, object){c.openAI, func(h []agent.Message) (string, object) { m, _ := c.metadata(); return c.anthropic(h, m) }, c.responses} {
 		path, body := fn(history)
 		b, err := json.Marshal(body)
 		if err != nil || !strings.Contains(string(b), "image/png") || !strings.Contains(string(b), "abcd") {

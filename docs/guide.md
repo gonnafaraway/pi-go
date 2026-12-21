@@ -127,6 +127,10 @@ Use `/help` for commands. `/model` (Ctrl+L) and `/thinking` open searchable sele
 
 The default reasoning effort for a known reasoning model is `medium`, adjusted to a supported level. Models without reasoning default to `off`. Use `--thinking off` to turn it off where supported, or set `defaultThinkingLevel` in your profile. Reasoning can affect latency and token costs.
 
+Set `"thinkingBudgets": {"low": 2048, "medium": 4096, "high": 8192}` in `settings.json` to override numeric reasoning limits. `minimal` is also supported. The extended levels share the high budget. Trusted projects can override individual levels. The Go SDK exposes `Client.ThinkingBudgets`. Adaptive Claude models and level-based Gemini models use effort levels.
+
+Anthropic, Bedrock and OpenAI Completions use the model's output limit and the remaining context. For compatible Completions endpoints, opt in with model `compat.thinkingTokenBudgetField` set to `thinking_token_budget`, `thinking_budget` or `thinking_budget_tokens`. The budget shares the response limit and reserves 1,024 tokens for the answer where possible. Gemini models can select `compat.thinkingConfig` as `"budget"` or `"level"`.
+
 The bundled [Pi catalog](https://pi.dev/api/models/revisions/sha256-06f4aa900bf508b51715f729198d49f942a0f4e07cfb4b628bf28c00d32b371b?types=chat,image,classifier) matches the upstream Nix pin. Search with `pi --list-models gemini` or `pi.SearchModels("chat", "gemini")`. The SDK can also search image and classifier metadata. RPC session cost estimates multiply reported usage by the snapshot's per-million token rates. These estimates omit provider-specific tier adjustments and unreported usage. Always check actual billing with the provider.
 
 ### Gateway and token plan presets

@@ -59,6 +59,7 @@ type Options struct {
 	Scope                           []catalog.Selection
 	Thinking                        string
 	ModelThinkingLevels             map[string]string
+	ThinkingBudgets                 catalog.ThinkingBudgets
 	ExplicitModel, ExplicitThinking bool
 	ExplicitAccess                  bool
 	scopedThinking                  bool

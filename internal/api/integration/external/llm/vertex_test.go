@@ -60,7 +60,7 @@ func TestGeminiThinkingConfiguration(t *testing.T) {
 		{"gemini-4-neon", "max", "thinkingLevel", "XHIGH"},
 	} {
 		m, _ := catalog.Lookup("google", tc.id)
-		cfg := googleThinking(m, tc.id, tc.level)
+		cfg := googleThinking(m, tc.id, tc.level, nil)
 		if cfg[tc.field] != tc.want || tc.level == "off" && cfg["includeThoughts"] != nil {
 			t.Error(tc, cfg)
 		}

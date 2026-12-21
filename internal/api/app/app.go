@@ -288,9 +288,10 @@ func newClient(o env.Options) *llm.Client {
 			ProviderRetries: o.Retry.Provider.MaxRetries,
 			MaxRetryDelay:   time.Duration(o.Retry.Provider.MaxRetryDelayMS) * time.Millisecond,
 		},
-		DisableRetry: o.NoRetry,
-		API:          o.API,
-		Thinking:     o.Thinking,
+		DisableRetry:    o.NoRetry,
+		API:             o.API,
+		Thinking:        o.Thinking,
+		ThinkingBudgets: o.ThinkingBudgets,
 		HTTP: &http.Client{
 			Timeout:       time.Duration(o.Retry.Provider.TimeoutMS) * time.Millisecond,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },

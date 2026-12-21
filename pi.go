@@ -51,6 +51,7 @@ type (
 	ToolUpdate          = agent.ToolUpdate
 	Event               = agent.Event
 	Client              = llm.Client
+	ThinkingBudgets     = catalog.ThinkingBudgets
 	RetryPolicy         = llm.RetryPolicy
 	RetryControl        = llm.RetryControl
 	Model               = chat.Model

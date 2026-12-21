@@ -32,6 +32,7 @@ func callID(id string) string {
 }
 
 type Request struct {
+	ThinkingBudgets catalog.ThinkingBudgets
 	Options
 	Model    catalog.Model
 	System   string
@@ -141,7 +142,7 @@ func (r Request) reasoning() object {
 		fields["output_config"] = object{"effort": effort}
 	} else {
 		thinking["type"] = "enabled"
-		thinking["budget_tokens"] = map[string]int{"minimal": 1024, "low": 2048, "medium": 8192, "high": 16384, "xhigh": 16384, "max": 16384}[level]
+		thinking["budget_tokens"] = r.ThinkingBudgets.Budget(level, r.MaxTokens)
 		fields["anthropic_beta"] = []string{"interleaved-thinking-2025-05-14"}
 	}
 	return fields

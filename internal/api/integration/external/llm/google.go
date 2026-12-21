@@ -80,7 +80,7 @@ func (c Client) google(history []agent.Message) (string, object) {
 		body["systemInstruction"] = object{"parts": []object{{"text": c.System}}}
 	}
 	meta, _ := c.metadata()
-	if thinking := googleThinking(meta, c.Model, c.Thinking); thinking != nil {
+	if thinking := googleThinking(meta, c.Model, c.Thinking, c.ThinkingBudgets); thinking != nil {
 		body["generationConfig"] = object{"thinkingConfig": thinking}
 	}
 	return "/models/" + url.PathEscape(strings.TrimPrefix(c.Model, "models/")) + ":streamGenerateContent?alt=sse", body

@@ -25,6 +25,14 @@ func (m *Message) EstimatedTokens() int {
 	if m.ShellSource != nil {
 		m = m.ShellSource
 	}
+	chars := m.contentChars()
+	if m.Role == "system" && m.SystemFields != nil {
+		chars += m.promptChars()
+	}
+	return tokensForChars(chars)
+}
+
+func (m *Message) contentChars() int {
 	var chars int
 	switch m.Role {
 	case "bashExecution":
@@ -52,11 +60,8 @@ func (m *Message) EstimatedTokens() int {
 				chars += 4800
 			}
 		}
-		if m.Role == "system" && m.SystemFields != nil {
-			chars += m.promptChars()
-		}
 	}
-	return tokensForChars(chars)
+	return chars
 }
 
 func tokensForChars(n int) int { return (n + 3) / 4 }

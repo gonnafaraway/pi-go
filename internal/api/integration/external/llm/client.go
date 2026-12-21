@@ -20,6 +20,7 @@ import (
 )
 
 type Client struct {
+	ThinkingBudgets                       catalog.ThinkingBudgets
 	HTTPIdleTimeout                       time.Duration
 	WebSocketConnectTimeout               *time.Duration
 	Instructions                          agent.PromptSections
@@ -200,6 +201,12 @@ func (c *Client) replaySystem(history []agent.Message) []agent.Message {
 }
 
 func (c Client) payload(history []agent.Message, tools []agent.Tool, meta catalog.Model) (string, []byte, error) {
+	switch c.API {
+	case "anthropic-messages", "openai-completions", bedrock.API:
+		if meta.MaxTokens > 0 && meta.ContextWindow > 0 {
+			meta.MaxTokens = meta.OutputLimit(agent.ProviderTokens(history, c.System, tools))
+		}
+	}
 	history = c.replaySystem(history)
 	var path string
 	var body object
@@ -213,12 +220,16 @@ func (c Client) payload(history []agent.Message, tools []agent.Tool, meta catalo
 			}
 			c.BaseURL = url
 		}
+		if meta.MaxTokens > 0 && (c.Bedrock.MaxTokens == 0 || c.Bedrock.MaxTokens > meta.MaxTokens) {
+			c.Bedrock.MaxTokens = meta.MaxTokens
+		}
 		input := bedrock.Request{
-			Options:  c.Bedrock,
-			Model:    meta,
-			System:   c.System,
-			Thinking: c.Thinking,
-			GovCloud: strings.Contains(c.BaseURL, ".us-gov-"),
+			Options:         c.Bedrock,
+			Model:           meta,
+			System:          c.System,
+			Thinking:        c.Thinking,
+			ThinkingBudgets: c.ThinkingBudgets,
+			GovCloud:        strings.Contains(c.BaseURL, ".us-gov-"),
 		}
 		var err error
 		path, body, err = input.Build(history)
@@ -238,7 +249,7 @@ func (c Client) payload(history []agent.Message, tools []agent.Tool, meta catalo
 	case "openai-responses", azure.Responses:
 		path, body = c.responses(history)
 	case "anthropic-messages":
-		path, body = c.anthropic(history)
+		path, body = c.anthropic(history, meta)
 	case "openai-completions":
 		path, body = c.completions(history, meta)
 	default:

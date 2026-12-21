@@ -7,9 +7,10 @@ import (
 	"strings"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
+	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 )
 
-func (c Client) anthropic(history []agent.Message) (string, object) {
+func (c Client) anthropic(history []agent.Message, meta catalog.Model) (string, object) {
 	var messages []object
 	for _, m := range history {
 		role := m.Role
@@ -60,8 +61,11 @@ func (c Client) anthropic(history []agent.Message) (string, object) {
 		}
 		messages = append(messages, object{"role": role, "content": blocks})
 	}
-	body := object{"model": c.Model, "system": c.System, "messages": messages, "stream": true, "max_tokens": 8192}
-	meta, _ := c.metadata()
+	maximum := meta.MaxTokens
+	if maximum <= 0 {
+		maximum = 8192
+	}
+	body := object{"model": c.Model, "system": c.System, "messages": messages, "stream": true, "max_tokens": maximum}
 	if c.Thinking != "" && c.Thinking != "off" {
 		if meta.Compat != nil && meta.Compat.Adaptive {
 			effort := c.Thinking
@@ -75,13 +79,11 @@ func (c Client) anthropic(history []agent.Message) (string, object) {
 			body["thinking"] = object{"type": "adaptive"}
 			body["output_config"] = object{"effort": effort}
 		} else {
-			budget := map[string]int{"minimal": 1024, "low": 2048, "medium": 8192, "high": 16384, "xhigh": 16384, "max": 16384}[c.Thinking]
-			maximum := 8192 + budget
-			if meta.MaxTokens > 1024 {
-				maximum = min(maximum, meta.MaxTokens)
+			budget := c.ThinkingBudgets.Budget(c.Thinking, maximum)
+			if budget == 0 {
+				budget = 1024
 			}
-			body["max_tokens"] = maximum
-			body["thinking"] = object{"type": "enabled", "budget_tokens": min(budget, maximum-1024)}
+			body["thinking"] = object{"type": "enabled", "budget_tokens": budget}
 		}
 	}
 	return "/messages", body

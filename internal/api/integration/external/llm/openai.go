@@ -69,5 +69,59 @@ func (c Client) completions(history []agent.Message, meta catalog.Model) (string
 	}
 	body := object{"model": c.Model, "messages": messages, "stream": true}
 	completionSettings(body, meta, c.Thinking)
+	c.completionLimits(body, meta)
 	return "/chat/completions", body
+}
+
+// Only these three request keys are supported by Pi. Never turn arbitrary
+// compatibility metadata into additional top-level request fields.
+func (c Client) completionLimits(body object, meta catalog.Model) {
+	var compat catalog.Compatibility
+	if meta.Compat != nil {
+		compat = *meta.Compat
+	}
+	if meta.MaxTokens > 0 {
+		field := compat.MaxTokensField
+		if field == "" && legacyTokenField(meta.Provider, meta.BaseURL) {
+			field = "max_tokens"
+		}
+		if field != "max_tokens" {
+			field = "max_completion_tokens"
+		}
+		body[field] = meta.MaxTokens
+	}
+	if !meta.Reasoning || c.Thinking == "" || c.Thinking == "off" {
+		return
+	}
+	field := compat.ThinkingTokenBudgetField
+	if field == "" && compat.SupportsThinkingTokenBudget {
+		field = "thinking_token_budget"
+	}
+	switch field {
+	case "thinking_token_budget", "thinking_budget", "thinking_budget_tokens":
+		if budget := c.ThinkingBudgets.Budget(c.Thinking, meta.MaxTokens); budget > 0 {
+			body[field] = budget
+		}
+	}
+}
+
+func legacyTokenField(provider, base string) bool {
+	switch provider {
+	case "deepseek",
+		"moonshotai",
+		"moonshotai-cn",
+		"cloudflare-ai-gateway",
+		"together",
+		"nvidia",
+		"ant-ling",
+		"zai",
+		"zai-coding-cn":
+		return true
+	}
+	for _, part := range []string{"chutes.ai", "deepseek.com", "api.moonshot.", "gateway.ai.cloudflare.com", "api.together.xyz", "api.together.ai", "integrate.api.nvidia.com", "api.ant-ling.com", "api.z.ai", "open.bigmodel.cn"} {
+		if strings.Contains(base, part) {
+			return true
+		}
+	}
+	return false
 }

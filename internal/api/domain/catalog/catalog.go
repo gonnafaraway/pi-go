@@ -17,16 +17,20 @@ import (
 var bundled []byte
 
 type Compatibility struct {
-	StrictMode              *bool  `json:"supportsStrictMode,omitempty"`
-	StrictTools             bool   `json:"supportsStrictTools,omitempty"`
-	EagerToolInput          bool   `json:"supportsEagerToolInputStreaming,omitempty"`
-	ThinkingFormat          string `json:"thinkingFormat,omitempty"`
-	ReasoningEffort         *bool  `json:"supportsReasoningEffort,omitempty"`
-	StreamUsage             *bool  `json:"supportsUsageInStreaming,omitempty"`
-	RequireReasoningContent bool   `json:"requiresReasoningContentOnAssistantMessages,omitempty"`
-	ImageInput              string `json:"imageInput,omitempty"`
-	SendImageOptInHeader    *bool  `json:"sendImageOptInHeader,omitempty"`
-	Adaptive                bool   `json:"forceAdaptiveThinking,omitempty"`
+	ThinkingConfig              string `json:"thinkingConfig,omitempty"`
+	MaxTokensField              string `json:"maxTokensField,omitempty"`
+	ThinkingTokenBudgetField    string `json:"thinkingTokenBudgetField,omitempty"`
+	SupportsThinkingTokenBudget bool   `json:"supportsThinkingTokenBudget,omitempty"`
+	StrictMode                  *bool  `json:"supportsStrictMode,omitempty"`
+	StrictTools                 bool   `json:"supportsStrictTools,omitempty"`
+	EagerToolInput              bool   `json:"supportsEagerToolInputStreaming,omitempty"`
+	ThinkingFormat              string `json:"thinkingFormat,omitempty"`
+	ReasoningEffort             *bool  `json:"supportsReasoningEffort,omitempty"`
+	StreamUsage                 *bool  `json:"supportsUsageInStreaming,omitempty"`
+	RequireReasoningContent     bool   `json:"requiresReasoningContentOnAssistantMessages,omitempty"`
+	ImageInput                  string `json:"imageInput,omitempty"`
+	SendImageOptInHeader        *bool  `json:"sendImageOptInHeader,omitempty"`
+	Adaptive                    bool   `json:"forceAdaptiveThinking,omitempty"`
 }
 
 type Tier struct {

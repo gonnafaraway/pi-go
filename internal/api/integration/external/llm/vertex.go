@@ -29,7 +29,7 @@ func vertexBase(base string) string {
 	return base
 }
 
-func googleThinking(meta catalog.Model, id, level string) object {
+func googleThinking(meta catalog.Model, id, level string, budgets catalog.ThinkingBudgets) object {
 	if meta.ID != "" && !meta.Reasoning {
 		return nil
 	}
@@ -54,11 +54,19 @@ func googleThinking(meta catalog.Model, id, level string) object {
 		config["thinkingBudget"] = 0
 		return config
 	}
-	if googleLevelID.MatchString(strings.ToLower(id)) {
+	useLevel := googleLevelID.MatchString(strings.ToLower(id))
+	if meta.Compat != nil && meta.Compat.ThinkingConfig != "" {
+		useLevel = meta.Compat.ThinkingConfig == "level"
+	}
+	if useLevel {
 		config["thinkingLevel"] = strings.ToUpper(level)
 		return config
 	}
-	config["thinkingBudget"] = googleBudget(id, level)
+	budget, ok := budgets.Lookup(level)
+	if !ok {
+		budget = googleBudget(id, level)
+	}
+	config["thinkingBudget"] = budget
 	return config
 }
 
