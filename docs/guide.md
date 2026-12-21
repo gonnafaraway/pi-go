@@ -466,6 +466,17 @@ Call `Pull` on the same replica to resume. A missing or folded batch or an inter
 
 Use `PutBatch` with an encoded body and `BatchInfo{After: start, To: end, Device: device}`. Set `Archive` for a full state. The result is `created`, `exists` with the original device and end, or `not_head` with the current sequence. An occupied slot is never overwritten. Check ownership before resuming an upload. `Sessions` and `GetMeta` expose session summaries and metadata. To compact a backup, publish and verify a covering snapshot with `PutSnapshot` before calling `FoldBatches`. Folding removes the selected bodies and retains their slots. `DeleteSnapshots` removes obsolete snapshots.
 
+For incremental uploads, open a second directory for **local** bookmarks. Give each independent copy its own device ID. Reuse that ID on retries. Serialize uploads for each session.
+
+```go
+u := replica.Uploader{Device: deviceID, Remote: shared, Local: bookmarks}
+result, err := u.Upload(ctx, sessionID, outbox)
+```
+
+Implement `Outbox` over the local store. Return ordered commits with Pi's original JSON writes. The uploader reads in pages, splits batches at 8 Mi UTF-16 code units and keeps oversized commits intact. If earlier commits are gone, implement `SnapshotExporter` to stream a gzip snapshot at the indicated head. The receiver can decline the body without reading it.
+
+An acknowledged slot advances the bookmark before `Trim` runs. A retry recognizes an existing slot from this device. On `diverged`, keep the local changes and back up the copy under a different ID. On `behind`, pull the missing history before accepting edits. For `remote_empty`, decide whether to restart the backup before calling `DeleteState`. On `refused`, correct the reported problem before retrying. This API never merges competing edits automatically.
+
 ## Pi Roam desktop client
 
 Windows users with WebView2 can build a native host for an existing local Pi Roam server.

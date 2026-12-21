@@ -5,7 +5,7 @@ import { appendFile, mkdir, open, readFile, readdir, rename, rm, writeFile } fro
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-const [checkout, root, fixtures] = process.argv.slice(2);
+const [checkout, root, fixtures, local] = process.argv.slice(2);
 const source = name => pathToFileURL(resolve(checkout,"packages/chord/src/sync",name + ".ts")).href;
 const { FileSystemSyncRemote } = await import(source("filesystem"));
 const { remoteHistory, remoteHead, SYNC_PROTOCOL } = await import(source("remote"));
@@ -18,6 +18,7 @@ const result = fn => async (...args) => {
 };
 const host = {
     joinPath: result(parts => join(...parts)),
+    readTextFile: result(path => readFile(path, "utf8")),
     readBinaryFile: result(path => readFile(path)),
     writeFile: result((path, bytes) => writeFile(path, bytes)),
     appendFile: result((path, bytes) => appendFile(path, bytes)),
@@ -49,6 +50,10 @@ const remote = new FileSystemSyncRemote(host, root);
 const snapshot = await readFile(join(fixtures, "snapshot.gz"));
 const batch = await readFile(join(fixtures, "batch.gz"));
 const ctx = {};
+const { FileSyncStateStore } = await import(source("state"));
+const state = new FileSyncStateStore(host, local);
+assert.deepEqual(await state.get("from-go", ctx), { syncedHead: 3, syncedHash: "sample" });
+await state.set("from-pi", { syncedHead: 1, pulling: 3 }, ctx);
 assert.equal(SYNC_PROTOCOL, 1);
 const listing = await remote.list("from-go", ctx);
 assert.equal(remoteHead(listing), 3);

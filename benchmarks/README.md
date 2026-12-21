@@ -351,6 +351,8 @@ The Node benchmark uses the published agent SDK for the loop and the source chec
 
 Set `PI_TEST_PI_SOURCE` to the pinned Pi checkout and run `go test -count=1 -run TestDirectoryAgainstPi ./chord/replica` with Node.js 22.23.2 on PATH. The test uses [a Node filesystem adapter](chord-directory.mjs) and imports Pi's `FileSystemSyncRemote` and `remoteHistory` directly. Pi reads a Go snapshot and batch after the original archive slot has been folded, then writes an archive and incremental batch for Go. The test compares 30 history plans covering five starting positions, three sets of snapshots and the presence or absence of an archive. All files are under the temporary test directory. Both directions passed on Windows and Ubuntu under WSL.
 
+The directory test also exchanges per-device bookmarks with Pi's `FileSyncStateStore` in a separate folder. With the same settings, run `go test -count=1 -run TestUploadAgainstPi ./chord/replica`. The [upload comparison](chord-upload.mjs) calls Pi's `uploadSession` against 14 deterministic outbox and remote combinations. It compares the result, saved bookmark and fingerprint, trim point and uncompressed JSON lines. Both implementations agreed on Windows and Ubuntu under WSL. The standalone Go tests interrupt a real directory upload between remote acceptance and saving the bookmark, retry from two devices, restore the document and check for a rewritten commit.
+
 ## Session interoperability
 
 Use the Pi 1.10.0 npm installation from the CLI comparison. Set `PI_TEST_PI_NPM` to its absolute root directory, containing `node_modules`. Run the following command from the Go checkout.

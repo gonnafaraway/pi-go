@@ -129,6 +129,10 @@ func TestDirectoryAgainstPi(t *testing.T) {
 	publishSnapshot(t, d, "from-go")
 	script := filepath.Join("..", "..", "benchmarks", "chord-directory.mjs")
 	ctx := t.Context()
+	local, stateDir := testDirectory(t)
+	if err := local.SaveState(ctx, "from-go", SyncState{SyncedHead: 3, SyncedHash: "sample"}); err != nil {
+		t.Fatal(err)
+	}
 	cmd := exec.CommandContext(
 		ctx,
 		"node",
@@ -137,13 +141,17 @@ func TestDirectoryAgainstPi(t *testing.T) {
 		script,
 		checkout,
 		root,
-		"testdata",
+		"testdata", stateDir,
 	)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	raw, err := cmd.Output()
 	if err != nil {
 		t.Fatal(err, stderr.String())
+	}
+	state, err := local.LoadState(ctx, "from-pi")
+	if err != nil || state.SyncedHead != 1 || state.Pulling == nil || *state.Pulling != 3 {
+		t.Fatal(state, err)
 	}
 	var plans []struct {
 		Listing  Listing

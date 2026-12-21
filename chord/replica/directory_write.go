@@ -53,6 +53,7 @@ func (d *Directory) begin(ctx context.Context, id string) (func(), error) {
 // PutResult distinguishes a new slot from a retry, an occupied slot and a
 // writer that started past the remote head.
 type PutResult struct {
+	Reason string `json:"reason,omitempty"`
 	Type   string `json:"type"`
 	To     int64  `json:"to,omitempty"`
 	Device string `json:"device,omitempty"`
