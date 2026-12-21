@@ -141,7 +141,7 @@ func TestOpenSSHLoopback(t *testing.T) {
 	pin := func(key ssh.Signer) {
 		t.Helper()
 		line := append([]byte(target.HostKeyAlias+" "), ssh.MarshalAuthorizedKey(key.PublicKey())...)
-		if err := os.WriteFile(target.KnownHostsFile, line, 0o600); err != nil {
+		if err := target.AcceptHostKey(ctx, string(line)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -164,6 +164,18 @@ func TestOpenSSHLoopback(t *testing.T) {
 	defer func() { _ = remote.Close() }()
 	if _, err := remote.Connect(ctx); err == nil || !strings.Contains(strings.ToLower(err.Error()), "host key") {
 		t.Fatal("expected pinned key rejection", err)
+	}
+	if err := target.AcceptHostKey(
+		ctx,
+		target.HostKeyAlias+" "+string(ssh.MarshalAuthorizedKey(host.PublicKey())),
+	); !errors.Is(
+		err,
+		ErrHostKeyChanged,
+	) {
+		t.Fatal("accepted changed host key", err)
+	}
+	if err := target.ForgetHostKey(ctx); err != nil {
+		t.Fatal(err)
 	}
 	pin(host)
 	project := t.TempDir()
