@@ -15,12 +15,17 @@ const store = new McpOAuthCredentialStore({
         return result;
     },
 });
-if (process.argv[5] === "sign-in") {
+const action = process.argv[5];
+if (["sign-in", "switch", "sign-out"].includes(action)) {
     assert.equal(JSON.parse(readFileSync(path, "utf8")).fixture.test, true);
     assert.equal(new URL(server).hostname, "127.0.0.1");
+    if (action === "sign-out") {
+        assert.equal(store.remove("docs", server), true);
+        process.exit(0);
+    }
     await store.forServer("docs", server).save({
         serverUrl: server,
-        tokens: { access_token: "external-login", token_type: "Bearer" },
+        tokens: { access_token: action === "switch" ? "second-account" : "external-login", token_type: "Bearer" },
     });
     process.exit(0);
 }

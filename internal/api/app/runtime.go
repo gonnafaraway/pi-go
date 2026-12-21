@@ -133,7 +133,7 @@ func (r *sessionRuntime) bindSession(c *chat.Chat, control *controller) {
 				if err != nil {
 					notes = append(notes, err.Error())
 				}
-				if r.current.mcpSession.ReconnectSignedIn(ctx) || changed {
+				if r.current.mcpSession.SyncCredentials(ctx) || changed {
 					control.refresh()
 				}
 			}

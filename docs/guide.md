@@ -519,7 +519,7 @@ pi mcp logout docs
 
 In full-screen chat, `/mcp` opens a searchable server menu. Select a connected server to inspect tool names, descriptions and exposure. Esc returns to the previous selection and filter. Use `/mcp list` for text output. Neither view starts another copy.
 
-A server waiting for authentication reconnects at the start of the next turn if another process saved new tokens for that server. This works with `pi mcp login` from another terminal. It uses the original trusted connection settings. Other servers stay connected.
+At the start of a turn, an interactive chat checks the shared MCP credential store for sign-in, a replacement token or sign-out. It reconnects the affected server using its trusted settings and updates the tools visible to the model. If the server requires authentication after sign-out, its tools disappear. Other connections stay open. The check reads the shared store once per turn. Reconnecting can require additional reads.
 
 Select **Change tool exposure** to make tools available through scripts (`codemode`), discoverable through `tool_search` (`deferred`) or visible to the model immediately (`direct`). Per-tool rules take precedence. The change reuses the current inventory without restarting the server.
 

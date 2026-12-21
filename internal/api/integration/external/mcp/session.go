@@ -3,8 +3,6 @@ package mcp
 import (
 	"cmp"
 	"context"
-	"crypto/sha256"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -27,7 +25,7 @@ type Session struct {
 	projectFile string
 	specs       map[string]config
 	failures    map[string]string
-	pending     map[string][sha256.Size]byte
+	credentials map[string]credentialWatch
 }
 
 type ServerState struct {
@@ -87,74 +85,8 @@ func (files Files) OpenSession(ctx context.Context, local chat.Tools) (*Session,
 	if _, err := set.connect(ctx, specs, failures); err != nil {
 		return nil, err
 	}
-	for name := range s.failures {
-		s.rememberSignIn(name)
-	}
+	s.watchCredentials(specs)
 	return s, nil
-}
-
-// tokenStamp reads only the server's tokens. Inspecting a legacy URL entry
-// must not claim it, refresh it or rewrite the store.
-func (s *Session) tokenStamp(name string) ([sha256.Size]byte, error) {
-	var zero [sha256.Size]byte
-	a, err := newAccount(s.dir, name, s.specs[name])
-	if err != nil {
-		return zero, err
-	}
-	entries, err := a.read()
-	if err != nil {
-		return zero, err
-	}
-	raw := entries[a.key]
-	if raw == nil {
-		raw = entries[a.server]
-	}
-	if raw == nil {
-		return zero, nil
-	}
-	state, err := a.decode(raw)
-	if err != nil {
-		return zero, err
-	}
-	if state.Tokens.Access == "" {
-		return zero, nil
-	}
-	data, err := json.Marshal(state.Tokens)
-	if err != nil {
-		return zero, err
-	}
-	return sha256.Sum256(data), nil
-}
-
-func (s *Session) rememberSignIn(name string) {
-	delete(s.pending, name)
-	if s.failures[name] != "needs-auth" || !s.specs[name].canSignIn() {
-		return
-	}
-	if s.pending == nil {
-		s.pending = make(map[string][sha256.Size]byte)
-	}
-	s.pending[name], _ = s.tokenStamp(name)
-}
-
-// ReconnectSignedIn runs between turns. It never prompts for credentials
-// and keeps unrelated servers and the trusted startup configuration intact.
-func (s *Session) ReconnectSignedIn(ctx context.Context) bool {
-	changed := false
-	for _, name := range slices.Sorted(maps.Keys(s.pending)) {
-		if ctx.Err() != nil {
-			break
-		}
-		stamp, err := s.tokenStamp(name)
-		if err != nil || stamp == s.pending[name] {
-			continue
-		}
-		// Only a successful connection can add previously unavailable tools.
-		if err := s.reconnect(ctx, name, s.specs[name]); err == nil {
-			changed = true
-		}
-	}
-	return changed
 }
 
 // Servers reports the live inventory without starting additional processes.
@@ -276,7 +208,7 @@ func (s *Session) reconnect(ctx context.Context, name string, c config) error {
 		s.failures[name] = connectionState(err)
 	}
 	current.mu.Unlock()
-	s.rememberSignIn(name)
+	s.watchCredentials(map[string]config{name: c})
 	if old != nil {
 		old.close()
 	}

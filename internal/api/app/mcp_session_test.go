@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -21,7 +22,7 @@ import (
 
 func TestReconnectMCPServerBetweenTurns(t *testing.T) {
 	var ready atomic.Bool
-	var fixed, denied, requests atomic.Int32
+	var fixed, denied, requests, second atomic.Int32
 	script, err := filepath.Abs("../../../benchmarks/mcp-store.mjs")
 	if err != nil {
 		t.Fatal(err)
@@ -34,20 +35,29 @@ func TestReconnectMCPServerBetweenTurns(t *testing.T) {
 			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 				t.Error(err)
 			}
-			visible := false
+			var docs []string
 			for _, tool := range body.Tools {
-				if tool.Function.Name == "mcp__docs__read" {
-					visible = true
+				if strings.HasPrefix(tool.Function.Name, "mcp__docs__") {
+					docs = append(docs, tool.Function.Name)
 				}
 			}
-			if want := requests.Add(1) >= 2; visible != want {
-				t.Errorf("docs available: %t, want %t", visible, want)
+			var want string
+			switch requests.Add(1) {
+			case 2, 3:
+				want = "mcp__docs__read"
+			case 4, 5:
+				want = "mcp__docs__search"
+			}
+			if strings.Join(docs, ",") != want {
+				t.Errorf("visible tools %v, want %s", docs, want)
 			}
 			w.Header().Set("Content-Type", "text/event-stream")
 			_, _ = fmt.Fprintln(w, `data: {"choices":[{"delta":{"content":"done"}}]}`+"\n\ndata: [DONE]")
 			return
 		}
-		if r.URL.Path == "/docs" && !ready.Load() && r.Header.Get("Authorization") != "Bearer external-login" {
+		other := r.URL.Path == "/docs" && r.Header.Get("Authorization") == "Bearer second-account"
+		if r.URL.Path == "/docs" && !ready.Load() && !other &&
+			r.Header.Get("Authorization") != "Bearer external-login" {
 			denied.Add(1)
 			w.WriteHeader(401)
 			return
@@ -65,6 +75,9 @@ func TestReconnectMCPServerBetweenTurns(t *testing.T) {
 		case "notifications/initialized":
 			w.WriteHeader(http.StatusAccepted)
 		case "initialize":
+			if other {
+				second.Add(1)
+			}
 			if r.URL.Path == "/fixed" {
 				fixed.Add(1)
 			}
@@ -74,10 +87,15 @@ func TestReconnectMCPServerBetweenTurns(t *testing.T) {
 				req.ID,
 			)
 		case "tools/list":
+			name := "read"
+			if other {
+				name = "search"
+			}
 			_, _ = fmt.Fprintf(
 				w,
-				`{"jsonrpc":"2.0","id":%d,"result":{"tools":[{"name":"read","inputSchema":{"type":"object"}},{"name":"deny","inputSchema":{"type":"object"}}]}}`,
+				`{"jsonrpc":"2.0","id":%d,"result":{"tools":[{"name":"%s","inputSchema":{"type":"object"}},{"name":"deny","inputSchema":{"type":"object"}}]}}`,
 				req.ID,
+				name,
 			)
 		default:
 			t.Error(req.Method)
@@ -172,25 +190,52 @@ func TestReconnectMCPServerBetweenTurns(t *testing.T) {
 		}
 	}
 	run()
-	if root := os.Getenv("PI_TEST_PI_NPM"); root != "" {
-		cmd := exec.CommandContext(t.Context(), "node", script, root, auth, srv.URL+"/docs", "sign-in")
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("%v: %s", err, out)
+	changeAccount := func(action, token string) {
+		t.Helper()
+		if root := os.Getenv("PI_TEST_PI_NPM"); root != "" {
+			cmd := exec.CommandContext(t.Context(), "node", script, root, auth, srv.URL+"/docs", action)
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("%v: %s", err, out)
+			}
+			return
 		}
-	} else {
-		data := fmt.Sprintf(
-			`{"mcp__docs|%[1]s/docs":{"serverUrl":"%[1]s/docs","tokens":{"access_token":"external-login","token_type":"Bearer"}}}`,
-			srv.URL,
-		)
+		data := "{}"
+		if token != "" {
+			data = fmt.Sprintf(
+				`{"mcp__docs|%[1]s/docs":{"serverUrl":"%[1]s/docs","tokens":{"access_token":"%[2]s","token_type":"Bearer"}}}`,
+				srv.URL,
+				token,
+			)
+		}
 		if err := os.WriteFile(auth, []byte(data), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
+	changeAccount("sign-in", "external-login")
 	run()
 	run()
 	if requests.Load() != 3 || fixed.Load() != 1 || denied.Load() != before ||
 		control.MCPServers()[0].State != "connected" ||
 		len(c.History()) != 7 {
 		t.Fatal(requests.Load(), fixed.Load(), denied.Load(), before, control.MCPServers(), len(c.History()))
+	}
+
+	changeAccount("switch", "second-account")
+	run()
+	run()
+	changeAccount("sign-out", "")
+	run()
+	run()
+	if requests.Load() != 7 || fixed.Load() != 1 || second.Load() != 1 || denied.Load() != before+1 ||
+		control.MCPServers()[0].State != "needs-auth" || len(c.History()) != 15 {
+		t.Fatal(
+			requests.Load(),
+			fixed.Load(),
+			second.Load(),
+			denied.Load(),
+			before,
+			control.MCPServers(),
+			len(c.History()),
+		)
 	}
 }
