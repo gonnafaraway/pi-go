@@ -28,7 +28,7 @@ for os in linux windows darwin; do
         cp LICENSE README.md CONTRIBUTING.md "$dir/"
         mkdir -p "$dir/examples/extensions" "$dir/.github"
         cp examples/extensions/notes.ts "$dir/examples/extensions/"
-        cp .github/hero.svg "$dir/.github/"
+        cp .github/hero.svg .github/benchmarks.svg "$dir/.github/"
         if [[ $os == windows ]]; then
             python3 -m zipfile -c "$out/$name.zip" "$dir"
         else

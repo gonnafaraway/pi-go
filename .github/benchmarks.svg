@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="286" viewBox="0 0 1200 286" role="img" aria-labelledby="title description">
+  <title id="title">pi-go 0.6.2 compared with Pi 1.10.0</title>
+  <desc id="description">Median peak client memory was 29.3 vs 103.7 MiB. Median tool time was 0.721 vs 5.443 milliseconds. Each chart starts at zero and uses its own scale.</desc>
+  <defs>
+    <linearGradient id="surface" x2="1" y2="0.35">
+      <stop stop-color="#101829"/>
+      <stop offset="1" stop-color="#0b2228"/>
+    </linearGradient>
+    <linearGradient id="mint">
+      <stop stop-color="#35e4ca"/>
+      <stop offset="1" stop-color="#91ffdc"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="286" rx="20" fill="url(#surface)"/>
+  <path d="M600 36v214" stroke="#30495a" stroke-width="2"/>
+  <g font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" fill="#f3f8ff">
+    <g transform="translate(40 0)">
+      <text y="54" font-size="21" font-weight="600" letter-spacing="2" fill="#b9cada">MEDIAN PEAK CLIENT MEMORY</text>
+      <text y="121" font-size="55" font-weight="700" letter-spacing="-2">72% <tspan fill="#7af6d6">less memory</tspan></text>
+      <g font-size="25" font-weight="600">
+        <text y="184" fill="#7af6d6">pi-go</text>
+        <text y="239" fill="#bfd0e1">Pi</text>
+      </g>
+      <rect x="92" y="165" width="73.46" height="20" rx="6" fill="url(#mint)"/>
+      <rect x="92" y="220" width="260" height="20" rx="6" fill="#7892b1"/>
+      <g font-size="25" text-anchor="end">
+        <text x="517" y="184" font-weight="600">29.3 MiB</text>
+        <text x="517" y="239" fill="#bfd0e1">103.7 MiB</text>
+      </g>
+    </g>
+    <g transform="translate(644 0)">
+      <text y="54" font-size="21" font-weight="600" letter-spacing="2" fill="#b9cada">MEDIAN TOOL CALL TIME</text>
+      <text y="121" font-size="55" font-weight="700" letter-spacing="-2">87% <tspan fill="#7af6d6">less time</tspan></text>
+      <g font-size="25" font-weight="600">
+        <text y="184" fill="#7af6d6">pi-go</text>
+        <text y="239" fill="#bfd0e1">Pi</text>
+      </g>
+      <rect x="92" y="165" width="34.44" height="20" rx="6" fill="url(#mint)"/>
+      <rect x="92" y="220" width="260" height="20" rx="6" fill="#7892b1"/>
+      <g font-size="25" text-anchor="end">
+        <text x="513" y="184" font-weight="600">0.721 ms</text>
+        <text x="513" y="239" fill="#bfd0e1">5.443 ms</text>
+      </g>
+    </g>
+  </g>
+</svg>

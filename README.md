@@ -6,7 +6,7 @@
 
 ## Quick start
 
-[Download the binary](https://github.com/gonnafaraway/pi-go/releases/tag/v0.6.2) for Windows, Linux or macOS. Extract it, put `pi` on your `PATH` and run `pi` in a trusted project. Use `/login` to connect a provider or choose a running local model with `--provider ollama --model <name>`.
+[Download the binary](https://github.com/gonnafaraway/pi-go/releases/latest) for Windows, Linux or macOS. Extract it, put `pi` on your `PATH` and run `pi` in a trusted project. Use `/login` to connect a provider or choose a running local model with `--provider ollama --model <name>`.
 
 ```sh
 pi                   # Terminal chat
@@ -34,21 +34,25 @@ PASS  catalog, notes, JSONL, HTML and RPC
 
 ## Benchmarks
 
-90 runs on Windows with local Qwen3 0.6B and 1.7B. A pass requires the exact answer and the right tools in order.
+**pi-go 0.6.2 solved 5 more tasks than Pi 1.10.0 in 30 attempts** and matched all 24 expected tool calls.
 
-| Metric | Pi 1.10.0 | pi-go 0.6.1 | pi-go 0.6.2 |
-|---|---:|---:|---:|
-| Tasks passed | 21/30 | 19/30 | **26/30** |
-| Correct tool calls | 21/24 | 19/24 | **24/24** |
-| Median time | 2.56 s | **2.13 s** | 2.25 s |
-| Median peak client memory | 103.7 MiB | **29.1 MiB** | 29.3 MiB |
+![pi-go 0.6.2 vs Pi 1.10.0. Median peak client memory fell from 103.7 to 29.3 MiB and median tool call time from 5.443 to 0.721 ms.](.github/benchmarks.svg)
 
-v0.6.2 solved seven more tasks than v0.6.1 and took 122 ms longer at the median. [Full results and separate Code Mode tests](https://github.com/gonnafaraway/pi-go/releases/tag/v0.6.2)
+| Metric | Pi 1.10.0 | pi-go 0.6.1 | pi-go 0.6.2 | vs. Pi |
+|---|---:|---:|---:|---:|
+| Tasks passed | 21/30 | 19/30 | **26/30** | +5 |
+| Correct tool calls | 21/24 | 19/24 | **24/24** | +3 |
+| Median time to first text | 2.46 s | 2.02 s | **2.16 s** | −12% |
+| Median end-to-end time | 2.56 s | 2.13 s | **2.25 s** | −12% |
+
+90 Windows runs using local Qwen3 0.6B and 1.7B. Each client tried five tasks three times per model. A pass required the exact answer and tool sequence. Compared with 0.6.1, pi-go 0.6.2 solved seven more tasks and took 122 ms longer at the median.
+
+[Full results and Code Mode tests](https://github.com/gonnafaraway/pi-go/releases/tag/v0.6.2) · [Raw data and reproduction scripts](https://github.com/gonnafaraway/pi-go/releases/download/v0.6.2/pi-go_v0.6.2_measurements.zip)
 
 ## Go SDK
 
 ```sh
-go get github.com/gonnafaraway/pi-go/sdk/agent@v0.6.2
+go get github.com/gonnafaraway/pi-go/sdk/agent@v0.6.3
 ```
 
 Pass a configured `pi.Client` and an event handler to start a read-only session.
