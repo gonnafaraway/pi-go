@@ -136,7 +136,10 @@ func replacePrefix(subject expression, from, to string) expression {
 		if !ok {
 			return nil, errExpression
 		}
-		if suffix, match := strings.CutPrefix(text, from); match {
+		// SQLite substr() stops at the first zero byte. A non-match still
+		// returns the complete original value through the CASE fallback.
+		subjectText, _, _ := strings.Cut(text, "\x00")
+		if suffix, match := strings.CutPrefix(subjectText, from); match {
 			if len(suffix)+len(to) > maxLineBytes {
 				return nil, errExpression
 			}

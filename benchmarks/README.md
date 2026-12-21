@@ -37,6 +37,10 @@ Run `node benchmarks/virtual-models.mjs <npm-prefix> <go-binary>` with Pi 1.10.0
 
 `PI_TEST_PI_SOURCE=../pi-reference go test ./internal/api/integration/external/mcp -run '^TestModelContentAgainstPi$' -count=1` executes [the reference converters](mcp-output.mjs) from the pinned Pi checkout. Seven inputs cover an audio placeholder and unknown blocks, resource links, textual blobs, binary files, the exact 20 KiB boundary, multibyte text with images, and trailing newlines. Tests compare model-facing blocks and saved bytes. The paired run keeps all files in memory. Separate Go tests check local file permissions, write failures and ordered extension hooks.
 
+## Chord pages and text expressions
+
+With `PI_TEST_PI_SOURCE` pointing to the pinned Pi checkout, run `go test -count=1 -v -run 'PageAgainstPiSQLite|ReplacePrefixAgainstSQLite' ./chord/replica`. The [Node fixture](chord-page.mjs) runs Pi's `TableSql` and `readPage` with SQLite. The same 15 rows, four filters including the unfiltered case, two directions and a limit of three produced 24 identical pages including the continuation tokens. Every continuation from Go was consumed by Pi. A separate set of seven subjects and five prefixes checks SQLite's treatment of NULL, zero bytes and Unicode in `substr`.
+
 ## Chord list filter
 
 `BenchmarkInArrayScan` compiles a 512-element integer condition and filters 4,096 rows, including 512 matches. The old loop compared every candidate against the list. Lists longer than eight values now use a hash index. On Windows amd64 with Go 1.26.12 and the same Ryzen 9 7900X, the median fell from 8,535,967 to 86,986 ns per scan. Bytes allocated per scan grew from 64 to 27,384. This measures a local table operation within Go.

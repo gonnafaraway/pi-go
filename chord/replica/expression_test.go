@@ -5,9 +5,33 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+	"unicode/utf8"
 
 	_ "modernc.org/sqlite"
 )
+
+func TestReplacePrefixAgainstSQLite(t *testing.T) {
+	db, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	const stmt = "SELECT CASE WHEN substr(?1,1,?2)=?3 THEN ?4 || substr(?1,?2+1) ELSE ?1 END"
+	for _, value := range []any{nil, "", "abc", "a\x00z", "🌲/新", "🌲/\x00新", "e\u0301/"} {
+		for _, prefix := range []string{"", "a", "a\x00", "🌲/", "é/"} {
+			var expected any
+			err := db.QueryRowContext(t.Context(), stmt, value, utf8.RuneCountInString(prefix), prefix, "new/").
+				Scan(&expected)
+			if err != nil {
+				t.Fatal(err)
+			}
+			actual, err := replacePrefix(constant(value), prefix, "new/")(Row{})
+			if err != nil || actual != expected {
+				t.Errorf("text %q prefix %q: got %q, SQLite %q, error %v", value, prefix, actual, expected, err)
+			}
+		}
+	}
+}
 
 func TestMembershipAgainstSQLite(t *testing.T) {
 	db, err := sql.Open("sqlite", ":memory:")
