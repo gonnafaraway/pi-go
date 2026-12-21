@@ -11,7 +11,7 @@ type TokenStats struct {
 }
 type Stats struct {
 	SessionID         string     `json:"sessionId"`
-	SessionFile       string     `json:"sessionFile"`
+	SessionFile       string     `json:"sessionFile,omitempty"`
 	TotalMessages     int        `json:"totalMessages"`
 	UserMessages      int        `json:"userMessages"`
 	AssistantMessages int        `json:"assistantMessages"`

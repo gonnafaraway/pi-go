@@ -27,6 +27,18 @@ func (l *Log) Selection() catalog.Selection {
 	return current
 }
 
+// InitializeModel starts a new conversation even if a metadata-only file
+// already has entries for a previous selection.
+func (l *Log) InitializeModel(provider, id, level string) error {
+	if err := l.appendEntry(Entry{Type: "model_change", Provider: provider, ModelID: id}); err != nil {
+		return err
+	}
+	if level == "" {
+		return nil
+	}
+	return l.appendThinking(level)
+}
+
 func (l *Log) SaveModel(provider, id, level string) error {
 	current := l.Selection()
 	if current.Provider != provider || current.ID != id {

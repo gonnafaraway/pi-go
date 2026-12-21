@@ -3,13 +3,24 @@ package agent
 // Wire uses Pi's string representation of system messages while retaining
 // typed blocks for tools and the Go API.
 func (m *Message) Wire() any {
-	if m != nil && m.Summary != nil {
+	if m == nil {
+		return nil
+	}
+	if m.Summary != nil {
 		return m.Summary
 	}
-	if m != nil && m.ShellSource != nil {
+	if m.ShellSource != nil {
 		return m.ShellSource
 	}
-	if m == nil || m.Role != "system" || len(m.Content) > 1 || len(m.Content) == 1 && m.Content[0].Type != "text" {
+	if m.Role == "assistant" {
+		for i := range m.Content {
+			b := &m.Content[i]
+			if b.Type == "thinking" && b.Thinking == "" || b.Type == "text" && b.Text == "" {
+				return m.wireAssistant()
+			}
+		}
+	}
+	if m.Role != "system" || len(m.Content) > 1 || len(m.Content) == 1 && m.Content[0].Type != "text" {
 		return m
 	}
 	var text string
@@ -20,6 +31,32 @@ func (m *Message) Wire() any {
 		*Message
 		Content string `json:"content"`
 	}{m, text}
+}
+
+// Redacted thinking and unfinished text still carry the required string field.
+func (m *Message) wireAssistant() any {
+	blocks := make([]any, len(m.Content))
+	for i := range m.Content {
+		b := &m.Content[i]
+		switch b.Type {
+		case "thinking":
+			blocks[i] = struct {
+				*Block
+				Thinking string `json:"thinking"`
+			}{b, b.Thinking}
+		case "text":
+			blocks[i] = struct {
+				*Block
+				Text string `json:"text"`
+			}{b, b.Text}
+		default:
+			blocks[i] = b
+		}
+	}
+	return struct {
+		*Message
+		Content []any `json:"content"`
+	}{m, blocks}
 }
 
 // WireMessages returns a read-only view for immediate JSON encoding.
@@ -34,7 +71,7 @@ func WireMessages(messages []Message) []any {
 // Wire selects the result type of a JSON event without changing the typed
 // tool result exposed to Go consumers. Explicit false flags matter in RPC.
 func (e Event) Wire() any {
-	if e.Message != nil && e.Message.Role == "system" {
+	if e.Message != nil && (e.Type == "message_start" || e.Type == "message_end") {
 		return struct {
 			Event
 			Message any `json:"message"`
@@ -69,8 +106,9 @@ func (e Event) Wire() any {
 		}
 		return struct {
 			Event
+			Message     any       `json:"message,omitempty"`
 			ToolResults []Message `json:"toolResults"`
-		}{e, results}
+		}{e, e.Message.Wire(), results}
 	default:
 		return e
 	}

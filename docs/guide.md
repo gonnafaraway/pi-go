@@ -125,6 +125,8 @@ Use `/help` for commands. `/model` (Ctrl+L) and `/thinking` open searchable sele
 
 ## Model catalog
 
+The default reasoning effort for a known reasoning model is `medium`, adjusted to a supported level. Models without reasoning default to `off`. Use `--thinking off` to turn it off where supported, or set `defaultThinkingLevel` in your profile. Reasoning can affect latency and token costs.
+
 The bundled [Pi catalog](https://pi.dev/api/models/revisions/sha256-06f4aa900bf508b51715f729198d49f942a0f4e07cfb4b628bf28c00d32b371b?types=chat,image,classifier) matches the upstream Nix pin. Search with `pi --list-models gemini` or `pi.SearchModels("chat", "gemini")`. The SDK can also search image and classifier metadata. RPC session cost estimates multiply reported usage by the snapshot's per-million token rates. These estimates omit provider-specific tier adjustments and unreported usage. Always check actual billing with the provider.
 
 ### Gateway and token plan presets

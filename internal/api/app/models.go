@@ -58,12 +58,16 @@ func (c *controller) Available() []catalog.Model {
 		if name != first.Provider && !c.registry.Authenticated(name) {
 			continue
 		}
+		baseURL := c.registry.Custom[name].BaseURL
 		for m := range c.registry.ChatModels(name) {
 			if name == first.Provider && m.ID == first.Model {
 				continue
 			}
 			if name == first.Provider && c.fixedEndpoint {
 				m.API = first.API
+			}
+			if m.BaseURL == "" {
+				m.BaseURL = baseURL
 			}
 			models = append(models, m)
 		}
@@ -74,6 +78,9 @@ func (c *controller) Available() []catalog.Model {
 func (c *controller) describe(provider, id, api string) catalog.Model {
 	m, _ := c.registry.LookupChat(provider, id)
 	m.Provider, m.ID, m.API = provider, id, api
+	if m.BaseURL == "" {
+		m.BaseURL = c.registry.Custom[provider].BaseURL
+	}
 	return m
 }
 

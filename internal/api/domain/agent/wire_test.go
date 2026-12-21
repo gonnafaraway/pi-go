@@ -6,6 +6,32 @@ import (
 	"testing"
 )
 
+func TestWireRetainsEmptyContentFields(t *testing.T) {
+	m := Message{
+		Role: "assistant",
+		Content: []Block{
+			{Type: "thinking", Redacted: true, ThinkingSignature: "opaque"},
+			{Type: "text"},
+			{Type: "toolCall", Name: "read"},
+		},
+	}
+	for _, v := range []any{
+		m.Wire(), Event{Type: "turn_end", Message: &m}.Wire(),
+		Event{Type: "agent_end", Messages: []Message{m}}.Wire(),
+		Event{Type: "message_end", Message: &m}.Wire(),
+	} {
+		raw, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, key := range []string{`"thinking":""`, `"text":""`, `"redacted":true`, `"thinkingSignature":"opaque"`} {
+			if strings.Count(string(raw), key) != 1 {
+				t.Fatalf("want %s in %s", key, raw)
+			}
+		}
+	}
+}
+
 func TestWirePreservesDeltaAndHidesSnapshots(t *testing.T) {
 	message := &Message{Role: "assistant", Content: Text("previous text"), Usage: &Usage{Input: 12, Output: 4}}
 	message.Content = append(message.Content, Block{Type: "toolCall", ID: "abc", Name: "read"})

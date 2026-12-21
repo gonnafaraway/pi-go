@@ -215,16 +215,14 @@ func (s *server) handle(ctx context.Context, r request) (any, error) {
 		}
 		var model any = object{"id": s.state.Model, "provider": s.state.Provider}
 		if current, ok := s.state.Models.(interface{ CurrentModel() catalog.Model }); ok {
-			model = current.CurrentModel()
+			model = describeModel(current.CurrentModel())
 		} else if meta, ok := catalog.Lookup(s.state.Provider, s.state.Model); ok {
-			model = meta
+			model = describeModel(meta)
 		}
-		return object{
+		state := object{
 			"model":                 model,
-			"sessionName":           name,
 			"isStreaming":           s.cancel != nil && !s.manualCompact && !s.shell,
 			"sessionId":             s.state.ID,
-			"sessionFile":           s.state.Path,
 			"isCompacting":          s.compacting,
 			"autoCompactionEnabled": s.chat.AutoCompact(),
 			"thinkingLevel":         s.state.Thinking,
@@ -232,7 +230,14 @@ func (s *server) handle(ctx context.Context, r request) (any, error) {
 			"followUpMode":          follow,
 			"pendingMessageCount":   n,
 			"messageCount":          len(s.history),
-		}, nil
+		}
+		if name != "" {
+			state["sessionName"] = name
+		}
+		if s.state.Path != "" {
+			state["sessionFile"] = s.state.Path
+		}
+		return state, nil
 	case "compact":
 		return nil, errors.New("agent busy")
 	case "set_auto_compaction":
@@ -249,7 +254,7 @@ func (s *server) handle(ctx context.Context, r request) (any, error) {
 		if text := agent.LastAssistantText(s.history); text != "" {
 			return object{"text": text}, nil
 		}
-		return object{"text": nil}, nil
+		return object{}, nil
 	case "clear_queue":
 		removed := s.queue.Clear()
 		if len(removed.Steering)+len(removed.FollowUp) > 0 {

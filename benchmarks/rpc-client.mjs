@@ -14,6 +14,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const toolNames = ["read", "bash", "powershell", "edit", "write", "grep", "find", "ls"];
 let originalTools;
 let originalResources;
+const replaySnapshots = new Map();
 
 // RpcClient starts its CLI with Node. Bridge bytes unmodified to either implementation.
 if (process.argv[2] === "--mode") {
@@ -45,7 +46,81 @@ if (process.argv[2] === "--mode") {
     await check("");
 }
 
-async function checkResources(RpcClient, config, source, npmCLI) {
+async function checkReplay(client, dir, npmCLI, baseUrl) {
+    const time = Date.UTC(2026, 0, 3);
+    const timestamp = new Date(time).toISOString();
+    const text = value => ({ type: "text", text: value });
+    const usage = {
+        input: 20, output: 4, cacheRead: 2, cacheWrite: 1, totalTokens: 27,
+        cost: { input: 0.02, output: 0.04, cacheRead: 0, cacheWrite: 0, total: 0.06 },
+    };
+    const assistant = (stopReason, content) => ({
+        role: "assistant", api: "openai-completions", provider: "fixture", model: "chat-a",
+        timestamp: time, stopReason, content, usage,
+    });
+    const hidden = { type: "thinking", thinking: "", thinkingSignature: "opaque", redacted: true };
+    const call = { type: "toolCall", id: "read1", name: "read", arguments: { path: "README.md" } };
+    const user = { role: "user", content: [text("question")], timestamp: time };
+    const visible = assistant("stop", [text("  previous "), text("answer\n")]);
+    for (const [label, last, expected] of [
+        ["empty", undefined, undefined],
+        ["aborted", assistant("aborted", []), "previous answer"],
+        ["failed", assistant("error", [hidden]), "previous answer"],
+        ["tool", assistant("toolUse", [call]), "previous answer"],
+        ["stopped", assistant("stop", [hidden]), undefined],
+        ["blank", assistant("stop", [text(" \n")]), undefined],
+        ["partial", assistant("aborted", [hidden, text(" part"), text("ial ")]), "partial"],
+        ["length", assistant("length", [text("cut")]), "cut"],
+    ]) {
+        const path = join(dir, label + ".jsonl");
+        const header = { type: "session", version: 3, id: "test-" + label, cwd: dir, timestamp };
+        const items = [
+            { type: "model_change", provider: "fixture", modelId: "chat-a" },
+            { type: "thinking_level_change", thinkingLevel: "off" },
+            ...(last ? [user, visible, user, last] : []).map(message => ({ type: "message", message })),
+        ];
+        const id = i => i.toString(16).padStart(8, "0");
+        const entries = items.map((item, i) => ({ ...item, timestamp, id: id(i + 1), parentId: i ? id(i) : null }));
+        await writeFile(path, [header, ...entries].map(e => JSON.stringify(e) + "\n").join(""));
+        assert.deepEqual(await client.switchSession(path), { cancelled: false });
+        const snapshot = {
+            answer: await client.getLastAssistantText(), messages: await client.getMessages(),
+            state: await client.getState(), stats: await client.getSessionStats(),
+            forks: await client.getForkMessages(), entries: await client.getEntries(), tree: await client.getTree(),
+        };
+        for (const data of [snapshot.state, snapshot.stats]) {
+            assert.equal(data.sessionFile, path);
+            data.sessionFile = label;
+        }
+        assert.equal(snapshot.state.model.baseUrl, baseUrl);
+        snapshot.state.model.baseUrl = "<local provider>";
+        assert.equal(snapshot.answer, expected);
+        if (!last) {
+            // A metadata-only journal gets a fresh selection. Compare the links
+            // and contents separately from the wall clock and generated IDs.
+            const extra = snapshot.entries.entries.slice(entries.length);
+            assert.deepEqual(extra.map(e => e.type), ["model_change", "thinking_level_change"]);
+            const ids = new Map(extra.map((e, i) => [e.id, "new-" + i]));
+            assert.equal(ids.size, 2);
+            for (const [i, entry] of extra.entries()) {
+                assert(entry.id && Number.isFinite(Date.parse(entry.timestamp)));
+                assert.equal(entry.parentId, i ? extra[i - 1].id : entries.at(-1).id);
+            }
+            const dates = new Set(extra.map(e => e.timestamp));
+            for (const key of ["tree", "entries"]) {
+                snapshot[key] = JSON.parse(JSON.stringify(snapshot[key], (key, value) => {
+                    if (key === "timestamp" && dates.has(value)) return "<created>";
+                    if (["id", "parentId", "leafId"].includes(key) && ids.has(value)) return ids.get(value);
+                    return value;
+                }));
+            }
+        }
+        if (npmCLI) replaySnapshots.set(label, snapshot);
+        else if (replaySnapshots.has(label)) assert.deepEqual(snapshot, replaySnapshots.get(label));
+    }
+}
+
+async function checkResources(RpcClient, config, source, npmCLI, baseUrl) {
     const base = resolve(source, "packages/coding-agent/examples/extensions/dynamic-resources");
     const client = new RpcClient({ ...config, args: [...config.args, "-e", join(base, "index.ts")] });
     try {
@@ -56,6 +131,7 @@ async function checkResources(RpcClient, config, source, npmCLI) {
         if (npmCLI) originalResources = dynamic;
         if (originalResources) assert.deepEqual(dynamic, originalResources);
         for (const command of dynamic) assert.equal(command.sourceInfo.baseDir, base);
+        await checkReplay(client, config.cwd, npmCLI, baseUrl);
     } finally {
         await client.stop();
     }
@@ -250,7 +326,7 @@ async function check(npmCLI) {
         all.push(event);
     });
     try {
-        await checkResources(RpcClient, config, source, npmCLI);
+        await checkResources(RpcClient, config, source, npmCLI, fixture.baseUrl);
         await client.start();
         if (process.env.PI_TEST_RPC_DEBUG) console.error("connected", npmCLI ? "Pi" : "Go", (await client.getState()).model?.id);
         const initial = await client.getEntries();

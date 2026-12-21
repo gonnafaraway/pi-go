@@ -184,7 +184,7 @@ func ParseWithProviders(
 		os.Getenv("PI_API"),
 		"openai-completions, openai-responses, azure-openai-responses, openai-codex-responses, google-interactions, google-generative-ai, google-vertex, pi-messages, mistral-conversations, bedrock-converse-stream or anthropic-messages",
 	)
-	f.StringVar(&o.Thinking, "thinking", "off", "reasoning effort (model-dependent)")
+	f.StringVar(&o.Thinking, "thinking", "", "reasoning effort (defaults to medium on reasoning models)")
 	f.StringVar(&o.Provider, "provider", os.Getenv("PI_PROVIDER"), "provider name")
 	f.StringVar(&o.Patterns, "models", "", "comma-separated model scope with optional :thinking levels")
 	f.StringVar(&o.Model, "model", os.Getenv("PI_MODEL"), "model ID or provider/model")
@@ -354,11 +354,18 @@ func ParseWithProviders(
 			o.Thinking = value
 		}
 	}
+	if o.Thinking == "" && !o.ExplicitThinking {
+		o.Thinking = "off"
+		if m, ok := o.Registry.LookupChat(o.Provider, o.Model); ok {
+			o.Thinking = catalog.ClampLevel(m.ThinkingLevels(), "medium")
+		}
+	}
 	if !slices.Contains([]string{"off", "minimal", "low", "medium", "high", "xhigh", "max"}, o.Thinking) {
 		return o, fmt.Errorf("invalid thinking level %q", o.Thinking)
 	}
 	if o.API == "anthropic-messages" || o.API == "mistral-conversations" {
-		levels := catalog.ThinkingLevels(o.Provider, o.Model)
+		m, _ := o.Registry.LookupChat(o.Provider, o.Model)
+		levels := m.ThinkingLevels()
 		o.Thinking = catalog.ClampLevel(levels, o.Thinking)
 	}
 	parts := f.Args()

@@ -77,15 +77,21 @@ func (s *server) sessionCommand(ctx context.Context, r request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	history := next.History()
+	saved := next.Selection()
+	fresh := r.Type == "new_session" || r.Type == "switch_session" && len(history) == 0
+	if fresh {
+		saved = catalog.Selection{}
+	}
 	choice := chat.RestoreSelection(
 		s.state.Models,
-		next.Selection(),
+		saved,
 		catalog.Selection{Provider: s.state.Provider, ID: s.state.Model, Thinking: s.state.Thinking},
 		false,
 		false,
 	)
-	if r.Type == "new_session" && choice.Provider != "" && choice.ID != "" {
-		if err := next.SaveModel(choice.Provider, choice.ID, choice.Thinking); err != nil {
+	if fresh && choice.Provider != "" && choice.ID != "" {
+		if err := next.InitializeModel(choice.Provider, choice.ID, choice.Thinking); err != nil {
 			return nil, err
 		}
 	}
@@ -98,8 +104,8 @@ func (s *server) sessionCommand(ctx context.Context, r request) (any, error) {
 	s.state.Log = next
 	s.state.ID = next.ID
 	s.state.Path = next.Path
-	s.history = append([]agent.Message{}, next.History()...)
-	s.chat.Switch(next, next.History())
+	s.history = append([]agent.Message{}, history...)
+	s.chat.Switch(next, history)
 	s.chat.StartSession(ctx, reason, log.Path)
 	return response, nil
 }

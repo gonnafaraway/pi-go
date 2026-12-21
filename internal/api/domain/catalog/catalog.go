@@ -81,7 +81,7 @@ type Model struct {
 	Provider         string             `json:"provider"`
 	ID               string             `json:"id"`
 	API              string             `json:"api"`
-	Type             string             `json:"type"`
+	Type             string             `json:"type,omitempty"`
 	Name             string             `json:"name"`
 	Reasoning        bool               `json:"reasoning"`
 	Input            []string           `json:"input"`
