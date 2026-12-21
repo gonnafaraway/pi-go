@@ -23,7 +23,7 @@ This is an independent Go port of [Pi](https://github.com/earendil-works/pi). Se
 
 ## Quick start
 
-Download [pi-go v0.4.0](https://github.com/gonnafaraway/pi-go/releases/tag/v0.4.0) for Windows, Linux or macOS on x64 or ARM64. Extract the archive and put `pi` or `pi.exe` on your `PATH`. From a checkout with Go 1.26+, run `go install ./cmd/pi` instead.
+Download [pi-go v0.5.0](https://github.com/gonnafaraway/pi-go/releases/tag/v0.5.0) for Windows, Linux or macOS on x64 or ARM64. Extract the archive and put `pi` or `pi.exe` on your `PATH`. From a checkout with Go 1.26+, run `go install ./cmd/pi` instead.
 
 ### Choose a mode
 
@@ -34,13 +34,13 @@ Download [pi-go v0.4.0](https://github.com/gonnafaraway/pi-go/releases/tag/v0.4.
 | `pi --mode rpc` | A JSON request stream over stdin and stdout for an editor or script. |
 | `pi evals --help` or `pi env --help` | Options for paired Docker evaluations or the execution service. |
 
-**No separate desktop install.** From a trusted project, run `pi --desktop`. The built-in chat streams replies and reopens the most recent conversation for the project and profile. Tools start disabled. Enabling them lets the model read files, change code and run commands with your permissions. A configured model is required for replies.
+**Pick up a previous chat.** Run `pi --desktop` in a trusted project, select a conversation from the chat menu and choose a configured model or use your default. The embedded window starts its own local server when needed. Switching chats turns tools off. Enabling them lets the model read files, change code and run commands with your permissions. A configured model is required for replies.
 
 The release binary can list models before you set up an account. These commands read local metadata. A zero in the context column means the catalog has no fixed context size for this model.
 
 ```console
 $ pi --version
-pi-go 0.4.0
+pi-go 0.5.0
 
 $ pi --offline --list-models qwen2.5-coder
 ollama    qwen2.5-coder    openai-completions    0    local
@@ -146,12 +146,12 @@ A native process reduced the time spent starting a session and calling a tool. O
 
 | Task | Environment | Pi 1.10.0 | pi-go | Speedup |
 |---|---|---:|---:|---:|
-| Start, read a file, exit | Windows x64 | 389.17 ms | 49.20 ms | **7.91×** |
-| Start, read a file, exit | Ubuntu x64 under WSL | 271.98 ms | 31.35 ms | **8.68×** |
-| Run a failing Go test, edit, verify | Windows with PowerShell | 2,553.07 ms | 2,180.22 ms | **1.17×** |
-| Run a failing Go test, edit, verify | Ubuntu under WSL with Bash | 586.74 ms | 359.31 ms | **1.63×** |
+| Start, read a file, exit | Windows x64 | 443.83 ms | 55.18 ms | **8.04×** |
+| Start, read a file, exit | Ubuntu x64 under WSL | 317.40 ms | 37.23 ms | **8.53×** |
+| Run a failing Go test, edit, verify | Windows with PowerShell | 2,887.18 ms | 2,439.42 ms | **1.18×** |
+| Run a failing Go test, edit, verify | Ubuntu under WSL with Bash | 679.89 ms | 418.45 ms | **1.62×** |
 
-Medians for `5da563c`, with **11 fresh processes per CLI** after warm-up on one Ryzen 9 7900X. Both CLIs used the same local server with scripted replies. The runner verified the file contents and test outcomes. These measurements cover startup and tool execution, excluding hosted model latency and answer quality. [All samples, versions and commands](benchmarks/README.md#current-cli-comparison).
+Medians for `59a4d3c`, with **11 fresh processes per CLI** after warm-up on one Ryzen 9 7900X. Both CLIs used the same local server with scripted replies. The runner verified the file contents and test outcomes. These measurements cover startup and tool execution, excluding hosted model latency and answer quality. [All samples, versions and commands](benchmarks/README.md#current-cli-comparison).
 
 ### Where the Go code got faster
 
@@ -165,10 +165,12 @@ These microbenchmarks compare revisions of pi-go. In a separate [streaming Markd
 
 ## Go API
 
+In v0.5.0, you can implement the [five agent interfaces](sdk/agent/contracts.go) in your own package. The terminal, RPC and embedded Windows chat share one [session factory](internal/service/coding/factory.go).
+
 **Breaking change in v0.3.0.** All public Go packages now live under `github.com/gonnafaraway/pi-go/sdk`. Update your imports when upgrading. The module path and CLI commands stay the same.
 
 ```sh
-go get github.com/gonnafaraway/pi-go/sdk/agent@v0.4.0
+go get github.com/gonnafaraway/pi-go/sdk/agent@v0.5.0
 ```
 
 | Import in v0.2 | Import in v0.3 |
@@ -204,18 +206,18 @@ func review(ctx context.Context, model pi.Model, onEvent func(pi.Event)) error {
 }
 ```
 
-[Test this API](https://github.com/gonnafaraway/pi-go/blob/v0.4.0/sdk/agent/agent_test.go) · [Configure a model client](docs/guide.md#go-api) · [Run durable tasks](docs/guide.md#durable-go-sdk) · [Connect an MCP server](docs/guide.md#mcp-tools) · [Use RPC](docs/port.md#upstream-rpc-client-check)
+[Test this API](https://github.com/gonnafaraway/pi-go/blob/v0.5.0/sdk/agent/agent_test.go) · [Configure a model client](docs/guide.md#go-api) · [Run durable tasks](docs/guide.md#durable-go-sdk) · [Connect an MCP server](docs/guide.md#mcp-tools) · [Use RPC](docs/port.md#upstream-rpc-client-check)
 
 ## Test results
 
-Local checks for [v0.4.0](https://github.com/gonnafaraway/pi-go/releases/tag/v0.4.0) used Go 1.26.12 on x64. Both systems passed the [repair demo](#see-it-run), the original Pi client's **33 RPC commands** and the separate race-detector run.
+Local checks for [v0.5.0](https://github.com/gonnafaraway/pi-go/releases/tag/v0.5.0) used Go 1.26.12 on x64. Both systems passed the [repair demo](#see-it-run), the original Pi client's **33 RPC commands** and the separate race-detector run.
 
 | Environment | Packages with tests | Passed | Subtests passed | Skipped | Package coverage | Module coverage |
 |---|---:|---:|---:|---:|---:|---:|
-| Windows | 55 | 656 | 187 | 2 | 70.5% | **82.9%** |
-| Ubuntu under WSL | 55 | 649 | 190 | 0 | 70.3% | **82.8%** |
+| Windows | 56 | 659 | 187 | 2 | 69.4% | **82.9%** |
+| Ubuntu under WSL | 56 | 652 | 190 | 0 | 69.2% | **82.8%** |
 
-Package coverage counts statements exercised by tests of the same package. Module coverage also counts calls across packages, including SDK tests exercising internal implementations. The two coverage runs had identical pass and skip counts. Compared with v0.3.0, module coverage rose by 0.2 percentage points on both systems. Moving end-to-end tests into a separate package reduced the figures in the package coverage column.
+Package coverage counts statements exercised by tests of the same package. Module coverage also counts calls across packages, including SDK tests exercising internal implementations. The two coverage runs had identical pass and skip counts. Compared with v0.4.0, each system ran three more top-level tests. Module coverage held steady. Same-package coverage fell by 1.1 percentage points on each system after several implementation packages were split.
 
 Counts come from one uncached run per system. The **Passed** column includes top-level tests and fuzz seed runners. Subtests are separate. On Windows, the WebView2 child helper runs through its parent test, and creating a symbolic link required a missing privilege. The NTFS junction test passed.
 
@@ -252,7 +254,9 @@ Model and login tests use local responses. This run did not use live accounts, a
 | [Persistent terminals](docs/guide.md#interactive-terminals) | Pi's client reconnected after daemon exit on **Windows and Linux**. Two readers followed the same process, with up to **4 MiB** of replay per terminal. |
 | [Terminal](docs/guide.md) | **90 keybinding actions**, drag-to-copy, a draggable scrollbar, clickable Markdown links and file previews with all **62 path-to-language mappings** from Pi. |
 | [Pi Roam commands](benchmarks/roam-channel.mjs) | **8 client/server pairings** tested Go against both the current Pi Roam and legacy P4 protocols in both directions on Windows and Ubuntu, including plugin errors and unknown commands. |
-| [Built-in desktop chat](internal/ui/desktop/host_test.go) | A hidden WebView2 window loaded the embedded workspace. Separate checks cover history after reopening, cancellation, tool opt-in, single-use login, origin checks, duplicate writers and listener shutdown. |
+| [RPC during a reply](benchmarks/rpc-client.mjs) | Pi and Go both served entries, the session tree and forkable messages during a pending model request. The client also checked an empty tail and an unknown entry ID. |
+| [Skills](internal/service/resources/metadata_test.go) | The test edited `SKILL.md` after startup. Both agents used the updated body and preserved a literal `$1` in the arguments. |
+| [Built-in desktop chat](internal/ui/desktop/host_test.go) | WebView2 opened a new chat and restored an earlier conversation with tools off. Local API checks cover model suggestions, exact session IDs, login, cancellation and duplicate writers. |
 | [Pi Roam for Windows](docs/guide.md) | **11 WebView2 launches** across three isolated profiles tested saved sign-in, renewal, denied links and redirects. |
 | [Live task progress](sdk/durable/progress_test.go) | **3 transient updates** from a model and tool reached the listener. A failing listener produced one report. No streamed content or receipt appeared in telemetry or conversation history. |
 | [Durable tasks](docs/guide.md#durable-go-sdk) | [1,000 suspended conversations](internal/service/durable/scheduler_test.go) held **0 active workers**. One matching signal resumed one conversation. Both SQLite and JSONL restored [versioned tasks](sdk/durable/tasks_test.go) and [interrupted tools](sdk/durable/tool_state_test.go) with **1 original execution** and **1 receipt lookup** per store. |

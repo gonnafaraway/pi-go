@@ -8,21 +8,21 @@ Pick a behavior from the [compatibility notes](docs/port.md). Include the upstre
 
 ## Where code belongs
 
-The repository has one Go module. The single executable starts in `cmd/pi`. Public Go imports begin with `github.com/gonnafaraway/pi-go/sdk/`. Put implementation code under `internal` and keep public functions as direct calls into that tree. Use type aliases so method sets, generic types and error identity survive the boundary.
+The repository has one Go module. The single executable starts in `cmd/pi`. Public Go imports begin with `github.com/gonnafaraway/pi-go/sdk/`. Put implementation code under `internal` and keep public functions as direct calls into that tree. Declare caller-implemented agent interfaces in `sdk/agent/contracts.go`. Use aliases for shared values, concrete types and generic types where identity must be preserved.
 
 | Responsibility | Location |
 |---|---|
 | Start a process and translate its exit status | `cmd/pi` |
 | Expose the Go API to external callers | `sdk` |
 | Wire dependencies and select a mode | `internal/app` |
-| Resolve settings, flags, model catalogs and profiles | `internal/config` |
+| Parse flags and load profile, catalog and provider data | `internal/config` |
 | Define messages, models, Chord history and execution errors | `internal/domain` |
-| Run conversations, validate schemas, apply replica updates, plan evaluations and advance tasks | `internal/usecase` |
+| Select models, run conversations, validate schemas, apply replica updates, plan evaluations and advance tasks | `internal/usecase` |
 | Prepare coding sessions, route models and schedule durable work | `internal/service` |
 | Save sessions, settings, Chord folders and checkpoints | `internal/repository` |
 | Apply SQLite migrations | `internal/storage` |
 | Render the command line, terminal and Windows window | `internal/ui` |
-| Handle RPC requests and Pi execution operations | `internal/handlers` |
+| Handle RPC, desktop HTTP requests and Pi execution operations | `internal/handlers` |
 | Create HTTP clients and communicate over the Pi execution protocol | `internal/transport` |
 | Check behavior through the entry point | `internal/acceptance` |
 | Connect to providers, MCP, Radius and SSH | `internal/integration/external` |
@@ -55,6 +55,6 @@ On Windows the race detector needs a supported C compiler. With LLVM-MinGW insta
 
 Finish each verified iteration with a new annotated semantic version tag on the tested commit. Keep published tags immutable. Record the test environment and any skipped checks in the [verification notes](docs/verification.md).
 
-Run `bash scripts/release.sh v0.4.0 dist` from a clean checkout on Linux or WSL with Go, Bash, GNU tar, coreutils and Python 3. Use the target tag and a new output directory. The script builds six archives and verifies `SHA256SUMS`. In the output directory run `sha256sum --check SHA256SUMS`. On Windows compare `Get-FileHash -Algorithm SHA256 <archive>` with the corresponding entry.
+Run `bash scripts/release.sh v0.5.0 dist` from a clean checkout on Linux or WSL with Go, Bash, GNU tar, coreutils and Python 3. Use the target tag and a new output directory. The script builds six archives and verifies `SHA256SUMS`. In the output directory run `sha256sum --check SHA256SUMS`. On Windows compare `Get-FileHash -Algorithm SHA256 <archive>` with the corresponding entry.
 
 [CI](.github/workflows/ci.yml) runs lint, tests and packaging on pull requests and main. Only a pushed stable `vX.Y.Z` tag can publish a release. The publishing job checks the six archives before making the draft visible. Contact a maintainer privately about security issues. Never put secrets in issues, logs or pull requests.
