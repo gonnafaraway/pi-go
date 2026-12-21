@@ -37,7 +37,18 @@ if (process.argv[2] === "--mode") {
     });
     process.stdin.pipe(child.stdin);
     child.stdout.pipe(process.stdout);
-    child.on("exit", code => process.exit(code ?? 1));
+    // RpcClient.stop signals this bridge. Keep draining the real CLI until
+    // it has closed its pipes so its final events cannot hit a broken stdout.
+    process.once("SIGTERM", () => {
+        process.stdin.unpipe(child.stdin);
+        child.stdout.unpipe(process.stdout);
+        child.stdout.resume();
+        child.stdin.end();
+        const force = setTimeout(() => child.kill("SIGKILL"), 750);
+        force.unref();
+        child.once("exit", () => clearTimeout(force));
+    });
+    child.once("close", code => process.exit(code ?? 1));
 } else {
     const prefix = process.argv[4];
     if (prefix) {
