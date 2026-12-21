@@ -477,6 +477,8 @@ Implement `Outbox` over the local store. Return ordered commits with Pi's origin
 
 An acknowledged slot advances the bookmark before `Trim` runs. A retry recognizes an existing slot from this device. On `diverged`, keep the local changes and back up the copy under a different ID. On `behind`, pull the missing history before accepting edits. For `remote_empty`, decide whether to restart the backup before calling `DeleteState`. On `refused`, correct the reported problem before retrying. This API never merges competing edits automatically.
 
+Use `NewFlushScheduler` with a `Flush` callback that calls `Upload`. Return errors for transient failures and handle permanent outcomes in the callback. Call `Notify(false)` after each commit or `Notify(true)` for an urgent save. The default delays are 5 seconds and 200 ms. Failed attempts retry after 1, 2, 4 and then up to 60 seconds, even if edits keep arriving. A commit during an upload retains its original deadline. Before releasing the store, call `Close` from outside the callbacks. It waits for the current upload and attempts a final flush.
+
 ## Pi Roam desktop client
 
 Windows users with WebView2 can build a native host for an existing local Pi Roam server.

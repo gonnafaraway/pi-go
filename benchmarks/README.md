@@ -353,6 +353,8 @@ Set `PI_TEST_PI_SOURCE` to the pinned Pi checkout and run `go test -count=1 -run
 
 The directory test also exchanges per-device bookmarks with Pi's `FileSyncStateStore` in a separate folder. With the same settings, run `go test -count=1 -run TestUploadAgainstPi ./chord/replica`. The [upload comparison](chord-upload.mjs) calls Pi's `uploadSession` against 14 deterministic outbox and remote combinations. It compares the result, saved bookmark and fingerprint, trim point and uncompressed JSON lines. Both implementations agreed on Windows and Ubuntu under WSL. The standalone Go tests interrupt a real directory upload between remote acceptance and saving the bookmark, retry from two devices, restore the document and check for a rewritten commit.
 
+Run `go test -count=1 -run TestFlushScheduleAgainstPi ./chord/replica` with the same environment to compare Pi's [scheduler on a virtual clock](chord-scheduler.mjs) with Go's `testing/synctest`. All six schedules matched on Windows and Ubuntu under WSL. An unavailable remote received six attempts over a minute with 600 urgent commits. Separate Go tests cover urgency during an upload and eight concurrent callers waiting for the same final result.
+
 ## Session interoperability
 
 Use the Pi 1.10.0 npm installation from the CLI comparison. Set `PI_TEST_PI_NPM` to its absolute root directory, containing `node_modules`. Run the following command from the Go checkout.
