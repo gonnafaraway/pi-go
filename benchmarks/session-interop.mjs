@@ -19,7 +19,12 @@ const assistant = {
 const body = message => typeof message.content === "string" ? message.content : message.content.map(b => b.text).join("");
 const tool = name => ({ name, description: name, parameters: { type: "object", properties: {} } });
 
-if (action === "create") {
+if (action === "recover") {
+    const s = SessionManager.open(file, dirname(file));
+    assert.equal(s.getSessionId(), "interrupted");
+    assert.deepEqual(s.buildSessionContext().messages.map(body), ["first", "second", "third"]);
+    assert.equal(s.getBranch().at(-1).parentId, "b");
+} else if (action === "create") {
     const s = SessionManager.create(file, file);
     s.appendModelChange("openai", "gpt-4o");
     s.appendThinkingLevelChange("low");
@@ -73,5 +78,5 @@ if (action === "create") {
     s.appendMessage({ role: "user", content: "назад в Go", timestamp });
     process.stdout.write(s.getLeafId());
 } else {
-    throw Error("expected create or check");
+    throw Error("expected create, check or recover");
 }

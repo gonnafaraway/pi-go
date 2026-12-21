@@ -50,9 +50,10 @@ func latest(dir string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if info.ModTime().After(last) {
+		path := filepath.Join(dir, f.Name())
+		if info.ModTime().After(last) && headerID(path) != "" {
 			last = info.ModTime()
-			name = filepath.Join(dir, f.Name())
+			name = path
 		}
 	}
 	return name, nil
@@ -147,6 +148,11 @@ func (l *Log) readEntries(ctx context.Context, visit func(Entry)) error {
 		}
 		var e Entry
 		if err := json.Unmarshal(raw, &e); err != nil {
+			// Pi skips incomplete physical lines. A complete record with
+			// an invalid schema or broken ancestry remains a hard error.
+			if !json.Valid(raw) {
+				continue
+			}
 			return fmt.Errorf("read session: %w", err)
 		}
 		if !header {

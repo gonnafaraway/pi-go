@@ -31,7 +31,13 @@ func headerID(path string) string {
 			continue
 		}
 		var header struct{ ID, Type string }
-		if json.Unmarshal([]byte(line), &header) == nil && header.Type == "session" {
+		if err := json.Unmarshal([]byte(line), &header); err != nil {
+			if !json.Valid([]byte(line)) {
+				continue
+			}
+			return ""
+		}
+		if header.Type == "session" {
 			return header.ID
 		}
 		break
