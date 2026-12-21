@@ -26,24 +26,49 @@
     count(line.length);
     logs.push(line);
   }
-  for (const {name} of defs ?? []) {
-    methods[name.replace(/[^\w$]/g,"_")] = async (args = {}) => {
-      const response = parse(invoke(name, encode(args)));
-      if (response.error) throw Error(response.error);
-      return response.result;
-    };
+  const catalog = [];
+  function install(list) {
+    defs = list ?? [];
+    catalog.length = 0;
+    for (const {name,description} of defs) {
+      catalog.push({name,description});
+      methods[name.replace(/[^\w$]/g,"_")] = async (args = {}) => {
+        const response = parse(invoke(name, encode(args)));
+        if (response.error) throw Error(response.error);
+        return response.result;
+      };
+    }
   }
+  function refresh(name) {
+    const next = resolveTools(name);
+    if (next) install(parse(next));
+  }
+  install(defs);
   const clean = s => s.toLowerCase().replace(/[^a-z0-9]/g,"");
-  const tools = new Proxy(methods,{get(obj,key){
-    if (key in obj || typeof key !== "string") return obj[key];
-    const matches = Object.keys(obj).filter(k=>clean(k)===clean(key));
-    if(matches.length === 1) return obj[matches[0]];
-  }});
-  const ALL_TOOLS = (defs ?? []).map(({name,description})=>({name,description}));
-  const describeTool = async name => defs?.find(d=>d.name===name);
-  const searchTools = async (query,{limit=8,namespace=""}={}) => JSON.parse(rankTools(String(query),String(namespace),String(limit))).map(({name,description})=>({name,description}));
-  const describeNamespace = async namespace => searchTools("",{namespace,limit:ALL_TOOLS.length});
-  Object.assign(globalThis, {tools,ALL_TOOLS,text,image,describeTool,searchTools,describeNamespace,
+  const tools = new Proxy(methods,{
+    get(obj,key) {
+      if (key in obj || typeof key !== "string") return obj[key];
+      if (key.startsWith("mcp__")) refresh(key);
+      if (key in obj) return obj[key];
+      const matches = Object.keys(obj).filter(k=>clean(k)===clean(key));
+      if(matches.length === 1) return obj[matches[0]];
+    },
+    ownKeys(obj) {
+      refresh("");
+      return Reflect.ownKeys(obj);
+    }
+  });
+  const describeTool = async name => {
+    if (typeof name === "string" && name.startsWith("mcp__")) refresh(name);
+    return defs.find(d=>d.name===name);
+  };
+  const searchTools = async (query,{limit=8,namespace=""}={}) => {
+    refresh(String(namespace));
+    return parse(rankTools(String(query),String(namespace),String(limit ?? catalog.length))).map(({name,description})=>({name,description}));
+  };
+  const describeNamespace = async namespace => searchTools("",{namespace,limit:null});
+  Object.defineProperty(globalThis,"ALL_TOOLS",{enumerable:true,get(){refresh("");return catalog}});
+  Object.assign(globalThis, {tools,text,image,describeTool,searchTools,describeNamespace,
     api:async (...names)=>text(names.length ? await Promise.all(names.map(async name=>(await describeTool(name))??await describeNamespace(name))) : ALL_TOOLS),
     console:{log,info:log,warn:log,error:log,debug:log},exit:()=>{throw stop},
     store:(k,v)=>{

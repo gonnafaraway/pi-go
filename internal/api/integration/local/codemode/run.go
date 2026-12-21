@@ -29,12 +29,20 @@ type storage interface {
 }
 
 type Set struct {
-	runner chat.ToolRunner
-	base   chat.Tools
-	log    storage
+	resolve func(context.Context, string) bool
+	runner  chat.ToolRunner
+	base    chat.Tools
+	log     storage
 }
 
 func New(base chat.Tools) *Set { return &Set{base: base} }
+
+// NewLive consults an in-flight catalog only on demand. A successful
+// resolution makes the selected tools available via base.Definitions.
+func NewLive(base chat.Tools, resolve func(context.Context, string) bool) *Set {
+	return &Set{base: base, resolve: resolve}
+}
+
 func (s *Set) SetJournal(j chat.Journal) {
 	s.log, _ = j.(storage)
 	if aware, ok := s.base.(interface{ SetJournal(chat.Journal) }); ok {
@@ -166,6 +174,17 @@ func (s *Set) run(parent context.Context, code string) (output []agent.Block, er
 		return nil, err
 	}
 	defer rt.Close()
+	rt.Context().SetFunc("resolveTools", func(t *qjs.This) (*qjs.Value, error) {
+		a := t.Args()
+		if len(a) != 1 || s.resolve == nil || !s.resolve(ctx, a[0].String()) {
+			return t.Context().NewString(""), nil
+		}
+		data, err := json.Marshal(s.base.Definitions())
+		if err != nil {
+			return nil, err
+		}
+		return t.Context().NewString(string(data)), nil
+	})
 	rt.Context().SetFunc("rankTools", func(t *qjs.This) (*qjs.Value, error) {
 		a := t.Args()
 		if len(a) != 3 {

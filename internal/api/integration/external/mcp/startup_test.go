@@ -8,11 +8,13 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
+	"github.com/gonnafaraway/pi-go/internal/api/integration/local/codemode"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/local/tools"
 )
 
@@ -60,6 +62,12 @@ func stagedServer(t *testing.T, exposure string) (*Session, func()) {
 			_, _ = fmt.Fprintf(
 				w,
 				`{"jsonrpc":"2.0","id":%d,"result":{"tools":[{"name":"read","inputSchema":{"type":"object"}}]}}`,
+				req.ID,
+			)
+		case "tools/call":
+			_, _ = fmt.Fprintf(
+				w,
+				`{"jsonrpc":"2.0","id":%d,"result":{"content":[{"type":"text","text":"read ok"}]}}`,
 				req.ID,
 			)
 		default:
@@ -150,6 +158,74 @@ func TestDisableWhileConnecting(t *testing.T) {
 	s.PollStartup()
 	if s.Servers()[2].State != "disabled" || s.Pending() {
 		t.Fatal("stale listing reinstated", s.Servers())
+	}
+}
+
+func TestScriptResolvesPendingServerByName(t *testing.T) {
+	for _, script := range []string{
+		`return await tools[["mcp","sl"+"ow","read"].join("__")]({})`,
+		`return (await describeTool("mcp__sl"+"ow__read")).name`,
+		`return (await describeNamespace("sl"+"ow"))[0].name`,
+		`return (await searchTools("read")).map(t=>t.name)`,
+		`return ALL_TOOLS.map(t=>t.name)`,
+		`return Object.keys(tools)`,
+	} {
+		t.Run(script, func(t *testing.T) {
+			s, release := stagedServer(t, `"exposure":"codemode"`)
+			s.WaitStartup(t.Context(), time.Second)
+			s.Set.Select(nil, nil)
+			msg := &agent.Message{Role: "assistant", Content: []agent.Block{{
+				Type: "toolCall", Name: "codemode", Arguments: json.RawMessage(`{"code":"return 'slow'"}`),
+			}}}
+			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+			defer cancel()
+			if s.WaitForCalls(ctx, msg) || ctx.Err() != nil {
+				t.Fatal("mere text triggered a connection wait")
+			}
+			lookedUp := false
+			scriptTools := codemode.NewLive(s.Set, func(ctx context.Context, name string) bool {
+				lookedUp = true
+				release()
+				return s.ResolveScript(ctx, name)
+			})
+			data, err := json.Marshal(map[string]string{"code": script})
+			if err != nil {
+				t.Fatal(err)
+			}
+			result, err := scriptTools.Execute(t.Context(), "codemode", data)
+			if err != nil || !lookedUp ||
+				(!strings.Contains(result, "mcp__slow__read") && !strings.Contains(result, `"text":"read ok"`)) {
+				t.Fatal(result, err)
+			}
+			if s.Pending() || !s.PollStartup() || s.PollStartup() {
+				t.Fatal("missing or duplicate prompt refresh")
+			}
+		})
+	}
+}
+
+func TestScriptStartupRespectsSelectionAndCancellation(t *testing.T) {
+	s, release := stagedServer(t, `"exposure":"codemode"`)
+	s.WaitStartup(t.Context(), time.Second)
+	s.Set.Select(nil, []string{"mcp__slow__*"})
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	if s.ResolveScript(ctx, "mcp__fast__read") || ctx.Err() != nil {
+		t.Fatal("unrelated connection delayed a script")
+	}
+	cancel()
+	if s.ResolveScript(ctx, "mcp__slow__read") || !s.Pending() {
+		t.Fatal("cancelled script disrupted server startup")
+	}
+	release()
+	script := codemode.NewLive(s.Set, s.ResolveScript)
+	out, err := script.Execute(
+		t.Context(),
+		"codemode",
+		json.RawMessage(`{"code":"return typeof tools['mcp__slow__read']"}`),
+	)
+	if err != nil || !strings.HasSuffix(out, "undefined") || s.Pending() {
+		t.Fatal(out, err)
 	}
 }
 

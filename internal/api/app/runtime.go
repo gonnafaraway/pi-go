@@ -320,7 +320,7 @@ func prepareRuntime(
 		}
 		auto = auto || script
 		if (enabled || auto) && !disabled && !o.NoTools {
-			active = codemode.New(active)
+			active = codemode.NewLive(active, session.ResolveScript)
 		}
 		if o.MCP != "" || search || (files.Registry != nil && len(files.Registry.List()) != 0) {
 			allowSearch := !noSearch && !o.NoTools

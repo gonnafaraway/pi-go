@@ -17,17 +17,18 @@ import (
 // from loaded extensions and user actions. File settings are read at startup
 // and on explicit reload, never as a side effect of reconnecting.
 type Session struct {
-	pending     map[string]*pendingServer
-	waited      bool
-	registry    *agent.MCPRegistry
-	revision    uint64
-	Set         *Set
-	ctx         context.Context
-	dir         string
-	projectFile string
-	specs       map[string]config
-	failures    map[string]string
-	credentials map[string]credentialWatch
+	pending         map[string]*pendingServer
+	waited          bool
+	scriptPublished bool
+	registry        *agent.MCPRegistry
+	revision        uint64
+	Set             *Set
+	ctx             context.Context
+	dir             string
+	projectFile     string
+	specs           map[string]config
+	failures        map[string]string
+	credentials     map[string]credentialWatch
 }
 
 type ServerState struct {

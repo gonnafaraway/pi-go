@@ -61,6 +61,12 @@ func (s *Session) discardConnection(name string) {
 func (s *Session) Pending() bool { return len(s.pending) > 0 }
 
 func (s *Session) PollStartup() bool {
+	changed := s.scriptPublished
+	s.scriptPublished = false
+	return s.publishReady() || changed
+}
+
+func (s *Session) publishReady() bool {
 	if !s.Pending() {
 		return false
 	}
