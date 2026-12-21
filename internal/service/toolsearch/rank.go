@@ -52,6 +52,9 @@ func Rank(tools []agent.Tool, query, namespace string, limit int) []agent.Tool {
 	q := words(query)
 	for i := range docs {
 		d := &docs[i]
+		if len(q) == 0 && namespace != "" {
+			d.score = 1
+		}
 		for _, term := range q {
 			tf := float64(d.freq[term])
 			idf := math.Log(1 + (float64(len(docs)-df[term])+.5)/(float64(df[term])+.5))

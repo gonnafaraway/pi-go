@@ -32,6 +32,9 @@ func (s Set) ExecuteContent(ctx context.Context, name string, data json.RawMessa
 		if err := json.Unmarshal(data, &a); err != nil {
 			return nil, err
 		}
+		if err := a.validate(name); err != nil {
+			return nil, err
+		}
 		if strings.HasPrefix(a.Path, "~/") {
 			home, err := os.UserHomeDir()
 			if err != nil {

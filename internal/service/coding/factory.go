@@ -32,6 +32,7 @@ func (f Factory) Open(
 	stderr io.Writer,
 	interactive bool,
 	log *session.Log,
+	shared *llm.CodexSession,
 ) (*Session, error) {
 	runtime, err := startup.Prepare(ctx, o, stderr, interactive)
 	if err != nil {
@@ -40,8 +41,13 @@ func (f Factory) Open(
 	stop := runtime.StartBackground()
 	o = runtime.Options()
 	client := f.NewClient(o.Inference())
+	if shared != nil {
+		client.Socket = shared
+	}
 	closeSession := sync.OnceFunc(func() {
-		client.Socket.Close()
+		if shared == nil {
+			client.Socket.Close()
+		}
 		stop()
 		runtime.Close()
 	})

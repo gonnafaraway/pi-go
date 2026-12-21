@@ -10,11 +10,15 @@ import (
 	"github.com/gofrs/flock"
 
 	"github.com/gonnafaraway/pi-go/internal/domain/agent"
+	"github.com/gonnafaraway/pi-go/internal/integration/external/llm"
 	"github.com/gonnafaraway/pi-go/internal/repository/session"
 )
 
 // Workspace owns one desktop journal. Its caller serializes access across requests.
 type Workspace struct {
+	socket    llm.CodexSession
+	model     string
+	tools     bool
 	factory   Factory
 	lock      *flock.Flock
 	directory string
@@ -42,7 +46,10 @@ func (f Factory) OpenWorkspace(directory string) (*Workspace, error) {
 	return &Workspace{factory: f, directory: directory, log: log, lock: lock}, nil
 }
 
-func (w *Workspace) Close() error { return w.lock.Close() }
+func (w *Workspace) Close() error {
+	w.socket.Close()
+	return w.lock.Close()
+}
 
 func (w *Workspace) History() []agent.Message { return w.log.History() }
 
@@ -51,6 +58,7 @@ func (w *Workspace) Reset() error {
 	if err != nil {
 		return err
 	}
+	w.socket.Reset()
 	w.log = log
 	return nil
 }
@@ -82,7 +90,11 @@ func (w *Workspace) Prompt(ctx context.Context, text, model string, tools bool, 
 	if o.Model == "" {
 		return errors.New("choose a model")
 	}
-	active, err := w.factory.Open(ctx, startup, o, io.Discard, false, w.log)
+	if w.model != o.Model || w.tools != tools {
+		w.socket.Reset()
+		w.model, w.tools = o.Model, tools
+	}
+	active, err := w.factory.Open(ctx, startup, o, io.Discard, false, w.log, &w.socket)
 	if err != nil {
 		return err
 	}

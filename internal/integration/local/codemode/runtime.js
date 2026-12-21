@@ -68,7 +68,7 @@
   };
   const describeNamespace = async namespace => searchTools("",{namespace,limit:null});
   Object.defineProperty(globalThis,"ALL_TOOLS",{enumerable:true,get(){refresh("");return catalog}});
-  Object.assign(globalThis, {tools,text,image,describeTool,searchTools,describeNamespace,
+  Object.assign(globalThis, {tools,text,image,batch: async steps => parse(invokeBatch(encode(steps))),describeTool,searchTools,describeNamespace,
     api:async (...names)=>text(names.length ? await Promise.all(names.map(async name=>(await describeTool(name))??await describeNamespace(name))) : ALL_TOOLS),
     console:{log,info:log,warn:log,error:log,debug:log},exit:()=>{throw stop},
     store:(k,v)=>{

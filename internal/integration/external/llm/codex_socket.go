@@ -224,7 +224,7 @@ func (c Client) trySocket(
 		}
 		if started {
 			// The user has already seen events. Never replay a partial response.
-			return true, &interruptedResponseError{cause: err}
+			return true, &interruptedResponseError{transport: "codex websocket", cause: err}
 		}
 		switch {
 		case !continued && errors.Is(err, errPreviousResponse):
@@ -245,10 +245,13 @@ func (c Client) trySocket(
 
 // Preserve the cause for diagnostics but disallow an agent-level timeout
 // retry after the first response event.
-type interruptedResponseError struct{ cause error }
+type interruptedResponseError struct {
+	transport string
+	cause     error
+}
 
 func (e *interruptedResponseError) Error() string {
-	return "codex websocket interrupted: " + e.cause.Error()
+	return e.transport + " interrupted: " + e.cause.Error()
 }
 func (e *interruptedResponseError) Unwrap() error { return e.cause }
 

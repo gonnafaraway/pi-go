@@ -41,6 +41,7 @@ func builtins() (map[string]agent.Tool, error) {
 }
 
 type Set struct {
+	cache             *readCache
 	images            *attachment.Policy
 	defs              []agent.Tool
 	shellPath, prefix string
@@ -79,7 +80,7 @@ func New(names, exclude string) (Set, error) {
 }
 
 func newSet(all map[string]agent.Tool, names, exclude []string) (Set, error) {
-	var set Set
+	set := Set{cache: new(readCache)}
 	seen := map[string]bool{}
 	for index, list := range [][]string{exclude, names} {
 		for _, name := range list {
@@ -122,6 +123,9 @@ func (s Set) Execute(ctx context.Context, name string, data json.RawMessage) (st
 	if err := json.Unmarshal(data, &a); err != nil {
 		return "", err
 	}
+	if err := a.validate(name); err != nil {
+		return "", err
+	}
 	if strings.HasPrefix(a.Path, "~/") {
 		home, err := os.UserHomeDir()
 		if err != nil {
@@ -129,16 +133,14 @@ func (s Set) Execute(ctx context.Context, name string, data json.RawMessage) (st
 		}
 		a.Path = filepath.Join(home, a.Path[2:])
 	}
-	if a.Offset < 0 || a.Limit < 0 || a.Context < 0 || a.Context > 1000 {
-		return "", errors.New("invalid numeric argument")
-	}
+
 	switch name {
 	case "bash", "powershell":
 		return s.shell(ctx, name, a)
 	case "ls", "find", "grep":
 		return search(ctx, name, a)
 	case "read":
-		return read(a)
+		return s.cache.read(a)
 	case "write":
 		if a.Content == nil {
 			return "", errors.New("missing content")

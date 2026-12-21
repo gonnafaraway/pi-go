@@ -81,6 +81,7 @@ func (w *Workspace) Resume(ctx context.Context, id string) error {
 	if log.ID != id {
 		return os.ErrNotExist
 	}
+	w.socket.Reset()
 	w.log = log
 	return nil
 }

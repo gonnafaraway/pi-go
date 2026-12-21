@@ -96,7 +96,8 @@ async function measure(client) {
     requests = 0;
     const args = [...client.args, "--agent-dir", join(root, client.name),
         "--provider", "bench", "--model", "fixture", "--offline", "--no-approve",
-        ...(demo ? ["--session", "repair.jsonl"] : ["--no-session"]), "--no-context-files", "--no-extensions", "--no-prompt-templates",
+        ...(demo ? ["--session", "repair.jsonl", "--metrics", "run.jsonl", "--task-id", "repair",
+            "--verify-command", "go test -count=1 .", "--expected-tools", steps.map(s => s.name).join(",")] : ["--no-session"]), "--no-context-files", "--no-extensions", "--no-prompt-templates",
         "--no-skills", "--no-themes", "--tools", available.join(","), "-p", prompt];
     const env = { HOME: root, USERPROFILE: root, NO_PROXY: "127.0.0.1" };
     for (const key of ["PATH", "SystemRoot", "ComSpec", "TEMP", "TMP", "TMPDIR", "PATHEXT"]) {
@@ -132,6 +133,18 @@ async function checkExamples(binary, env) {
         child.child.stdin.end(input);
         return (await child).stdout.trim();
     };
+    const report = JSON.parse(await readFile(join(workspace, "run.jsonl"), "utf8"));
+    assert.equal(report.llmCalls, 5);
+    assert.equal(report.verified, true);
+    assert.equal(report.toolCalls, 4);
+    assert.equal(report.toolLatencyMs.length, 4);
+    assert.equal(report.toolErrors, 1);
+    assert.equal(report.inputTokens, null);
+    assert(report.e2eMs >= report.ttftMs && report.ttftMs > 0);
+    const summary = JSON.parse(await invoke(["metrics", "--k", "2", "run.jsonl"]));
+    assert.equal(summary.taskSuccessRate, 1);
+    assert.equal(summary.passPowerK, null);
+    console.log("PASS  metrics: 5 model calls, 4 tools, 1 verified repair");
     const catalog = await invoke(["--offline", "--list-models", "qwen2.5-coder"]);
     assert.deepEqual(catalog.split(/\s+/), ["ollama", "qwen2.5-coder", "openai-completions", "0", "local"]);
     const extension = "examples/extensions/notes.ts";

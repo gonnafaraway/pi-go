@@ -55,7 +55,7 @@ func (s *Set) Definitions() []agent.Tool {
 		s.base.Definitions(),
 		agent.Tool{
 			Name:        "codemode",
-			Description: "Run an async JavaScript body. Use await tools.name(args), ALL_TOOLS, text(value), image(dataURL), store(key,value), load(key) and return.",
+			Description: "Run an async JavaScript body. Use await tools.name(args), ALL_TOOLS, text(value), image(dataURL), store(key,value), load(key) and return. Read-only example: await batch([{id:'a',name:'ls',args:{path:'.'}},{id:'b',name:'read',args:{path:'go.mod'},after:['a']}]).",
 			Parameters: map[string]any{
 				"type":       "object",
 				"properties": map[string]any{"code": map[string]string{"type": "string"}},
@@ -199,6 +199,21 @@ func (s *Set) run(parent context.Context, code string) (output []agent.Block, er
 			hits[i].Parameters = nil
 		}
 		data, err := json.Marshal(hits)
+		if err != nil {
+			return nil, err
+		}
+		return t.Context().NewString(string(data)), nil
+	})
+	rt.Context().SetFunc("invokeBatch", func(t *qjs.This) (*qjs.Value, error) {
+		a := t.Args()
+		if len(a) != 1 {
+			return nil, errors.New("expected steps")
+		}
+		results, err := s.batch(ctx, a[0].String())
+		if err != nil {
+			return nil, err
+		}
+		data, err := json.Marshal(results)
 		if err != nil {
 			return nil, err
 		}

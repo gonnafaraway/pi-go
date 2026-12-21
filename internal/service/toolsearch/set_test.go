@@ -3,6 +3,7 @@ package toolsearch
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/gonnafaraway/pi-go/internal/domain/agent"
@@ -47,5 +48,17 @@ func TestDiscoveryAndResume(t *testing.T) {
 	set.SetJournal(restored)
 	if len(set.Definitions()) != 3 {
 		t.Fatal("missing declaration")
+	}
+}
+
+func TestSearchNamespace(t *testing.T) {
+	const a, b = "mcp__team_a__get", "mcp__team_b__get"
+	s := New(catalog{{Name: a}, {Name: b}}, map[string]string{a: "deferred", b: "deferred"}, true)
+	got, err := s.Execute(t.Context(), "tool_search", json.RawMessage(`{"query":"","namespace":"team-a"}`))
+	if err != nil || !strings.Contains(got, a) || strings.Contains(got, b) {
+		t.Fatal(got, err)
+	}
+	if _, err := s.Execute(t.Context(), "tool_search", json.RawMessage(`{"query":"get","limit":33}`)); err == nil {
+		t.Fatal("unbounded limit")
 	}
 }

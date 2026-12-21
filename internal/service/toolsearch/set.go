@@ -82,12 +82,13 @@ func (s *Set) Definitions() []agent.Tool {
 			defs,
 			agent.Tool{
 				Name:        "tool_search",
-				Description: "Search deferred tools and load matches for the next request.",
+				Description: "Search deferred tools and load matches for the next request. Example: {\"query\":\"issues\",\"namespace\":\"github\",\"limit\":3}.",
 				Parameters: map[string]any{
 					"type": "object",
 					"properties": map[string]any{
-						"query": map[string]string{"type": "string"},
-						"limit": map[string]string{"type": "integer"},
+						"namespace": map[string]string{"type": "string"},
+						"query":     map[string]string{"type": "string"},
+						"limit":     map[string]string{"type": "integer"},
 					},
 					"required": []string{"query"},
 				},
@@ -125,11 +126,14 @@ func (s *Set) Execute(ctx context.Context, name string, args json.RawMessage) (s
 func (s *Set) ExecuteCall(ctx context.Context, b agent.Block) ([]agent.Block, error) {
 	if b.Name == "tool_search" && s.searchEnabled() {
 		var args struct {
-			Query string
-			Limit int
+			Query, Namespace string
+			Limit            int
 		}
-		if json.Unmarshal(b.Arguments, &args) != nil || strings.TrimSpace(args.Query) == "" || args.Limit < 0 {
-			return nil, errors.New("expected a search query and optional positive limit")
+		if json.Unmarshal(b.Arguments, &args) != nil ||
+			strings.TrimSpace(args.Query) == "" && strings.TrimSpace(args.Namespace) == "" ||
+			args.Limit < 0 ||
+			args.Limit > 32 {
+			return nil, errors.New("expected a search query or namespace and limit up to 32")
 		}
 		var candidates []agent.Tool
 		for _, t := range s.base.Definitions() {
@@ -137,7 +141,7 @@ func (s *Set) ExecuteCall(ctx context.Context, b agent.Block) ([]agent.Block, er
 				candidates = append(candidates, t)
 			}
 		}
-		hits := Rank(candidates, args.Query, "", args.Limit)
+		hits := Rank(candidates, args.Query, strings.TrimSpace(args.Namespace), args.Limit)
 		next := maps.Clone(s.loaded)
 		for _, t := range hits {
 			next[t.Name] = true

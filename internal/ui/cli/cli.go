@@ -17,9 +17,11 @@ import (
 )
 
 type Input struct {
-	Mode, Prompt, Provider, Model, AgentDir string
-	Print                                   bool
-	Images                                  []agent.Block
+	MetricsFile, TaskID, ExpectedTools, VerifyCommand string
+	Shell                                             func(context.Context, string) (agent.ShellResult, error)
+	Mode, Prompt, Provider, Model, AgentDir           string
+	Print                                             bool
+	Images                                            []agent.Block
 }
 
 func Run(ctx context.Context, o Input, in *os.File, out, stderr io.Writer, c *chat.Chat, file string) error {
@@ -74,7 +76,9 @@ func Run(ctx context.Context, o Input, in *os.File, out, stderr io.Writer, c *ch
 	}
 	for {
 		if line != "" {
-			if err := c.PromptWithImages(ctx, line, o.Images, emit, nil); err != nil {
+			if err := o.task(ctx, emit, func(ctx context.Context, send func(agent.Event)) error {
+				return c.PromptWithImages(ctx, line, o.Images, send, nil)
+			}); err != nil {
 				return err
 			}
 			o.Images = nil

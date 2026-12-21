@@ -3,6 +3,8 @@ package chat
 import (
 	"context"
 	"encoding/json"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -70,5 +72,32 @@ func TestOrderedParallelResults(t *testing.T) {
 		tc.results[0] != "one" ||
 		tc.results[1] != "two" {
 		t.Fatalf("results %v err %v", results, err)
+	}
+}
+
+type mixedTools struct{ *concurrentTools }
+
+func (t mixedTools) Definitions() []agent.Tool { return []agent.Tool{{Name: "read"}, {Name: "write"}} }
+
+func TestMixedToolsRespectWriteBarrier(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	tc := &concurrentTools{entered: make(chan string, 4), unblock: make(chan struct{})}
+	c := New(nil, mixedTools{tc}, tc, nil)
+	var calls []agent.Block
+	for i, name := range []string{"read", "read", "write", "read"} {
+		id := strconv.Itoa(i + 1)
+		calls = append(calls, agent.Block{Type: "toolCall", ID: id, Name: name, Arguments: json.RawMessage(id)})
+	}
+	go func() { <-tc.entered; <-tc.entered; close(tc.unblock) }()
+	var order []string
+	_, err := c.execute(ctx, calls, false, func(e agent.Event) {
+		if e.Type == "tool_execution_start" || e.Type == "tool_execution_end" {
+			order = append(order, e.ToolCallID)
+		}
+	})
+	if err != nil || ctx.Err() != nil || strings.Join(order, "") != "12123344" ||
+		strings.Join(tc.results, "") != "1234" {
+		t.Fatal(order, tc.results, err)
 	}
 }

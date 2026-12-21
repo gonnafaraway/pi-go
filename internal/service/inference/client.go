@@ -10,7 +10,12 @@ import (
 )
 
 func NewClient(o config.InferenceSettings) *llm.Client {
+	var responses *llm.ResponseSession
+	if o.ResponseContinuation {
+		responses = &llm.ResponseSession{Background: o.ResumeStream}
+	}
 	return &llm.Client{
+		PromptCaching: o.PromptCaching, Responses: responses,
 		Socket: new(llm.CodexSession), Transport: o.Transport,
 		HTTPIdleTimeout: o.HTTPIdleTimeout, WebSocketConnectTimeout: o.WebSocketConnectTimeout,
 		Lookup:  o.Lookup,

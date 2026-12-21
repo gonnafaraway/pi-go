@@ -64,3 +64,26 @@ func TestScript(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+type batchTools struct{ fake }
+
+func (*batchTools) Parallel(name string) bool { return name == "read" }
+func TestBatchDependencies(t *testing.T) {
+	tools := new(batchTools)
+	s := New(tools)
+	got, err := s.Execute(
+		t.Context(),
+		"codemode",
+		json.RawMessage(`{"code":"return await batch([{id:'b',name:'read',after:['a']},{id:'a',name:'read'}])"}`),
+	)
+	if err != nil || tools.calls != 2 || strings.Count(got, "file") != 2 {
+		t.Fatal(got, tools.calls, err)
+	}
+	if _, err := s.batch(
+		t.Context(),
+		`[{"id":"a","name":"read"},{"id":"b","name":"write"}]`,
+	); err == nil ||
+		tools.calls != 2 {
+		t.Fatal("unsafe batch dispatched")
+	}
+}

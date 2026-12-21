@@ -25,6 +25,8 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 		switch argv[0] {
 		case "--desktop":
 			return desktop.Launch(ctx, argv[1:], out, factory)
+		case "metrics":
+			return cli.Metrics(argv[1:], out, stderr)
 		case "evals":
 			return evaluation.Run(ctx, argv[1:], out, stderr)
 		case "env":
@@ -55,7 +57,7 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 	}
 
 	fullscreen := o.TUI == "fullscreen" && o.Mode == "text" && !o.Print && tui.Interactive(in, out)
-	active, err := factory.Open(ctx, startup, o, stderr, fullscreen, nil)
+	active, err := factory.Open(ctx, startup, o, stderr, fullscreen, nil, nil)
 	if err != nil {
 		return err
 	}
@@ -69,13 +71,18 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 		return tui.Run(ctx, o, in, out, active.Chat, active.Log, active.Models, active.Local.Shell, active.Runtime)
 	}
 	input := cli.Input{
-		Mode:     o.Mode,
-		Prompt:   o.Prompt,
-		Print:    o.Print,
-		Provider: o.Provider,
-		Model:    o.Model,
-		Images:   o.Images,
-		AgentDir: o.AgentDir,
+		MetricsFile:   o.MetricsFile,
+		TaskID:        o.TaskID,
+		ExpectedTools: o.ExpectedTools,
+		VerifyCommand: o.VerifyCommand,
+		Shell:         active.Local.Shell,
+		Mode:          o.Mode,
+		Prompt:        o.Prompt,
+		Print:         o.Print,
+		Provider:      o.Provider,
+		Model:         o.Model,
+		Images:        o.Images,
+		AgentDir:      o.AgentDir,
 	}
 	return cli.Run(ctx, input, in, out, stderr, active.Chat, active.Log.Path)
 }

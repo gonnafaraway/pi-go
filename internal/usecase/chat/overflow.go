@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/gonnafaraway/pi-go/internal/domain/agent"
+	"github.com/gonnafaraway/pi-go/internal/usecase/metrics"
 )
 
 var (
@@ -74,7 +75,10 @@ func (c *Chat) completeTurn(ctx context.Context, emit func(agent.Event)) (agent.
 	if model, ok := c.model.(interface{ BeginTurn() }); ok {
 		model.BeginTurn()
 	}
-	request := func() (agent.Message, error) {
+	request := func() (answer agent.Message, failure error) {
+		if t := metrics.From(ctx); t != nil {
+			defer func() { t.Response(answer.Usage) }()
+		}
 		history := c.requestHistory()
 		partial := agent.Message{Role: "assistant", Content: []agent.Block{}, Timestamp: time.Now().UnixMilli()}
 		emit(agent.Event{Type: "message_start", Message: &partial})

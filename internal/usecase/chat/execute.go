@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"sync"
+	"time"
 
 	"github.com/gonnafaraway/pi-go/internal/domain/agent"
+	"github.com/gonnafaraway/pi-go/internal/usecase/metrics"
 )
 
 // ContentTools can return images and text together.
@@ -18,6 +20,9 @@ type ContentTools interface {
 type ParallelTools interface{ Parallel(string) bool }
 
 func (c *Chat) invoke(ctx context.Context, b agent.Block) agent.Message {
+	if t := metrics.From(ctx); t != nil {
+		defer t.Tool(time.Now())
+	}
 	content, err := c.runner.Call(ctx, c.tools, b)
 	if err != nil {
 		content = agent.Text(err.Error())
@@ -48,7 +53,6 @@ func (c *Chat) execute(
 			continue
 		}
 		calls = append(calls, b)
-		parallel = parallel && policy.Parallel(b.Name)
 	}
 	results := make([]agent.Message, len(calls))
 	if parallel && len(calls) > 1 {
@@ -111,32 +115,36 @@ func (c *Chat) execute(
 		}
 		return results, nil
 	}
-	if !parallel || len(calls) < 2 {
-		for i, b := range calls {
-			start(b)
-			results[i] = run(b)
-			if err := finish(results[i]); err != nil {
+	// Writes and tools without an explicit read-only policy form barriers.
+	for first := 0; first < len(calls); {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		end := first + 1
+		if parallel && policy.Parallel(calls[first].Name) {
+			for end < len(calls) && policy.Parallel(calls[end].Name) {
+				end++
+			}
+		}
+		if end == first+1 {
+			start(calls[first])
+			results[first] = run(calls[first])
+		} else {
+			var wg sync.WaitGroup
+			slots := make(chan struct{}, 8)
+			for i := first; i < end; i++ {
+				start(calls[i])
+				slots <- struct{}{}
+				wg.Go(func() { defer func() { <-slots }(); results[i] = run(calls[i]) })
+			}
+			wg.Wait()
+		}
+		for _, m := range results[first:end] {
+			if err := finish(m); err != nil {
 				return nil, err
 			}
 		}
-		return results, nil
-	}
-	// Keep output and persistence deterministic regardless of completion order.
-	var wg sync.WaitGroup
-	slots := make(chan struct{}, 8)
-	for i, b := range calls {
-		start(b)
-		slots <- struct{}{}
-		wg.Go(func() {
-			defer func() { <-slots }()
-			results[i] = run(b)
-		})
-	}
-	wg.Wait()
-	for _, m := range results {
-		if err := finish(m); err != nil {
-			return nil, err
-		}
+		first = end
 	}
 	return results, nil
 }

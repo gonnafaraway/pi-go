@@ -20,6 +20,8 @@ import (
 )
 
 type Client struct {
+	Responses                             *ResponseSession
+	PromptCaching                         bool
 	ThinkingBudgets                       catalog.ThinkingBudgets
 	HTTPIdleTimeout                       time.Duration
 	WebSocketConnectTimeout               *time.Duration
@@ -106,6 +108,10 @@ func (c Client) complete(
 	handled := false
 	if c.API == codexAPI {
 		handled, err = c.trySocket(ctx, path, data, delta, &m, meta)
+	}
+	if c.storedResponses() {
+		m.Content, err = c.stored(ctx, history, path, data, delta, &m)
+		handled = true
 	}
 	if !handled {
 		body, sendErr := c.send(ctx, history, path, data)
@@ -282,6 +288,7 @@ func (c Client) payload(history []agent.Message, tools []agent.Tool, meta catalo
 			path = c.Azure.ResponsesPath()
 		}
 	}
+	c.cacheHints(body, base)
 	data, err := json.Marshal(body)
 	if err != nil {
 		return "", nil, err

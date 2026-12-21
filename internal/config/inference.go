@@ -10,21 +10,23 @@ import (
 
 // InferenceSettings contains only the settings for the selected provider.
 type InferenceSettings struct {
-	Provider, Model, API, BaseURL, Key string
-	Token                              func(context.Context) (string, error)
-	Headers                            map[string]string
-	Lookup                             func(string, string) (catalog.Model, bool)
-	Bedrock                            bedrock.Options
-	Thinking, Transport                string
-	ThinkingBudgets                    catalog.ThinkingBudgets
-	Retry                              RetrySettings
-	NoRetry                            bool
-	HTTPIdleTimeout                    time.Duration
-	WebSocketConnectTimeout            *time.Duration
+	ResponseContinuation, ResumeStream, PromptCaching bool
+	Provider, Model, API, BaseURL, Key                string
+	Token                                             func(context.Context) (string, error)
+	Headers                                           map[string]string
+	Lookup                                            func(string, string) (catalog.Model, bool)
+	Bedrock                                           bedrock.Options
+	Thinking, Transport                               string
+	ThinkingBudgets                                   catalog.ThinkingBudgets
+	Retry                                             RetrySettings
+	NoRetry                                           bool
+	HTTPIdleTimeout                                   time.Duration
+	WebSocketConnectTimeout                           *time.Duration
 }
 
 func (o *Options) Inference() InferenceSettings {
 	return InferenceSettings{
+		ResponseContinuation: o.ResponseContinuation, ResumeStream: o.ResumeStream, PromptCaching: o.PromptCaching,
 		Provider:                o.Provider,
 		Model:                   o.Model,
 		API:                     o.API,

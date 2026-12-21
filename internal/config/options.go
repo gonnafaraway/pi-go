@@ -22,26 +22,28 @@ import (
 
 // Options holds the merged command line, profile and trusted project settings.
 type Options struct {
-	HTTPIdleTimeout         time.Duration
-	WebSocketConnectTimeout *time.Duration
-	Display                 DisplayOptions
-	ImagePolicy             *attachment.Policy
-	BlockImages             bool
-	Transport               string
-	TreeFilterMode          string
-	CollapseChangelog       bool
-	HideSkillCommands       bool
-	ExtensionPackages       []packages.ExtensionPackage
-	BranchSummary           BranchSummarySettings
-	SessionShareDestination string
-	Bedrock                 bedrock.Options
-	FixedEndpoint           bool
-	ExternalEditor          string
-	HideThinkingBlock       bool
-	HideImages              bool
-	ImageWidthCells         int
-	AutocompleteMaxVisible  int
-	DoubleEscapeAction      string
+	MetricsFile, TaskID, ExpectedTools, VerifyCommand, ComplexModel string
+	ResponseContinuation, ResumeStream, PromptCaching               bool
+	HTTPIdleTimeout                                                 time.Duration
+	WebSocketConnectTimeout                                         *time.Duration
+	Display                                                         DisplayOptions
+	ImagePolicy                                                     *attachment.Policy
+	BlockImages                                                     bool
+	Transport                                                       string
+	TreeFilterMode                                                  string
+	CollapseChangelog                                               bool
+	HideSkillCommands                                               bool
+	ExtensionPackages                                               []packages.ExtensionPackage
+	BranchSummary                                                   BranchSummarySettings
+	SessionShareDestination                                         string
+	Bedrock                                                         bedrock.Options
+	FixedEndpoint                                                   bool
+	ExternalEditor                                                  string
+	HideThinkingBlock                                               bool
+	HideImages                                                      bool
+	ImageWidthCells                                                 int
+	AutocompleteMaxVisible                                          int
+	DoubleEscapeAction                                              string
 
 	AgentDir         string
 	ResourceDirs     []string
@@ -216,6 +218,34 @@ func ParseWithProviders(
 	f.BoolVar(&o.NoContext, "no-context-files", false, "skip AGENTS.md")
 	f.BoolVar(&o.NoTools, "no-tools", false, "disable all tools")
 	f.BoolVar(&o.NoTools, "nt", false, "alias for --no-tools")
+	f.StringVar(&o.MetricsFile, "metrics", "", "append task measurements as JSONL (requires --print)")
+	f.StringVar(&o.TaskID, "task-id", "", "opaque benchmark task group for --metrics")
+	f.StringVar(&o.ExpectedTools, "expected-tools", "", "expected comma-separated tool sequence for --metrics")
+	f.StringVar(
+		&o.VerifyCommand,
+		"verify-command",
+		"",
+		"explicit post-task check using the enabled shell (requires --print)",
+	)
+	f.StringVar(
+		&o.ComplexModel,
+		"complex-model",
+		"",
+		"same-provider model for large prompt arguments (requires --print)",
+	)
+	f.BoolVar(
+		&o.ResponseContinuation,
+		"response-continuation",
+		false,
+		"allow stored OpenAI Responses and incremental history",
+	)
+	f.BoolVar(
+		&o.ResumeStream,
+		"resume-stream",
+		false,
+		"enable resumable background OpenAI Responses (requires storage)",
+	)
+	f.BoolVar(&o.PromptCaching, "prompt-caching", false, "enable provider cache hints for OpenAI or Anthropic")
 	f.BoolVar(&o.Print, "print", false, "exit after one response")
 	f.BoolVar(&o.Print, "p", false, "alias for --print")
 	f.BoolVar(&o.Resume, "resume", false, "choose a saved session")
@@ -254,6 +284,15 @@ func ParseWithProviders(
 	if o.MaxTurns < 0 {
 		return o, errors.New("max-turns cannot be negative")
 	}
+	if (o.MetricsFile != "" || o.VerifyCommand != "" || o.ComplexModel != "") && (!o.Print || o.Mode == "rpc") {
+		return o, errors.New("metrics, verification and complexity routing require --print in text or JSON mode")
+	}
+	if (o.TaskID != "" || o.ExpectedTools != "") && o.MetricsFile == "" {
+		return o, errors.New("task-id and expected-tools require --metrics")
+	}
+	if o.ResumeStream && !o.ResponseContinuation {
+		return o, errors.New("--resume-stream requires --response-continuation to allow provider storage")
+	}
 	o.ExplicitModel = o.Model != ""
 	o.ExplicitMCP = o.MCP != ""
 	if err := o.configure(f, trust); err != nil {
@@ -288,6 +327,33 @@ func ParseWithProviders(
 		return o, err
 	}
 	o.chooseInitialProvider()
+	parts := f.Args()
+	for i, s := range parts {
+		if strings.HasPrefix(s, "@") && len(s) > 1 {
+			b, err := os.ReadFile(s[1:])
+			if err != nil {
+				return o, err
+			}
+			mime := http.DetectContentType(b)
+			if slices.Contains([]string{"image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp"}, mime) {
+				block, note, err := o.ImagePolicy.Prepare(b, mime)
+				if err != nil {
+					return o, err
+				}
+				o.Images = append(o.Images, block)
+				parts[i] = note
+				continue
+			}
+			parts[i] = fmt.Sprintf("<file name=%q>\n%s\n</file>\n", s[1:], b)
+		}
+	}
+	o.Prompt = strings.TrimSpace(strings.Join(parts, " "))
+	if o.Prompt == "" && len(o.Images) > 0 {
+		o.Prompt = "Describe the attached image(s)."
+	}
+	if err := o.routeComplex(); err != nil {
+		return o, err
+	}
 	p := providerPresets[o.Provider]
 	o.ExplicitAccess = o.BaseURL != "" || o.Key != ""
 	o.FixedEndpoint = o.BaseURL != "" || o.API != ""
@@ -377,30 +443,6 @@ func ParseWithProviders(
 		m, _ := o.Registry.LookupChat(o.Provider, o.Model)
 		levels := m.ThinkingLevels()
 		o.Thinking = catalog.ClampLevel(levels, o.Thinking)
-	}
-	parts := f.Args()
-	for i, s := range parts {
-		if strings.HasPrefix(s, "@") && len(s) > 1 {
-			b, err := os.ReadFile(s[1:])
-			if err != nil {
-				return o, err
-			}
-			mime := http.DetectContentType(b)
-			if slices.Contains([]string{"image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp"}, mime) {
-				block, note, err := o.ImagePolicy.Prepare(b, mime)
-				if err != nil {
-					return o, err
-				}
-				o.Images = append(o.Images, block)
-				parts[i] = note
-				continue
-			}
-			parts[i] = fmt.Sprintf("<file name=%q>\n%s\n</file>\n", s[1:], b)
-		}
-	}
-	o.Prompt = strings.TrimSpace(strings.Join(parts, " "))
-	if o.Prompt == "" && len(o.Images) > 0 {
-		o.Prompt = "Describe the attached image(s)."
 	}
 	return o, nil
 }

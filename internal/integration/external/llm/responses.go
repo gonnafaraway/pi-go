@@ -129,6 +129,12 @@ func (c Client) responses(history []agent.Message) (string, object) {
 		}
 	}
 	body := object{"model": c.Model, "input": input, "instructions": c.System, "stream": true, "store": false}
+	if c.storedResponses() {
+		body["store"] = true
+		if c.Responses.Background {
+			body["background"] = true
+		}
+	}
 	if c.Thinking != "" && c.Thinking != "off" {
 		body["reasoning"] = object{"effort": c.Thinking, "summary": "auto"}
 		body["include"] = []string{"reasoning.encrypted_content"}
@@ -206,7 +212,11 @@ func responsesStream(r io.Reader, delta func(string), m *agent.Message, listener
 		return nil
 	}
 	completed := false
-	err := stream(r, func(data []byte) error {
+	read := stream
+	if b, ok := r.(*backgroundStream); ok {
+		read = b.consume
+	}
+	err := read(r, func(data []byte) error {
 		var e struct {
 			Type, Delta, Message, Arguments string
 			Index                           int `json:"output_index"`
