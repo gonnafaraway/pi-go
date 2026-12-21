@@ -65,7 +65,7 @@ func TestStartupTrust(t *testing.T) {
 	if err = registerProviders(t.Context(), &o, &notes, loader); err != nil {
 		t.Fatal(err)
 	}
-	if err = r.loadPrepared(o, loader); err != nil {
+	if err = r.loadPrepared(t.Context(), o, loader); err != nil {
 		t.Fatal(err)
 	}
 	defer r.close()
@@ -73,7 +73,7 @@ func TestStartupTrust(t *testing.T) {
 	if !strings.Contains(notes.String(), "policy calls 1") {
 		t.Fatal(notes.String())
 	}
-	if err = r.load(); err != nil {
+	if err = r.load(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	r.sessionEvent(t.Context(), chat.SessionEvent{Type: "session_start", Reason: "startup"})

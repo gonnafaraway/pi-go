@@ -25,7 +25,7 @@ func TestReloadKeepsConversation(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := &sessionRuntime{ctx: t.Context(), base: o, stderr: io.Discard}
-	if err = r.load(); err != nil {
+	if err = r.load(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	defer r.close()
@@ -59,24 +59,24 @@ func TestReloadKeepsConversation(t *testing.T) {
 	}
 	code := `export default pi=>pi.registerCommand("demo",{handler(_,ctx){ctx.ui.notify("first")}})`
 	save(code)
-	if _, err = c.Reload(); err != nil {
+	if err = c.Reload(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	run("first")
 	save("export default (")
-	if _, err = c.Reload(); err == nil {
+	if err = c.Reload(t.Context()); err == nil {
 		t.Fatal("broken extension accepted")
 	}
 	run("first")
 	save(strings.ReplaceAll(code, "first", "second"))
-	if _, err = c.Reload(); err != nil {
+	if err = c.Reload(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	run("second")
 	if err = os.WriteFile(filepath.Join(dir, "mcp.json"), []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = c.Reload(); err == nil {
+	if err = c.Reload(t.Context()); err == nil {
 		t.Fatal("broken server configuration ignored")
 	}
 	run("second")

@@ -112,7 +112,7 @@ func TestReconnectMCPServerBetweenTurns(t *testing.T) {
 		t.Fatal(err)
 	}
 	rt := &sessionRuntime{ctx: t.Context(), base: o, stderr: io.Discard, interactive: true}
-	if err := rt.load(); err != nil {
+	if err := rt.load(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	defer rt.close()

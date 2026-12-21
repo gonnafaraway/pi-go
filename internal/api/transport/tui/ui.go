@@ -359,7 +359,7 @@ func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			s.paletteChanged = false
 			s.restore()
 		}
-		return s, v.apply(v.decision)
+		return s, v()
 	case *extensionRequest:
 		return s, s.receiveExtension(v)
 	case withdrawDialog:

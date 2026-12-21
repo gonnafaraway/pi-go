@@ -91,7 +91,7 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 	}
 	runtime := &sessionRuntime{ctx: ctx, base: o, stderr: stderr, interactive: fullscreen}
 	runtime.base.Extensions, runtime.base.Prompts, runtime.base.Skills = inputs.extensions, inputs.prompts, inputs.skills
-	if err = runtime.loadPrepared(o, startup); err != nil {
+	if err = runtime.loadPrepared(ctx, o, startup); err != nil {
 		return err
 	}
 	defer runtime.close()
@@ -219,7 +219,7 @@ func (r *sessionRuntime) run(in *os.File, out io.Writer, fullscreen bool) error 
 	control.SetCycleChoices(o.Scope)
 	if fullscreen || o.Mode == "rpc" {
 		// These transports deliver session_start once their dialog reader is ready.
-		r.bindSession(c, control, "")
+		r.bindSession(c, control)
 	} else {
 		r.bind(c, control)
 	}

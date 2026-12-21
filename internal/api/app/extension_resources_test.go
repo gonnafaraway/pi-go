@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"io"
 	"os"
 	"path/filepath"
@@ -8,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 	"github.com/gonnafaraway/pi-go/internal/api/env"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/external/llm"
 	"github.com/gonnafaraway/pi-go/internal/api/repository/session"
@@ -35,7 +37,7 @@ func loadDiscoveryFixture(t *testing.T, dir, path string) (*sessionRuntime, *cha
 		t.Fatal(err)
 	}
 	rt := &sessionRuntime{ctx: t.Context(), base: o, stderr: io.Discard}
-	if err = rt.load(); err != nil {
+	if err = rt.load(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(rt.close)
@@ -90,10 +92,58 @@ func TestUpstreamDiscoverResources(t *testing.T) {
 		}
 	}
 	check()
-	if _, err := c.Reload(); err != nil {
+	if err := c.Reload(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	check()
+}
+
+func TestReloadBindsUIToBothExtensionVersions(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	file := filepath.Join(dir, "dialog.ts")
+	save := func(code string) {
+		t.Helper()
+		if err := os.WriteFile(file, []byte(code), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save(`export default pi=>pi.on("session_shutdown",async (e,ctx)=>{
+		if(ctx.hasUI) await ctx.ui.select("old "+e.reason, ["ok"]);
+	})`)
+	rt, c, _ := loadDiscoveryFixture(t, dir, file)
+	save(`export default pi=>{
+		let name="";
+		pi.on("session_start",async (e,ctx)=>{
+			if(ctx.hasUI) name=await ctx.ui.input("new "+e.reason,"");
+		});
+		pi.on("resources_discover",async (e,ctx)=>{
+			if(ctx.hasUI && await ctx.ui.confirm("resources "+e.reason,"load?"))
+				return {promptPaths:[name+".md"]};
+		});
+	}`)
+	if err := os.WriteFile("chosen.md", []byte("Selected"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var calls []string
+	ctx := agent.WithExtensionUI(t.Context(), func(_ context.Context, method string, fields map[string]any) any {
+		calls = append(calls, method+" "+fields["title"].(string))
+		switch method {
+		case "select":
+			return "ok"
+		case "input":
+			return "chosen"
+		default:
+			return true
+		}
+	})
+	if err := c.Reload(ctx); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"select old reload", "input new reload", "confirm resources reload"}
+	if !slices.Equal(calls, want) || rt.current.library.Expand("/chosen") != "Selected" {
+		t.Fatal(calls, rt.CommandNames())
+	}
 }
 
 func TestDiscoverResourcesAfterSessionStart(t *testing.T) {
@@ -126,7 +176,7 @@ func TestDiscoverResourcesAfterSessionStart(t *testing.T) {
 		rt.current.library.Expand("/always value") != "saved value" {
 		t.Fatal(rt.CommandNames())
 	}
-	if _, err := c.Reload(); err != nil {
+	if err := c.Reload(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if rt.current.library.Expand("/startup hi") != "/startup hi" ||

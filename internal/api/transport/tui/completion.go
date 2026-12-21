@@ -78,7 +78,7 @@ func (s *screen) suggest() tea.Cmd {
 	s.completion = c
 	if token[0] == '/' {
 		names := builtinNames()
-		if s.commandNames != nil {
+		if s.commandNames != nil && s.hookCancel == nil {
 			names = append(names, s.commandNames()...)
 		}
 		seen := map[string]bool{}

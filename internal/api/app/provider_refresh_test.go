@@ -69,7 +69,7 @@ func TestRefreshExtensionCatalog(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := sessionRuntime{ctx: t.Context(), base: o, stderr: io.Discard}
-	if err = r.load(); err != nil {
+	if err = r.load(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	defer r.close()
@@ -93,11 +93,11 @@ func TestRefreshExtensionCatalog(t *testing.T) {
 		t.Fatal("network access in offline mode")
 	}
 	r.base.Offline = false
-	if _, err = c.Reload(); err != nil {
+	if err = c.Reload(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	check("two", 2048)
-	if _, err = c.Reload(); err != nil {
+	if err = c.Reload(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	check("three", 8192)
@@ -108,7 +108,7 @@ func TestRefreshExtensionCatalog(t *testing.T) {
 		t.Fatal("stale client lookup", m.ID, m.ContextWindow)
 	}
 	before := r.current
-	if _, err = c.Reload(); err == nil || !strings.Contains(err.Error(), "unique") {
+	if err = c.Reload(t.Context()); err == nil || !strings.Contains(err.Error(), "unique") {
 		t.Fatal("invalid catalog was accepted", err)
 	}
 	if r.current != before {

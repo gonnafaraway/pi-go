@@ -11,33 +11,69 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/api/usecase/chat"
 )
 
-// Only the extension callback runs on the worker. The event loop retains
-// ownership of navigation, the selected journal and the editor draft.
-type hookReply struct {
-	decision chat.SessionDecision
-	apply    func(chat.SessionDecision) tea.Cmd
-}
+// The worker borrows the idle conversation. Its reply applies any editor and
+// navigation changes back on the event loop.
+type hookReply func() tea.Cmd
 
-func (s *screen) sessionHook(event chat.SessionEvent, apply func(chat.SessionDecision) tea.Cmd) tea.Cmd {
-	if !s.chat.HasSessionHandler() || s.send == nil {
-		return apply(s.chat.SessionEvent(s.ctx, event))
+func (s *screen) runHook(run func(context.Context) hookReply) tea.Cmd {
+	if s.send == nil {
+		return run(s.ctx)()
 	}
 	ctx, cancel := context.WithCancel(agent.WithExtensionUI(s.ctx, s.extensionUI))
 	s.hookCancel = cancel
-	conversation := s.chat
 	return func() tea.Msg {
 		defer cancel()
 		s.hookMu.Lock()
 		defer s.hookMu.Unlock()
-		if ctx.Err() != nil {
-			return hookReply{chat.SessionDecision{Cancel: true}, apply}
+		return run(ctx)
+	}
+}
+
+func (s *screen) sessionHook(event chat.SessionEvent, apply func(chat.SessionDecision) tea.Cmd) tea.Cmd {
+	if !s.chat.HasSessionHandler() {
+		return apply(chat.SessionDecision{})
+	}
+	conversation := s.chat
+	return s.runHook(func(ctx context.Context) hookReply {
+		var choice chat.SessionDecision
+		if ctx.Err() == nil {
+			choice = conversation.SessionEvent(ctx, event)
 		}
-		choice := conversation.SessionEvent(ctx, event)
 		if ctx.Err() != nil {
 			choice.Cancel = true
 		}
-		return hookReply{choice, apply}
+		return func() tea.Cmd { return apply(choice) }
+	})
+}
+
+func (s *screen) reload() tea.Cmd {
+	keys, err := loadKeys(s.options.AgentDir)
+	if err != nil {
+		s.status = safe(err.Error())
+		return nil
 	}
+	conversation := s.chat
+	s.status = "Reloading resources…"
+	return s.runHook(func(ctx context.Context) hookReply {
+		err := ctx.Err()
+		if err == nil {
+			err = conversation.Reload(ctx)
+		}
+		return func() tea.Cmd {
+			if err != nil {
+				s.status = safe(err.Error())
+				return nil
+			}
+			if s.files != nil {
+				s.files.Close()
+				s.files = nil
+			}
+			s.setKeys(keys)
+			s.status = "Reloaded resources"
+			s.changeTheme(s.options.Theme)
+			return nil
+		}
+	})
 }
 
 func (s *screen) navigate(cmd, arg string) tea.Cmd {

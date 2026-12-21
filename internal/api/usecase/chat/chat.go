@@ -29,7 +29,7 @@ type Chat struct {
 	maxTurns                  int
 	runner                    ToolRunner
 	tokenLimits               func() (int, int)
-	reload                    func() ([]string, error)
+	reload                    func(context.Context) error
 	observe                   func(context.Context, agent.Event) []string
 	reserveTokens, keepTokens int
 	dynamicWindow             bool
@@ -56,12 +56,12 @@ func (c *Chat) SetTools(tools Tools) {
 	c.tools = tools
 	c.Switch(c.log, c.history)
 }
-func (c *Chat) SetReload(fn func() ([]string, error)) { c.reload = fn }
-func (c *Chat) Reload() ([]string, error) {
+func (c *Chat) SetReload(fn func(context.Context) error) { c.reload = fn }
+func (c *Chat) Reload(ctx context.Context) error {
 	if c.reload == nil {
-		return nil, nil
+		return nil
 	}
-	return c.reload()
+	return c.reload(ctx)
 }
 
 func (c *Chat) SetSource(source string) { c.source = source }

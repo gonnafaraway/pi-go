@@ -43,26 +43,7 @@ func (s *screen) command(text string) (tea.Cmd, bool) {
 	case "/hotkeys":
 		s.note(s.keys.help())
 	case "/reload":
-		var keys bindings
-		keys, err = loadKeys(s.options.AgentDir)
-		if err == nil {
-			var themes []string
-			themes, err = s.chat.Reload()
-			if err == nil {
-				if themes != nil {
-					s.options.ThemeFiles = themes
-				}
-				if s.files != nil {
-					s.files.Close()
-					s.files = nil
-				}
-				s.setKeys(keys)
-				s.changeTheme(s.options.Theme)
-				if s.status == "" {
-					s.status = "Reloaded resources"
-				}
-			}
-		}
+		return s.reload(), true
 	case "/theme":
 		if arg == "" {
 			s.note("Theme " + s.options.Theme + "  ·  system, light, dark, light/dark or a custom name")

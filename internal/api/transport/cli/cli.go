@@ -106,7 +106,7 @@ func Run(ctx context.Context, o env.Options, in *os.File, out, stderr io.Writer,
 			}
 			line = ""
 		case "/reload":
-			if _, err := c.Reload(); err != nil {
+			if err := c.Reload(ctx); err != nil {
 				_, _ = fmt.Fprintln(stderr, err)
 			} else {
 				_, _ = fmt.Fprintln(stderr, "Reloaded resources")

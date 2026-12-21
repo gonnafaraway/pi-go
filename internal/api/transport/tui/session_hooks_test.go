@@ -126,6 +126,20 @@ func TestSessionHookDialogs(t *testing.T) {
 	if s.log.Name != "новый" {
 		t.Fatal(s.log.Name)
 	}
+	c.SetReload(func(ctx context.Context) error {
+		c.SessionEvent(ctx, chat.SessionEvent{Type: "session_shutdown", Reason: "reload"})
+		c.StartSession(ctx, "reload", "")
+		return nil
+	})
+	s.editor.SetValue("draft before reload")
+	reload, ok := s.command("/reload")
+	if !ok {
+		t.Fatal("missing reload command")
+	}
+	run(reload, true, "Leaving reload/Name reload")
+	if s.log != log || s.editor.Value() != "draft before reload" || s.status != "Reloaded resources" {
+		t.Fatal("reload changed draft or journal", s.status, s.editor.Value())
+	}
 	leafBefore := *log.Leaf()
 	s.editor.SetValue("keep")
 	run(s.navigate("/fork", target), false, "Fork before")

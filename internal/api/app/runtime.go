@@ -63,12 +63,12 @@ func (r *sessionRuntime) sessionEvent(ctx context.Context, event chat.SessionEve
 }
 
 func (r *sessionRuntime) close() {
-	r.shutdown("quit")
+	r.shutdown(r.ctx, "quit")
 }
 
-func (r *sessionRuntime) shutdown(reason string) {
+func (r *sessionRuntime) shutdown(ctx context.Context, reason string) {
 	if r.current != nil {
-		r.sessionEvent(r.ctx, chat.SessionEvent{Type: "session_shutdown", Reason: reason})
+		r.sessionEvent(ctx, chat.SessionEvent{Type: "session_shutdown", Reason: reason})
 		r.current.servers.Close()
 		r.current = nil
 	}
@@ -80,7 +80,7 @@ func newExtensionLoader() extensions.Loader {
 	return loader
 }
 
-func (r *sessionRuntime) load() error {
+func (r *sessionRuntime) load(ctx context.Context) error {
 	o := r.base
 	registry, err := env.LoadRegistry(o.AgentDir)
 	if err != nil {
@@ -88,27 +88,32 @@ func (r *sessionRuntime) load() error {
 	}
 	o.Registry = registry
 	loader := newExtensionLoader()
-	if err := registerProviders(r.ctx, &o, r.stderr, loader); err != nil {
+	if err := registerProviders(ctx, &o, r.stderr, loader); err != nil {
 		return err
 	}
-	return r.loadPrepared(o, loader)
+	return r.loadPrepared(ctx, o, loader)
 }
 
-func (r *sessionRuntime) loadPrepared(o env.Options, loader extensions.Loader) error {
+func (r *sessionRuntime) loadPrepared(ctx context.Context, o env.Options, loader extensions.Loader) error {
 	next, err := prepareRuntime(r.ctx, o, loader, r.interactive)
 	if err != nil {
 		return err
 	}
-	r.shutdown("reload")
+	if err := ctx.Err(); err != nil {
+		next.servers.Close()
+		return err
+	}
+	r.shutdown(ctx, "reload")
 	r.current = next
 	return nil
 }
 
 func (r *sessionRuntime) bind(c *chat.Chat, control *controller) {
-	r.bindSession(c, control, "startup")
+	r.bindSession(c, control)
+	c.StartSession(r.ctx, "startup", "")
 }
 
-func (r *sessionRuntime) bindSession(c *chat.Chat, control *controller, reason string) {
+func (r *sessionRuntime) bindSession(c *chat.Chat, control *controller) {
 	control.mcpControl = mcpControl{session: r.current.mcpSession, refresh: func() {
 		r.current.refreshTools()
 		c.SetTools(r.current.active)
@@ -153,21 +158,19 @@ func (r *sessionRuntime) bindSession(c *chat.Chat, control *controller, reason s
 			}
 			return decision
 		})
-		if reason != "" {
-			c.StartSession(r.ctx, reason, "")
-		}
 	}
 	c.SetExpander(r.current.library.Expand)
-	c.SetReload(func() ([]string, error) {
-		if err := r.load(); err != nil {
-			return nil, err
+	c.SetReload(func(ctx context.Context) error {
+		if err := r.load(ctx); err != nil {
+			return err
 		}
 		control.registry = r.current.options.Registry
 		control.client.Lookup = control.registry.LookupChat
 		control.initial.Lookup = control.registry.LookupChat
 		c.SetTools(r.current.active)
-		r.bindSession(c, control, "reload")
-		return r.ThemeFiles(), nil
+		r.bindSession(c, control)
+		c.StartSession(ctx, "reload", "")
+		return nil
 	})
 }
 
