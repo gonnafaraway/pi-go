@@ -1,4 +1,4 @@
-# Verifying pi-go v0.6.0
+# Verifying pi-go v0.6.1
 
 Start in a trusted checkout. The [README demo](../README.md#see-it-run) needs Go 1.26+ and Node.js 22+. It runs a real edit and two tests in a disposable project. A local server supplies fixed model replies. No provider account is used.
 
@@ -25,6 +25,38 @@ The v0.3.0 migration check compared all 12 Go packages with v0.2.0 after mapping
 
 Run `go test ./internal/architecture ./sdk/...` to check entry points, forwarding functions and SDK contracts. The full suite includes the internal package tests.
 
+## Live optimization checks
+
+The [90-trial comparison](../benchmarks/live-results.md) measures the three released clients with the same external observer. Six additional client launches test a specific Code Mode program. The tagged Go probes cover behavior that needs controlled state or a host application. They use the v0.6.0 implementation, which is unchanged in v0.6.1. A passing protocol check establishes the client behavior under the stated conditions. It cannot establish the effect of an individual optimization on model quality or latency.
+
+| # | Optimization | Evidence and scope |
+|---:|---|---|
+| 1 | Desktop session reuse | The embedded workspace made two live turns over one WebSocket and opened a fresh connection after reset on both models. A local bridge supplied the Codex framing. |
+| 2 | Provider cache hints | Observed stable OpenAI keys and Anthropic ephemeral hints on the outgoing requests. The repeated local Messages request reported 40 cached prompt tokens on each model. This measures local KV reuse. |
+| 3 | Incremental history | Each second request sent its previous response ID and a single new input. The bridge restored the earlier exchange before local inference. |
+| 4 | Independent reads | The `pair` workload required two correct reads. All three clients passed all six trials. External event timings include dispatch costs. The scheduler test checks the write barrier separately. |
+| 5 | Dependency order | The [tool pipeline](../internal/acceptance/live_tools_test.go) reads two files with model-generated text and waits for both before a third read. The [scheduler tests](../internal/usecase/plan/plan_test.go) also cover cycles and failure. |
+| 6 | Code Mode batches | In [six additional runs](../benchmarks/live-batch-0.6.1.jsonl) only Go 0.6.0 with Qwen3 1.7B executed the exact requested script successfully. Its final answer added prose, so all six failed the strict task check. |
+| 7 | Deferred tool search | A generated search term matched the requested namespace in a controlled two-server catalog. No external MCP service was used. |
+| 8 | Tool examples | Both examples were verified in the tool descriptions sent to a live model. The probe checks delivery without attributing an accuracy increase to the examples. |
+| 9 | Argument validation | The same pipeline rejected an injected blank file path before a read. |
+| 10 | Automatic verification | After real answers, fixed, operator-selected verifier exits 0 and 7 produced passing and failing task reports. The test removes shell tools from the model request. This is a check of exit handling. |
+| 11 | Read cache | The batch repeated a text read, then replaced the file with different, equal-length content. The next read returned the new text. The [cache benchmark](../benchmarks/README.md#repeated-text-reads) measures the rendering path separately. |
+| 12 | Complexity routing | A short prompt went to Qwen3 0.6B. An input with 101 line breaks selected 1.7B. A final short prompt returned to 0.6B. |
+| 13 | Stream recovery | After the first text delta the adapter interrupted the response, assigned sequence numbers and replayed the boundary event on GET. The client reconstructed the answer once on both models. There was one GET and no duplicate POST per interrupted answer. |
+| 14 | gRPC | Each model returned the expected answer through an A2A gRPC client on loopback. |
+| 15 | A2A | Both models completed synchronous JSON-RPC text jobs. This exercises the 0.3 text profile. |
+| 16 | JetStream | A real local broker delivered a job to each model and returned its recorded result. The ordinary SDK test covers failed worker redelivery. |
+| 17 | Metrics | Verified the native reports with successful and failed verifiers. [External measurement](../benchmarks/README.md#live-local-models) gives identical observation boundaries to all three CLIs. |
+
+To repeat the probes, start the two [dedicated servers](../benchmarks/README.md#recreate-the-run), set `PI_TEST_NATS_SERVER` to the executable below and run the following command from the source checkout. Keep the two servers idle during the timing comparison.
+
+```sh
+go test -tags livebench -race -count=1 -timeout=4m -v -run '^TestLive' ./internal/acceptance
+```
+
+The [protocol bridge](../internal/acceptance/live_protocol_test.go) directs requests to loopback without forwarding credentials. llama.cpp produces text and usage. The bridge supplies the WebSocket framing, retained history, cursors and controlled interruption. OpenAI and Anthropic infrastructure, provider cache policies, internet latency and billing were outside this test. The [worker probes](../internal/acceptance/live_workers_test.go) exercise real local transports. Their single-job timings include model warm-up effects and should not be used to rank protocols.
+
 ## Optimization checks
 
 The offline demo also checks five model calls, four tool durations, a failing test, an independent post-edit verification, and the absence of a Pass^2 estimate for a single trial. Check the [metric definitions](guide.md#task-metrics) before comparing different runs.
@@ -35,7 +67,7 @@ go test -count=1 -run 'TestWorkspaceShares|TestStoredPrefix|TestResumeBy|TestNoI
 go test -count=1 -v ./sdk/remote
 ```
 
-Local HTTP and gRPC servers exercised A2A text requests. The JetStream test ran with a real local broker on both systems. The OpenAI and Anthropic checks used request and event fixtures. They establish the wire behavior and replay rules. Cloud cache hit rates, provider billing and model quality still require live evaluation.
+Local HTTP and gRPC servers exercised A2A text requests. The JetStream test ran with a real local broker on both systems. The default OpenAI and Anthropic checks used request and event fixtures. They establish the wire behavior and replay rules. Cloud cache hit rates, provider billing and model quality still require live evaluation.
 
 ## What was exercised
 
@@ -80,7 +112,7 @@ For the extended checks, use these inputs with absolute paths.
 | `PI_TEST_PI_NPM` | A separate npm prefix with `@earendil-works/pi-coding-agent`, `@earendil-works/pi-agent-core` and `@earendil-works/pi-ai` at 1.10.0. |
 | `PI_TEST_PI_SOURCE` | [Pi dadd9504](https://github.com/earendil-works/pi/tree/dadd95045c6902b9c05c4f19a0e35bd7c788c553) for coverage, SQLite, RPC and execution clients. Use [the previous checkout](https://github.com/earendil-works/pi/tree/b26feb748c83e678aecd1945bf9706cde0b2b278) for the race run and the older Chord reader. |
 | `PI_TEST_RELEASE_DIR` | The directory containing [six release archives and SHA256SUMS](../CONTRIBUTING.md#release-verification). |
-| `PI_TEST_RELEASE_TAG` | `v0.6.0` |
+| `PI_TEST_RELEASE_TAG` | `v0.6.1` |
 | `PI_TEST_NATS_SERVER` | Local `nats-server` 2.15.4 executable for the JetStream redelivery test. It starts with a temporary store on loopback. |
 | `PI_TEST_WEBVIEW` | `1` on an interactive Windows desktop with WebView2 for the coverage run. Disabled for the race run. |
 
@@ -98,6 +130,6 @@ The original RPC client exercised all 33 command names on Windows and Ubuntu. It
 ## Limits
 
 - Windows skipped the standalone WebView2 helper and a symbolic link test that needs an OS privilege. The helper ran under its parent. A separate NTFS junction test verified that removing the junction preserves the target. Linux ran the symbolic link test.
-- Login and provider checks use local fixtures. There were no paid API requests, live OAuth grants or live Ollama responses. Docker evaluation orchestration and report formatting were tested with fixtures. The Docker engine was unavailable.
+- Default login and provider tests use local fixtures. The opt-in live tests use two local Qwen3 models. There were no paid API requests, live OAuth grants or live Ollama responses. Docker evaluation orchestration and report formatting were tested with fixtures. The Docker engine was unavailable.
 - The x64 binaries ran on Windows and Ubuntu under WSL. macOS and ARM64 builds were checked through the cross-build and archive tests. They were not launched on native devices.
 - [CLI timings](../benchmarks/README.md#current-cli-comparison) measure local startup and tools. They do not measure model quality or internet latency.

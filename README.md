@@ -6,7 +6,7 @@
   <a href="#see-it-run">Demo</a> ·
   <a href="#measure-a-coding-task">Metrics</a> ·
   <a href="#test-results">Tests</a> ·
-  <a href="#what-changed-in-go">Benchmarks</a> ·
+  <a href="#live-model-comparison">Live benchmarks</a> ·
   <a href="docs/guide.md">Guide</a> ·
   <a href="#go-api">Go SDK</a> ·
   <a href="docs/parity-ru.md">Статус на русском</a>
@@ -24,7 +24,7 @@ This is an independent Go port of [Pi](https://github.com/earendil-works/pi). Se
 
 ## Quick start
 
-Download [pi-go v0.6.0](https://github.com/gonnafaraway/pi-go/releases/tag/v0.6.0) for Windows, Linux or macOS on x64 or ARM64. Extract the archive and put `pi` or `pi.exe` on your `PATH`. From a checkout with Go 1.26+, run `go install ./cmd/pi` instead.
+Download [pi-go v0.6.1](https://github.com/gonnafaraway/pi-go/releases/tag/v0.6.1) for Windows, Linux or macOS on x64 or ARM64. Extract the archive and put `pi` or `pi.exe` on your `PATH`. From a checkout with Go 1.26+, run `go install ./cmd/pi` instead.
 
 ### Choose a mode
 
@@ -41,7 +41,7 @@ The release binary can list models before you set up an account. These commands 
 
 ```console
 $ pi --version
-pi-go 0.6.0
+pi-go 0.6.1
 
 $ pi --offline --list-models qwen2.5-coder
 ollama    qwen2.5-coder    openai-completions    0    local
@@ -161,6 +161,66 @@ pi metrics --k 2 runs.jsonl
 
 Missing evidence produces `null`. Pass^2 requires two evaluated runs of the same task on independent copies. [Formulas and privacy](docs/guide.md#task-metrics) · [Provider caching and stream recovery](docs/guide.md#model-transport-options) · [Parallel reads](docs/guide.md#parallel-reads) · [A2A, gRPC and JetStream](docs/guide.md#remote-executors)
 
+## Live model comparison
+
+**Go 0.6.0 finished sooner than upstream Pi in all 12 matched successes without retries. Upstream Pi solved more tasks overall.** The median paired saving was 334 ms against Pi and 7.5 ms against Go 0.5.0. Against the previous Go release, 7 runs were faster and 5 were slower. This sample gives little evidence of a general speedup between Go versions.
+
+We ran 90 fresh CLI processes on Windows with two local Qwen3 models, five tasks, three clients and three repetitions. The clients shared a CPU-only llama.cpp server for each model. Each run started with an empty model cache. The numbers below include failed tasks and the deliberate HTTP 503 test.
+
+| Metric | Pi 1.10.0 | Go 0.5.0 | Go 0.6.0 |
+|---|---:|---:|---:|
+| Time to first text, median ms | 2673.5 | 2145.8 | 2173.1 |
+| End to end, median ms | 2818.6 | 2260.8 | 2288.5 |
+| Tool duration, median ms | 7.175 | 0.781 | 0.638 |
+| Tool call accuracy | 87.5% | 75.0% | 75.0% |
+| Verified successes / trials | 21 / 30 | 18 / 30 | 18 / 30 |
+| Pass^3 | 70.0% | 60.0% | 60.0% |
+| Recovery rate | 100.0% | 100.0% | 100.0% |
+| Peak client working set, median MiB | 103.8 | 29.0 | 29.0 |
+
+The difference in success rate came from **one task on one model**. With Qwen3 0.6B, Pi read the requested file in all three trials. Neither Go release issued a read on that task. On the repair prompt, every client included the target line but missed the strict answer or tool requirement. A response containing the right expression can still fail the test. The repair prompt asks for a proposed line of code. The [separate demo](#see-it-run) changes and tests a real file.
+
+<details>
+<summary>All measurements for the three clients</summary>
+
+| Metric | Pi 1.10.0 | Go 0.5.0 | Go 0.6.0 |
+|---|---:|---:|---:|
+| Trials | 30 | 30 | 30 |
+| Time to first text, median ms | 2673.5 | 2145.8 | 2173.1 |
+| Trials with visible text | 30 | 30 | 30 |
+| End to end, median ms | 2818.6 | 2260.8 | 2288.5 |
+| End to end, p95 ms | 6573.9 | 6448.8 | 6350.3 |
+| Successful runs, median ms | 2710.9 | 2260.8 | 2288.5 |
+| Common successes without retries | 12 | 12 | 12 |
+| Common successes, median ms | 2150.1 | 1581.6 | 1580.2 |
+| Server time per output token, ms | 34.23 | 35.44 | 35.21 |
+| Server decode tokens/s | 29.22 | 28.21 | 28.40 |
+| Tool duration, median ms | 7.175 | 0.781 | 0.638 |
+| Model calls / HTTP requests | 45 / 51 | 42 / 48 | 42 / 48 |
+| Prompt / output tokens | 15387 / 960 | 13983 / 876 | 13983 / 876 |
+| Cached prompt tokens | 5844 | 4683 | 4683 |
+| Cached share of input | 38.0% | 33.5% | 33.5% |
+| Matched tool calls / positions | 21 / 24 | 18 / 24 | 18 / 24 |
+| Tool call accuracy | 87.5% | 75.0% | 75.0% |
+| Answer contains target text | 100.0% | 90.0% | 90.0% |
+| Exact answer after trimming | 70.0% | 60.0% | 60.0% |
+| Verified successes / trials | 21 / 30 | 18 / 30 | 18 / 30 |
+| Task success rate | 70.0% | 60.0% | 60.0% |
+| Pass^3 | 70.0% | 60.0% | 60.0% |
+| Recovered / injected 503s | 6 / 6 | 6 / 6 | 6 / 6 |
+| Recovery rate | 100.0% | 100.0% | 100.0% |
+| Peak client working set, median MiB | 103.8 | 29.0 | 29.0 |
+| Local provider fee per verified success | $0 | $0 | $0 |
+| Total cost per verified success | Unknown | Unknown | Unknown |
+
+</details>
+
+[Per-model results and task breakdown](benchmarks/live-results.md) · [90 raw measurements](benchmarks/live-0.6.1.jsonl) · [Reproduce the comparison](benchmarks/README.md#live-local-models) · [17 optimization checks](docs/verification.md#live-optimization-checks)
+
+A separate [Code Mode check](benchmarks/live-batch-0.6.1.jsonl) asked all three clients to run the same batch. Only Go 0.6.0 with Qwen3 1.7B executed the exact requested script successfully. It added extra text to the final answer. All six missed the strict task requirement.
+
+The live suite used **local models only**. No paid inference API was called. Power use and hardware costs are unknown. The release adds measurement tooling and documentation. The measured Go binaries are the unmodified v0.5.0 and v0.6.0 releases.
+
 ## What changed in Go
 
 A native process reduced the time spent starting a session and calling a tool. On a task dominated by a shell and the Go compiler, the difference was smaller.
@@ -195,7 +255,7 @@ You can implement the [five agent interfaces](sdk/agent/contracts.go) in your ow
 **Breaking change in v0.3.0.** All public Go packages now live under `github.com/gonnafaraway/pi-go/sdk`. Update your imports when upgrading. The module path and CLI commands stay the same.
 
 ```sh
-go get github.com/gonnafaraway/pi-go/sdk/agent@v0.6.0
+go get github.com/gonnafaraway/pi-go/sdk/agent@v0.6.1
 ```
 
 | Import in v0.2 | Import in v0.3 |
@@ -231,9 +291,11 @@ func review(ctx context.Context, model pi.Model, onEvent func(pi.Event)) error {
 }
 ```
 
-[Test this API](https://github.com/gonnafaraway/pi-go/blob/v0.6.0/sdk/agent/agent_test.go) · [Configure a model client](docs/guide.md#go-api) · [Run durable tasks](docs/guide.md#durable-go-sdk) · [Connect an MCP server](docs/guide.md#mcp-tools) · [Use RPC](docs/port.md#upstream-rpc-client-check)
+[Test this API](https://github.com/gonnafaraway/pi-go/blob/v0.6.1/sdk/agent/agent_test.go) · [Configure a model client](docs/guide.md#go-api) · [Run durable tasks](docs/guide.md#durable-go-sdk) · [Connect an MCP server](docs/guide.md#mcp-tools) · [Use RPC](docs/port.md#upstream-rpc-client-check)
 
 ## Test results
+
+For v0.6.1 the default Go suite passed on Windows and Ubuntu under WSL. The [live probes](docs/verification.md#live-optimization-checks) also passed the race detector on Windows. The coverage table below is the v0.6.0 reference run.
 
 Local checks for [v0.6.0](https://github.com/gonnafaraway/pi-go/releases/tag/v0.6.0) used Go 1.26.12 on x64. Both systems passed the [repair demo](#see-it-run), the original Pi client's **33 RPC commands** and the separate race-detector run.
 

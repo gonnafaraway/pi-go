@@ -10,6 +10,44 @@ git -C ../pi-reference checkout b26feb748c83e678aecd1945bf9706cde0b2b278
 node --experimental-transform-types benchmarks/upstream.mjs ../pi-bench ../pi-reference
 ```
 
+## Live local models
+
+The [full report](live-results.md) covers 90 independent CLI launches on Windows x64, with a Ryzen 9 7900X, Node.js 22.23.2 and [llama.cpp b13583](https://github.com/ggml-org/llama.cpp/releases/tag/b13583) (commit `3432cc9af`). The [input measurements](live-0.6.1.jsonl) contain numeric observations and verdicts. The runner does not store prompts, reply bodies, credentials or paths in the results. The only model requests went to loopback. Hosted inference and the following [scripted comparison](#current-cli-comparison) have different timing characteristics.
+
+### Recreate the run
+
+Use the Windows CPU build of llama.cpp. Download [Qwen3 0.6B Q8_0](https://huggingface.co/Qwen/Qwen3-0.6B-GGUF) and [Qwen3 1.7B Q8_0](https://huggingface.co/Qwen/Qwen3-1.7B-GGUF). The SHA-256 digests of the measured GGUF files are `9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031` and `061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a`, respectively.
+
+Start one server per model in separate terminals. Each server needs its own writable slot directory. The private slot reset API must stay on loopback. Use dedicated processes because the runner clears slot 0 before every trial.
+
+```sh
+mkdir kv-small kv-large
+llama-server -m Qwen3-0.6B-Q8_0.gguf --alias qwen3-0.6b --host 127.0.0.1 --port 19161 -c 8192 -ngl 0 -np 1 -t 8 -tb 8 --jinja --reasoning off --no-webui --metrics --slots --cache-ram 0 --slot-save-path kv-small --temp 0 --seed 42
+llama-server -m Qwen3-1.7B-Q8_0.gguf --alias qwen3-1.7b --host 127.0.0.1 --port 19162 -c 8192 -ngl 0 -np 1 -t 8 -tb 8 --jinja --reasoning off --no-webui --metrics --slots --cache-ram 0 --slot-save-path kv-large --temp 0 --seed 42
+```
+
+Extract the [v0.5.0](https://github.com/gonnafaraway/pi-go/releases/tag/v0.5.0) and [v0.6.0](https://github.com/gonnafaraway/pi-go/releases/tag/v0.6.0) binaries and verify them against each release's SHA256SUMS. The runner uses PowerShell 7 on Windows to sample peak working sets. Other platforms leave memory blank. Choose new output filenames. Run from a clean account or isolated environment and use only trusted models.
+
+```sh
+npm install --prefix ../pi-bench --ignore-scripts --save-exact @earendil-works/pi-coding-agent@1.10.0 @earendil-works/pi-agent-core@1.10.0 @earendil-works/pi-ai@1.10.0
+node benchmarks/live.mjs ../pi-bench ../v0.5.0/pi.exe ../v0.6.0/pi.exe trials.jsonl 3
+node benchmarks/live-report.mjs trials.jsonl report.md
+node benchmarks/live.mjs ../pi-bench ../v0.5.0/pi.exe ../v0.6.0/pi.exe batch.jsonl 1 batch
+```
+
+To regenerate the main tables from the committed data, run `node benchmarks/live-report.mjs benchmarks/live-0.6.1.jsonl`. The report rejects duplicate, incomplete or missing trial groups.
+
+### Trial design
+
+- We used the [same five prompts and file contents](live.mjs) for each CLI. The three repetitions rotate which client starts first. Each trial has a fresh profile and project at the same path within the run. Paths and generated instructions may vary between invocations. Both model processes stay loaded. KV reuse is possible only within a trial.
+- The [loopback proxy](live.mjs) sets temperature 0, seed 42, a 144-token generation limit and streaming usage. It forwards each client's actual system prompt, schemas, messages and model output. Each task allows five model calls and a 90-second client timeout. The retry task receives one HTTP 503 with Retry-After before generation. It tests recovery before output. Stream recovery has its own [protocol probe](../docs/verification.md#live-optimization-checks).
+- `answer` asks for six exact words. `read` asks for a code in a file. `pair` requires two ordered reads. `repair` asks for the corrected return statement from a broken Go function. `retry` asks for READY. Only read access is enabled for file tasks. No generated shell command or code change is needed. The separate Code Mode diagnostic enables only read and codemode in its temporary profile.
+- Success requires a zero exit, exact trimmed text, and every expected tool name and resolved path in order without extra calls or errors. The substring column checks for the target text even when the answer adds prose. Tool accuracy counts matching successful positions divided by the sum of the longer sequence lengths. It is stricter than the native name-only metric.
+- Pass^3 is the share of model/task groups with three successes in three attempts. These are repeatability checks at fixed seed on ten groups. They do not measure independent samples of model capability. Common successes compare the same model, task and repetition with passing results from all three clients, excluding deliberate failures.
+- TTFT runs from process launch to the first non-empty assistant text delta observed on stdout. End-to-end time ends when the process closes. Tool time spans the external start and end events, including event buffering and dispatch. It does not isolate filesystem performance. Peak memory is the median Windows peak working set sampled every 5 ms, excluding inference servers, sampler and children.
+- Server TPOT divides total llama.cpp decode milliseconds by the number of generated token intervals, summing `predicted_n − 1` over responses with two or more tokens. Throughput is the reciprocal in seconds. Token counts are server totals. Cached share divides reused tokens by all input tokens. HTTP requests include injected failures. Recovery requires a completed model request and a clean client exit. There was no API bill. No electricity or depreciation estimate is available.
+- The [six supplemental Code Mode runs](live-batch-0.6.1.jsonl) are deliberately separate. Each client saw a request for the same specific `batch()` program with an `after` dependency. The runner checked that the model saw both tools. Qwen3 1.7B with Go 0.6.0 executed the exact script and returned both codes plus explanatory text. None of the six met both the exact script and exact final format. One run per combination is insufficient for a latency ranking.
+
 ## Current CLI comparison
 
 The README uses `849c9f6` against Pi 1.10.0, Node.js 22.23.2 and Go 1.26.12 on a Ryzen 9 7900X. The [file read](#cli-file-read) and [project repair](#cli-project-repair) runners alternate execution order and use one warm-up followed by 11 processes for each CLI. For [Ubuntu under WSL](#ubuntu-cli-measurements), the executables and fixtures live on the Linux filesystem. The repair task runs `go test` before and after the edit. The measurements include local inference fixtures, shell startup and the compiler when used. They exclude hosted inference time.

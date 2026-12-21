@@ -31,7 +31,7 @@ for os in linux windows darwin; do
         cp internal/usecase/evals/testdata/report.txt "$dir/internal/usecase/evals/testdata/"
         cp docs/{guide,parity-ru,port,verification}.md "$dir/docs/"
         cp docs/assets/hero.svg "$dir/docs/assets/"
-        cp benchmarks/README.md benchmarks/*.mjs "$dir/benchmarks/"
+        cp benchmarks/README.md benchmarks/live-results.md benchmarks/live-0.6.1.jsonl benchmarks/live-batch-0.6.1.jsonl benchmarks/*.mjs "$dir/benchmarks/"
         if [[ $os == windows ]]; then
             python3 -m zipfile -c "$out/$name.zip" "$dir"
         else

@@ -9,6 +9,8 @@
 /pi-evals.exe
 /.idea/
 *.jsonl
+!/benchmarks/live-0.6.1.jsonl
+!/benchmarks/live-batch-0.6.1.jsonl
 .env
 coverage.out
 /module.out
