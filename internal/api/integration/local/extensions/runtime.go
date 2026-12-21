@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -44,7 +45,12 @@ func load(ctx context.Context, file string) (*runtime, []agent.Tool, error) {
 }
 
 func loadModule(ctx context.Context, file string, servers *agent.MCPRegistry) (*runtime, []agent.Tool, error) {
+	location, err := moduleLocation(file)
+	if err != nil {
+		return nil, nil, err
+	}
 	code := api.Build(api.BuildOptions{
+		Define: location,
 		EntryPoints: []string{
 			file,
 		},
@@ -73,6 +79,11 @@ func loadModule(ctx context.Context, file string, servers *agent.MCPRegistry) (*
 	}
 	if err := rt.vm.Set("__piUI", rt.uiCall); err != nil {
 		return nil, nil, err
+	}
+	for name, fn := range map[string]any{"__piPathJoin": filepath.Join, "__piDirname": filepath.Dir, "__piFileURLToPath": localFilePath} {
+		if err := rt.vm.Set(name, fn); err != nil {
+			return nil, nil, err
+		}
 	}
 	stop := rt.interruptAfter(ctx, 5*time.Second)
 	v, err := rt.vm.RunString(

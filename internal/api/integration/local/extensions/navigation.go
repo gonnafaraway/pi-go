@@ -11,7 +11,7 @@ import (
 func (s *Set) HasSessionEvents() bool {
 	for _, rt := range s.modules {
 		for _, name := range rt.events {
-			if strings.HasPrefix(name, "session_") {
+			if strings.HasPrefix(name, "session_") || name == "resources_discover" {
 				return true
 			}
 		}

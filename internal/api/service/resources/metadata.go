@@ -16,10 +16,11 @@ type frontmatter struct {
 }
 
 type Source struct {
-	Source string `json:"source"`
-	Scope  string `json:"scope"`
-	Origin string `json:"origin"`
-	Path   string `json:"path"`
+	BaseDir string `json:"baseDir,omitempty"`
+	Source  string `json:"source"`
+	Scope   string `json:"scope"`
+	Origin  string `json:"origin"`
+	Path    string `json:"path"`
 }
 
 type Command struct {
@@ -74,6 +75,39 @@ func (i *Index) add(name, file, body string, meta frontmatter, skill bool) {
 		SourceInfo:  source,
 		hidden:      meta.Hidden,
 	}
+}
+
+func (i *Index) Clone() *Index {
+	return &Index{Library: maps.Clone(i.Library), commands: maps.Clone(i.commands), dir: i.dir}
+}
+
+// AddExtension loads one extension's files as a unit. Keep commands that were
+// already selected by the user or discovered by an earlier extension.
+func (i *Index) AddExtension(module string, prompts, skills []string) error {
+	extra, err := loadPaths(prompts, skills, i.dir)
+	if err != nil {
+		return err
+	}
+	path, err := filepath.Abs(module)
+	if err != nil {
+		return err
+	}
+	label := "extension:" + strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+	for name, cmd := range extra.commands {
+		if _, ok := i.commands[name]; ok {
+			continue
+		}
+		cmd.SourceInfo = Source{
+			Path:    cmd.SourceInfo.Path,
+			Source:  label,
+			Scope:   "temporary",
+			Origin:  "top-level",
+			BaseDir: filepath.Dir(path),
+		}
+		i.Library["/"+name] = extra.Library["/"+name]
+		i.commands[name] = cmd
+	}
+	return nil
 }
 
 func (i *Index) Commands() []Command {

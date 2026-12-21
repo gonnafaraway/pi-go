@@ -6,6 +6,7 @@
     notes = [];
   for (const name of [
     "project_trust",
+    "resources_discover",
     "mcp_servers_change",
     "input",
     "tool_call",
@@ -71,7 +72,23 @@
       json: async () => JSON.parse(body),
     };
   }
+  const join = globalThis.__piPathJoin;
+  const dirname = globalThis.__piDirname;
+  const fileURLToPath = globalThis.__piFileURLToPath;
+  delete globalThis.__piPathJoin;
+  delete globalThis.__piDirname;
+  delete globalThis.__piFileURLToPath;
   const require = (name) => {
+    if (name === "node:path" || name === "path") return { join, dirname };
+    if (name === "node:url" || name === "url") {
+      return {
+        fileURLToPath(url) {
+          const path = fileURLToPath(url);
+          if (!path) throw Error("Expected an absolute local file URL");
+          return path;
+        },
+      };
+    }
     if (
       [
         "@earendil-works/pi-ai",
@@ -265,6 +282,21 @@
           if (typeof value === "string" && value.trim()) recommendation = value;
         } catch {}
         result.push({ id, api, apiKey, baseUrl, headers, models, recommendation });
+      }
+    } else if (e.type === "resources_discover") {
+      result = { skillPaths: [], promptPaths: [], themePaths: [] };
+      for (const hook of [...hooks.resources_discover]) {
+        try {
+          const paths = await hook(e, ctx);
+          for (const key of Object.keys(result)) {
+            if (paths?.[key] === undefined) continue;
+            if (!Array.isArray(paths[key]) || paths[key].some((item) => typeof item !== "string"))
+              throw Error("Expected paths in " + key);
+            result[key].push(...paths[key]);
+          }
+        } catch (error) {
+          notes.push("resources_discover error: " + String(error));
+        }
       }
     } else if (e.type === "project_trust") {
       const { select, confirm, input, notify } = ctx.ui;

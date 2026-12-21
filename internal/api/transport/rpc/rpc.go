@@ -25,7 +25,7 @@ type State struct {
 	AbortRetry                          func()
 	Steering, FollowUp                  string
 	Models                              chat.ModelControl
-	Commands                            []resources.Command
+	Commands                            func() []resources.Command
 	ID, Path, Provider, Model, Thinking string
 	Log                                 *session.Log
 }
@@ -187,7 +187,10 @@ func (s *server) handle(ctx context.Context, r request) (any, error) {
 		}
 		return nil, nil
 	case "get_commands":
-		commands := s.state.Commands
+		var commands []resources.Command
+		if s.state.Commands != nil {
+			commands = s.state.Commands()
+		}
 		if commands == nil {
 			commands = []resources.Command{}
 		}

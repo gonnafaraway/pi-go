@@ -256,7 +256,7 @@ func (r *sessionRuntime) run(in *os.File, out io.Writer, fullscreen bool) error 
 				Steering:    o.Steering,
 				FollowUp:    o.FollowUp,
 				Models:      control,
-				Commands:    r.current.commands,
+				Commands:    r.Commands,
 				Log:         log,
 				Thinking:    o.Thinking,
 				ID:          log.ID,
@@ -267,7 +267,7 @@ func (r *sessionRuntime) run(in *os.File, out io.Writer, fullscreen bool) error 
 		)
 	}
 	if fullscreen {
-		return tui.Run(ctx, o, in, out, c, log, control, r.current.local.Shell, r.commandNames)
+		return tui.Run(ctx, o, in, out, c, log, control, r.current.local.Shell, r)
 	}
 	return cli.Run(ctx, o, in, out, stderr, c, log.Path)
 }

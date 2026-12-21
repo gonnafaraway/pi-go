@@ -15,8 +15,12 @@ import (
 type Library map[string]string
 
 func Load(prompts, skills, agentDir string) (*Index, error) {
+	return loadPaths(filepath.SplitList(prompts), filepath.SplitList(skills), agentDir)
+}
+
+func loadPaths(prompts, skills []string, agentDir string) (*Index, error) {
 	lib := &Index{Library: Library{}, commands: map[string]Command{}, dir: agentDir}
-	for _, dir := range filepath.SplitList(prompts) {
+	for _, dir := range prompts {
 		files, err := filepath.Glob(filepath.Join(dir, "*.md"))
 		if err != nil {
 			return nil, err
@@ -33,7 +37,7 @@ func Load(prompts, skills, agentDir string) (*Index, error) {
 			lib.add(name, file, text, meta, false)
 		}
 	}
-	for _, dir := range filepath.SplitList(skills) {
+	for _, dir := range skills {
 		files, err := filepath.Glob(filepath.Join(dir, "*", "SKILL.md"))
 		if err != nil {
 			return nil, err

@@ -3,10 +3,12 @@ package tui
 import (
 	"embed"
 	"fmt"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -29,6 +31,28 @@ func terminalDark() bool {
 	parts := strings.Split(os.Getenv("COLORFGBG"), ";")
 	bg, err := strconv.Atoi(parts[len(parts)-1])
 	return err != nil || bg < 7 || bg == 8
+}
+
+func (s *screen) syncThemeFiles() {
+	if s.themeFiles == nil {
+		return
+	}
+	files := s.themeFiles()
+	if !s.pendingTheme && slices.Equal(files, s.options.ThemeFiles) {
+		return
+	}
+	s.pendingTheme = false
+	s.options.ThemeFiles = files
+	colors, err := loadPalette(themeDir(s.options), s.options.Theme, s.dark, files...)
+	if err != nil {
+		s.status = safe(err.Error())
+		return
+	}
+	if !maps.Equal(colors, s.colors) {
+		s.paletteChanged = true
+		s.applyPalette(colors)
+	}
+	s.monitorTheme()
 }
 
 func (s *screen) changeTheme(selection string) {
@@ -177,7 +201,7 @@ func loadPalette(dir, selection string, dark bool, files ...string) (palette, er
 
 func themePath(dir, name string, files []string) string {
 	for i := len(files) - 1; i >= 0; i-- {
-		if filepath.Base(files[i]) == name+".json" {
+		if declaredThemeName(files[i]) == name {
 			return files[i]
 		}
 	}

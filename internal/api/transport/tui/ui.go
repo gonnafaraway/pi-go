@@ -36,7 +36,13 @@ type finished struct {
 	compaction *agent.Compaction
 }
 
+type Resources interface {
+	CommandNames() []string
+	ThemeFiles() []string
+}
+
 type screen struct {
+	themeFiles              func() []string
 	hookMu                  sync.Mutex
 	hookCancel              context.CancelFunc
 	prompts                 []int
@@ -47,6 +53,7 @@ type screen struct {
 	edits                   editHistory
 	watcher                 *themeWatcher
 	paletteChanged          bool
+	pendingTheme            bool
 	pendingShare            *sharing.Destination
 	shareCancel             context.CancelFunc
 	lastEscape              time.Time
@@ -97,13 +104,22 @@ func Run(
 	log *session.Log,
 	models chat.ModelControl,
 	shell shellRunner,
-	names func() []string,
+	resources Resources,
 ) error {
 	run, cancel := context.WithCancel(ctx)
 	defer cancel()
 	s := newScreen(run, o, c, log, models)
 	s.shell = shell
-	s.commandNames = names
+	if resources != nil {
+		s.commandNames = resources.CommandNames
+		s.themeFiles = resources.ThemeFiles
+	}
+	if s.colors == nil && s.keys != nil && c.HasSessionHandler() && s.themeFiles != nil {
+		// A selected theme can be supplied by resources_discover after startup.
+		s.colors, _ = loadPalette("", "system", s.dark)
+		s.status = ""
+		s.pendingTheme = true
+	}
 	if s.colors == nil || s.keys == nil {
 		return errors.New(s.status)
 	}
@@ -338,6 +354,7 @@ func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch v := msg.(type) {
 	case hookReply:
 		s.hookCancel = nil
+		s.syncThemeFiles()
 		if s.paletteChanged {
 			s.paletteChanged = false
 			s.restore()

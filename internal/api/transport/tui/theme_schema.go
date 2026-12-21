@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -30,6 +31,20 @@ var colorRoles = sync.OnceValues(func() ([]string, error) {
 	}
 	return slices.Sorted(maps.Keys(theme.Colors)), nil
 })
+
+// A registered theme uses its declared name, even if its file has a different basename.
+func declaredThemeName(path string) string {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	var header struct{ Name string }
+	data = bytes.TrimPrefix(data, []byte{0xef, 0xbb, 0xbf})
+	if json.Unmarshal(data, &header) != nil || strings.ContainsAny(header.Name, "/\\:") {
+		return ""
+	}
+	return header.Name
+}
 
 func parsePalette(name string, data []byte) (palette, error) {
 	data = bytes.TrimPrefix(data, []byte{0xef, 0xbb, 0xbf})

@@ -2,10 +2,8 @@ package tui
 
 import (
 	"fmt"
-	"path/filepath"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/gonnafaraway/pi-go/internal/api/repository/preferences"
@@ -93,8 +91,8 @@ func cycle[T comparable](value T, choices ...T) T {
 func (s *screen) themeChoices() []string {
 	choices := []string{"system", "dark", "light", "light/dark"}
 	for _, file := range s.options.ThemeFiles {
-		name, ok := strings.CutSuffix(filepath.Base(file), ".json")
-		if ok && name != "" && !slices.Contains(choices, name) {
+		name := declaredThemeName(file)
+		if name != "" && !slices.Contains(choices, name) {
 			choices = append(choices, name)
 		}
 	}

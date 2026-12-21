@@ -22,6 +22,8 @@ import (
 )
 
 type runtimeResources struct {
+	baseLibrary  *resources.Index
+	themes       []string
 	mcpSession   *mcp.Session
 	refreshTools func()
 	prompt       agent.PromptSections
@@ -41,7 +43,7 @@ type sessionRuntime struct {
 	current     *runtimeResources
 }
 
-func (r *sessionRuntime) commandNames() []string {
+func (r *sessionRuntime) CommandNames() []string {
 	names := make([]string, 0, len(r.current.commands))
 	for _, cmd := range r.current.commands {
 		names = append(names, cmd.Name)
@@ -136,10 +138,14 @@ func (r *sessionRuntime) bindSession(c *chat.Chat, control *controller, reason s
 	if r.current.hooks != nil && r.current.hooks.HasSessionEvents() {
 		c.SetSessionHandler(func(ctx context.Context, event chat.SessionEvent) chat.SessionDecision {
 			decision := r.sessionEvent(ctx, event)
-			if event.Type == "session_start" && r.current.mcpSession != nil {
-				changed, err := r.current.mcpSession.SyncRegistered()
-				if err != nil {
-					_, _ = fmt.Fprintln(r.stderr, err)
+			if event.Type == "session_start" {
+				changed := r.discoverResources(ctx, c, event.Reason)
+				if session := r.current.mcpSession; session != nil {
+					registered, err := session.SyncRegistered()
+					if err != nil {
+						_, _ = fmt.Fprintln(r.stderr, err)
+					}
+					changed = changed || registered
 				}
 				if changed {
 					control.refresh()
@@ -161,7 +167,7 @@ func (r *sessionRuntime) bindSession(c *chat.Chat, control *controller, reason s
 		control.initial.Lookup = control.registry.LookupChat
 		c.SetTools(r.current.active)
 		r.bindSession(c, control, "reload")
-		return append([]string{}, r.current.options.ThemeFiles...), nil
+		return r.ThemeFiles(), nil
 	})
 }
 
@@ -267,6 +273,7 @@ func prepareRuntime(
 		commands = append(ext.Commands(), commands...)
 	}
 	loaded := &runtimeResources{
+		baseLibrary: lib, themes: o.ThemeFiles,
 		options: o, servers: set, hooks: hooks, local: local, commands: commands, library: lib, mcpSession: session,
 	}
 	bindTools := func(indirect map[string]string, auto bool) {
@@ -283,7 +290,7 @@ func prepareRuntime(
 			active = toolsearch.NewLive(active, set, search && allowSearch, allowSearch)
 		}
 		loaded.active = active
-		loaded.prompt = buildPrompt(o, active.Definitions(), cwd, instructions, lib.SkillPrompt(), discovery)
+		loaded.prompt = buildPrompt(o, active.Definitions(), cwd, instructions, loaded.library.SkillPrompt(), discovery)
 	}
 	bindTools(indirect, auto)
 	loaded.refreshTools = func() {

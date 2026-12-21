@@ -13,6 +13,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const toolNames = ["read", "bash", "powershell", "edit", "write", "grep", "find", "ls"];
 let originalTools;
+let originalResources;
 
 // RpcClient starts its CLI with Node. Bridge bytes unmodified to either implementation.
 if (process.argv[2] === "--mode") {
@@ -42,6 +43,22 @@ if (process.argv[2] === "--mode") {
         await check(resolve(prefix, "node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js"));
     }
     await check("");
+}
+
+async function checkResources(RpcClient, config, source, npmCLI) {
+    const base = resolve(source, "packages/coding-agent/examples/extensions/dynamic-resources");
+    const client = new RpcClient({ ...config, args: [...config.args, "-e", join(base, "index.ts")] });
+    try {
+        await client.start();
+        const dynamic = (await client.getCommands())
+            .filter(c => ["dynamic", "skill:dynamic-resources"].includes(c.name));
+        assert.deepEqual(dynamic.map(c => c.name), ["dynamic", "skill:dynamic-resources"]);
+        if (npmCLI) originalResources = dynamic;
+        if (originalResources) assert.deepEqual(dynamic, originalResources);
+        for (const command of dynamic) assert.equal(command.sourceInfo.baseDir, base);
+    } finally {
+        await client.stop();
+    }
 }
 
 async function checkControls(client) {
@@ -214,7 +231,7 @@ async function check(npmCLI) {
     };
     await writeFile(join(dir, "models.json"), JSON.stringify({ providers: { fixture } }));
     await writeFile(join(dir, "settings.json"), JSON.stringify({ compaction: { keepRecentTokens: 8 } }));
-    const client = new RpcClient({
+    const config = {
         cwd: dir,
         cliPath: fileURLToPath(import.meta.url),
         env: { PI_TEST_BINARY: resolve(binary), PI_TEST_NPM_CLI: npmCLI },
@@ -225,13 +242,15 @@ async function check(npmCLI) {
             "--no-extensions", "--no-mcp", "-e", fileURLToPath(new URL("../examples/extensions/notes.ts", import.meta.url)),
             "--no-context-files", "--no-approve", "--tools", toolNames.join(","), "--offline",
         ],
-    });
+    };
+    const client = new RpcClient(config);
     const all = [];
     client.onEvent(event => {
         if (process.env.PI_TEST_RPC_DEBUG) console.error(event.type, event.message?.errorMessage ?? "");
         all.push(event);
     });
     try {
+        await checkResources(RpcClient, config, source, npmCLI);
         await client.start();
         if (process.env.PI_TEST_RPC_DEBUG) console.error("connected", npmCLI ? "Pi" : "Go", (await client.getState()).model?.id);
         const initial = await client.getEntries();
