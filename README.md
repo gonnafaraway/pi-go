@@ -19,6 +19,8 @@
 
 This is an independent Go port of [Pi](https://github.com/earendil-works/pi). See [compatibility and remaining gaps](docs/port.md) before migrating a project.
 
+This guide covers `main`. For the features shipped in [v0.1.0](https://github.com/gonnafaraway/pi-go/releases/tag/v0.1.0), see the [release README](https://github.com/gonnafaraway/pi-go/blob/v0.1.0/README.md). Build from source for the newer updater, extension examples and Chord backup APIs.
+
 ## Quick start
 
 Download a [release archive](https://github.com/gonnafaraway/pi-go/releases/latest) for Windows, Linux or macOS on x64 (`amd64`) or ARM64. Extract it and put `pi` or `pi.exe` on your `PATH`. To build from a checkout with Go 1.26+, run `go install ./cmd/pi`. Builds after v0.1.0 support [verified updates](docs/guide.md) with `pi update --release`. Add `--with-tools` to update installed companion programs alongside the CLI.
@@ -53,12 +55,12 @@ A native process reduced the time spent starting a session and calling a tool. O
 
 | Task | Environment | Pi 1.10.0 | pi-go | Speedup |
 |---|---|---:|---:|---:|
-| Start, read a file, exit | Windows x64 | 364.75 ms | 40.86 ms | **8.93×** |
-| Start, read a file, exit | Ubuntu x64 under WSL | 250.50 ms | 30.11 ms | **8.32×** |
-| Run a failing Go test, edit, verify | Windows with PowerShell | 2,322.53 ms | 1,977.07 ms | **1.17×** |
-| Run a failing Go test, edit, verify | Ubuntu under WSL with Bash | 505.91 ms | 308.58 ms | **1.64×** |
+| Start, read a file, exit | Windows x64 | 361.25 ms | 40.43 ms | **8.94×** |
+| Start, read a file, exit | Ubuntu x64 under WSL | 247.52 ms | 29.76 ms | **8.32×** |
+| Run a failing Go test, edit, verify | Windows with PowerShell | 2,312.67 ms | 1,973.03 ms | **1.17×** |
+| Run a failing Go test, edit, verify | Ubuntu under WSL with Bash | 508.37 ms | 306.95 ms | **1.66×** |
 
-Medians for `c54b329`, with **11 fresh processes per CLI** after warm-up on one Ryzen 9 7900X. Both CLIs used the same local server with scripted replies. The runner verified the file contents and test outcomes. These measurements cover startup and tool execution, excluding hosted model latency and answer quality. [All samples, versions and commands](benchmarks/README.md#current-cli-comparison).
+Medians for `0b0452d`, with **11 fresh processes per CLI** after warm-up on one Ryzen 9 7900X. Both CLIs used the same local server with scripted replies. The runner verified the file contents and test outcomes. These measurements cover startup and tool execution, excluding hosted model latency and answer quality. [All samples, versions and commands](benchmarks/README.md#current-cli-comparison).
 
 ### Where the Go code got faster
 
