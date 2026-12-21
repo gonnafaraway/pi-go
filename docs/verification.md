@@ -1,4 +1,4 @@
-# Verifying pi-go v0.5.0
+# Verifying pi-go v0.6.0
 
 Start in a trusted checkout. The [README demo](../README.md#see-it-run) needs Go 1.26+ and Node.js 22+. It runs a real edit and two tests in a disposable project. A local server supplies fixed model replies. No provider account is used.
 
@@ -21,9 +21,21 @@ pi evals --help
 
 ## SDK migration checks
 
-The v0.3.0 migration check compared all 12 Go packages with v0.2.0 after mapping their import paths. All 196 exported type names, 67 function signatures, 27 variables and 18 constants were present. The v0.5.0 check also built a separate consumer module that imported all 12 SDK packages and exercised a read-only tool set, a durable conversation, a generic signal, model lookup, validation and Chord storage. The former import paths are intentionally absent.
+The v0.3.0 migration check compared all 12 Go packages with v0.2.0 after mapping their import paths. All 196 exported type names, 67 function signatures, 27 variables and 18 constants were present. The v0.6.0 check also built a separate consumer module that imported all 14 SDK packages and exercised a read-only tool set, a durable conversation, a generic signal, model lookup, validation and Chord storage. The former import paths are intentionally absent.
 
 Run `go test ./internal/architecture ./sdk/...` to check entry points, forwarding functions and SDK contracts. The full suite includes the internal package tests.
+
+## Optimization checks
+
+The offline demo also checks five model calls, four tool durations, a failing test, an independent post-edit verification, and the absence of a Pass^2 estimate for a single trial. Check the [metric definitions](guide.md#task-metrics) before comparing different runs.
+
+```sh
+go test -count=1 ./internal/usecase/plan ./internal/usecase/metrics ./internal/ui/cli
+go test -count=1 -run 'TestWorkspaceShares|TestStoredPrefix|TestResumeBy|TestNoImplicit' ./internal/service/coding ./internal/integration/external/llm
+go test -count=1 -v ./sdk/remote
+```
+
+Local HTTP and gRPC servers exercised A2A text requests. The JetStream test ran with a real local broker on both systems. The OpenAI and Anthropic checks used request and event fixtures. They establish the wire behavior and replay rules. Cloud cache hit rates, provider billing and model quality still require live evaluation.
 
 ## What was exercised
 
@@ -68,7 +80,8 @@ For the extended checks, use these inputs with absolute paths.
 | `PI_TEST_PI_NPM` | A separate npm prefix with `@earendil-works/pi-coding-agent`, `@earendil-works/pi-agent-core` and `@earendil-works/pi-ai` at 1.10.0. |
 | `PI_TEST_PI_SOURCE` | [Pi dadd9504](https://github.com/earendil-works/pi/tree/dadd95045c6902b9c05c4f19a0e35bd7c788c553) for coverage, SQLite, RPC and execution clients. Use [the previous checkout](https://github.com/earendil-works/pi/tree/b26feb748c83e678aecd1945bf9706cde0b2b278) for the race run and the older Chord reader. |
 | `PI_TEST_RELEASE_DIR` | The directory containing [six release archives and SHA256SUMS](../CONTRIBUTING.md#release-verification). |
-| `PI_TEST_RELEASE_TAG` | `v0.5.0` |
+| `PI_TEST_RELEASE_TAG` | `v0.6.0` |
+| `PI_TEST_NATS_SERVER` | Local `nats-server` 2.15.4 executable for the JetStream redelivery test. It starts with a temporary store on loopback. |
 | `PI_TEST_WEBVIEW` | `1` on an interactive Windows desktop with WebView2 for the coverage run. Disabled for the race run. |
 
 To repeat the client checks on Linux, set the source and npm variables above, using dadd9504. These commands start short-lived local processes.

@@ -12,18 +12,18 @@ node --experimental-transform-types benchmarks/upstream.mjs ../pi-bench ../pi-re
 
 ## Current CLI comparison
 
-The README uses `59a4d3c` against Pi 1.10.0, Node.js 22.23.2 and Go 1.26.12 on a Ryzen 9 7900X. The [file read](#cli-file-read) and [project repair](#cli-project-repair) runners alternate execution order and use one warm-up followed by 11 processes for each CLI. For [Ubuntu under WSL](#ubuntu-cli-measurements), the executables and fixtures live on the Linux filesystem. The repair task runs `go test` before and after the edit. The measurements include local inference fixtures, shell startup and the compiler when used. They exclude hosted inference time.
+The README uses `849c9f6` against Pi 1.10.0, Node.js 22.23.2 and Go 1.26.12 on a Ryzen 9 7900X. The [file read](#cli-file-read) and [project repair](#cli-project-repair) runners alternate execution order and use one warm-up followed by 11 processes for each CLI. For [Ubuntu under WSL](#ubuntu-cli-measurements), the executables and fixtures live on the Linux filesystem. The repair task runs `go test` before and after the edit. The measurements include local inference fixtures, shell startup and the compiler when used. They exclude hosted inference time.
 
 | System | Task | CLI | Median (ms) | All samples (ms) |
 |---|---|---|---:|---|
-| Windows | Read | Pi 1.10.0 | 443.83 | 428.94, 438.86, 440.64, 441.33, 442.35, 443.83, 445.14, 445.53, 446.25, 448.60, 449.10 |
-| Windows | Read | pi-go | 55.18 | 51.40, 52.26, 53.16, 54.20, 55.01, 55.18, 56.64, 57.16, 58.43, 58.73, 58.73 |
-| Windows | Repair | Pi 1.10.0 | 2887.18 | 2825.68, 2827.81, 2831.67, 2836.86, 2867.89, 2887.18, 2900.13, 2903.20, 2932.94, 2984.83, 2999.76 |
-| Windows | Repair | pi-go | 2439.42 | 2379.06, 2421.81, 2426.14, 2433.77, 2438.71, 2439.42, 2443.53, 2466.71, 2494.28, 2517.40, 2601.04 |
-| Ubuntu (WSL) | Read | Pi 1.10.0 | 317.40 | 308.73, 313.00, 313.99, 315.07, 317.26, 317.40, 317.40, 320.11, 320.17, 325.08, 329.52 |
-| Ubuntu (WSL) | Read | pi-go | 37.23 | 35.01, 35.43, 36.64, 36.74, 36.89, 37.23, 37.46, 38.98, 39.50, 40.76, 43.54 |
-| Ubuntu (WSL) | Repair | Pi 1.10.0 | 679.89 | 670.18, 673.11, 675.38, 675.99, 679.47, 679.89, 681.79, 687.68, 688.51, 695.35, 700.44 |
-| Ubuntu (WSL) | Repair | pi-go | 418.45 | 404.66, 413.05, 414.88, 415.09, 417.85, 418.45, 420.02, 420.11, 424.81, 425.81, 428.02 |
+| Windows | Read | Pi 1.10.0 | 441.37 | 426.21, 434.98, 438.16, 438.56, 440.76, 441.37, 442.40, 451.77, 461.58, 462.93, 465.17 |
+| Windows | Read | pi-go | 55.53 | 52.66, 52.82, 53.78, 54.97, 55.47, 55.53, 55.85, 57.10, 58.64, 58.70, 59.33 |
+| Windows | Repair | Pi 1.10.0 | 2935.09 | 2831.36, 2873.80, 2873.93, 2912.86, 2913.04, 2935.09, 2945.34, 2945.88, 2957.67, 2967.79, 2976.45 |
+| Windows | Repair | pi-go | 2484.86 | 2412.59, 2425.18, 2450.82, 2455.25, 2482.69, 2484.86, 2492.56, 2519.57, 2561.52, 2563.89, 2633.00 |
+| Ubuntu (WSL) | Read | Pi 1.10.0 | 307.59 | 302.12, 306.21, 306.37, 306.99, 307.11, 307.59, 308.17, 311.57, 323.26, 329.21, 329.93 |
+| Ubuntu (WSL) | Read | pi-go | 37.62 | 35.23, 35.59, 36.40, 36.84, 36.85, 37.62, 37.99, 38.00, 38.60, 39.75, 39.85 |
+| Ubuntu (WSL) | Repair | Pi 1.10.0 | 639.45 | 628.00, 630.98, 635.96, 636.60, 639.13, 639.45, 641.59, 649.88, 656.80, 663.29, 672.50 |
+| Ubuntu (WSL) | Repair | pi-go | 396.12 | 383.31, 389.56, 390.83, 393.20, 396.09, 396.12, 398.82, 403.61, 405.16, 407.16, 417.49 |
 
 ## Virtual model handoff
 
@@ -207,6 +207,36 @@ The main README uses the run on `7de2f38`. To run the Go commands against that r
 | Single in-memory turn | 2505, 2499, 2520 | 2505 | 1342, 1317, 1333 | 1333 |
 | Chord immutable replay | 74456, 72731, 75461 | 74456 | 10467, 10727, 11802 | 10727 |
 | Search chat catalog | — | — | 39538, 40413, 40040 | 40040 |
+
+### Repeated text reads
+
+```sh
+go test -count=5 -benchmem -run '^$' -bench '^BenchmarkRenderedRead$' ./internal/integration/local/tools
+```
+
+[BenchmarkRenderedRead](../internal/integration/local/tools/cache_test.go) reads 1,750 lines of 21 bytes each on `849c9f6`. The cached path reopens the file and hashes its content on every iteration. It reuses the rendered result when the content and range match. The uncached path renders the same lines from disk each time. This test excludes the image sniff, JSON parsing, the agent loop, process startup and network requests. Go 1.26.12 ran with 24 logical CPUs on Windows and GOMAXPROCS=8 on Ubuntu under WSL.
+
+| System | Path | All samples (ns/op) | Median (µs/op) | Median bytes/op | Allocs/op |
+|---|---|---|---:|---:|---:|
+| Windows | Uncached | 175142, 181157, 192673, 207010, 229021 | 192.673 | 210,922 | 22 |
+| Windows | Warm cache | 100435, 100788, 101067, 103237, 104963 | 101.067 | 511 | 4 |
+| Ubuntu (WSL) | Uncached | 71363, 71697, 72013, 74299, 79041 | 72.013 | 210,497 | 22 |
+| Ubuntu (WSL) | Warm cache | 22696, 22804, 22822, 22864, 23119 | 22.822 | 369 | 4 |
+
+The median warm read took 47.5% less time on Windows and 68.3% less on Linux. A one-shot CLI invocation cannot reuse an earlier process's in-memory cache.
+
+### Previous run on `59a4d3c`
+
+| System | Task | CLI | Median (ms) | All samples (ms) |
+|---|---|---|---:|---|
+| Windows | Read | Pi 1.10.0 | 443.83 | 428.94, 438.86, 440.64, 441.33, 442.35, 443.83, 445.14, 445.53, 446.25, 448.60, 449.10 |
+| Windows | Read | pi-go | 55.18 | 51.40, 52.26, 53.16, 54.20, 55.01, 55.18, 56.64, 57.16, 58.43, 58.73, 58.73 |
+| Windows | Repair | Pi 1.10.0 | 2887.18 | 2825.68, 2827.81, 2831.67, 2836.86, 2867.89, 2887.18, 2900.13, 2903.20, 2932.94, 2984.83, 2999.76 |
+| Windows | Repair | pi-go | 2439.42 | 2379.06, 2421.81, 2426.14, 2433.77, 2438.71, 2439.42, 2443.53, 2466.71, 2494.28, 2517.40, 2601.04 |
+| Ubuntu (WSL) | Read | Pi 1.10.0 | 317.40 | 308.73, 313.00, 313.99, 315.07, 317.26, 317.40, 317.40, 320.11, 320.17, 325.08, 329.52 |
+| Ubuntu (WSL) | Read | pi-go | 37.23 | 35.01, 35.43, 36.64, 36.74, 36.89, 37.23, 37.46, 38.98, 39.50, 40.76, 43.54 |
+| Ubuntu (WSL) | Repair | Pi 1.10.0 | 679.89 | 670.18, 673.11, 675.38, 675.99, 679.47, 679.89, 681.79, 687.68, 688.51, 695.35, 700.44 |
+| Ubuntu (WSL) | Repair | pi-go | 418.45 | 404.66, 413.05, 414.88, 415.09, 417.85, 418.45, 420.02, 420.11, 424.81, 425.81, 428.02 |
 
 ### Previous run on `5da563c`
 

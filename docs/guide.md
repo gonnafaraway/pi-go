@@ -608,7 +608,79 @@ To embed the local control channel in a host, set `roam.Server.Status` and a map
 
 ## Code mode
 
-Use `--tools read,grep,codemode` to let the model combine read-only calls in JavaScript. `--tools +codemode` also enables the default shell and file modification tools. Scripts use a fresh QuickJS runtime with a 64 MiB heap and a default two-minute deadline. The tool accepts a JSON object with a `code` string. Nested calls run serially and have the same side effects as direct calls. Only successful scripts persist store changes. Enable this experimental feature only in trusted workspaces.
+Use `--tools read,grep,codemode` to let the model combine read-only calls in JavaScript. `--tools +codemode` also enables the default shell and file modification tools. Scripts use a fresh QuickJS runtime with a 64 MiB heap and a default two-minute deadline. The tool accepts a JSON object with a `code` string. Individual calls through `tools` run serially and have the same side effects as direct calls. For independent reads, use `batch`. Only successful scripts persist store changes. Enable this experimental feature only in trusted workspaces.
+
+### Parallel reads
+
+The chat loop runs up to eight adjacent, explicitly read-only tools together. A write, a shell command or a tool without a concurrency policy waits for previous reads and completes before later reads start. Progress can interleave. The journal keeps the model's call order.
+
+In Code Mode, `batch` accepts 1–64 steps. Each ID must be unique and each `after` entry must name a step in the same batch. The scheduler rejects a cycle, an unknown dependency or an unsafe tool before dispatch. It cancels remaining work on error. Results follow input order. Dependencies control timing and do not substitute values into arguments.
+
+```js
+const [files, module, tests] = await batch([
+  { id: "list", name: "ls", args: { path: "." } },
+  { id: "module", name: "read", args: { path: "go.mod" } },
+  { id: "tests", name: "find", args: { pattern: "*_test.go" }, after: ["list"] }
+])
+text({ files, module, tests })
+```
+
+Enable all three tools with `--tools ls,read,find,codemode`. For deferred MCP tools, `tool_search` accepts `{"query":"issues","namespace":"github","limit":3}`. An empty query with a namespace browses that server. The default limit is eight and the maximum is 32. The search and Code Mode descriptions include examples for the model.
+
+Local calls validate arguments before starting the shell or modifying files. For example, an edit can use one replacement or a list of replacements. Combining both forms fails. A local tool set keeps 16 rendered text results for files up to 50 KiB. It reopens each file and checks its content, offset and limit on every hit. Changes remain visible even if size and modification time stay the same.
+
+## Task metrics
+
+Use `--print` for one measured task. Supply a shell command you trust. It runs with the selected local shell after the model finishes. A disabled shell, cancellation, model error or nonzero verifier exit fails the run. The verifier never receives generated command text from the model. Project tests can execute code the model has edited. Use a disposable checkout or sandbox for untrusted projects.
+
+```sh
+pi -p --tools read,edit,bash --metrics trials.jsonl --task-id sum \
+  --expected-tools read,edit --verify-command "go test ./..." "Fix TestSum"
+pi metrics --k 2 trials.jsonl
+```
+
+Use `powershell` in the tools list on Windows. The metrics file is append-only JSONL. Choose a local path outside model-editable directories when using the results for evaluation. Task IDs are written as supplied. Use opaque IDs. Reports omit prompts, arguments, responses, file paths and shell output. The SDK equivalent is `metrics.Start` from `github.com/gonnafaraway/pi-go/sdk/metrics`. Pass the returned context and `task.Observe` to `chat.Prompt`, then call `task.Finish` with the task outcome, optional verifier result and optional peak RSS.
+
+| Field | How to interpret it |
+|---|---|
+| `ttftMs`, `e2eMs` | From task dispatch to the first visible text delta and to completion including verification. CLI startup and report I/O are excluded. |
+| `tpotMs`, `tokensPerSecond` | Estimates from the time between first visible text and completion, divided by reported output tokens minus one, and its reciprocal in seconds. Excludes calls with reported reasoning tokens, no text or fewer than two output tokens. |
+| `llmCalls`, `toolLatencyMs` | Assistant attempts including agent retries, and wall time of each executed top-level tool in completion order. Transport retries are internal to a call. |
+| `inputTokens`, `outputTokens`, `cacheHitRate` | Input includes cache reads and writes. The hit rate is the fraction of input tokens read from the provider cache. Unreported usage leaves totals unknown. |
+| `costUsd`, `costPerSuccessfulTaskUsd` | Reported or catalog-estimated cost. The aggregate divides the cost of all evaluated runs, including failures, by verified successes. Missing prices keep the aggregate unknown. |
+| `toolCallAccuracy` | Count of successful tools matching the reference name at the same position, divided by the longer sequence length. Requires `--expected-tools`. It does not evaluate argument meaning. |
+| `taskSuccessRate`, `passPowerK` | Only runs with a verifier count. For each task ID with at least k runs, compute C(passes,k) / C(runs,k) and average over eligible IDs. This estimates the probability of passing all k trials. Use the same ID on fresh, independent copies of a task. |
+| `recoveryRate` | Successful agent retry sequences and background stream recoveries divided by observed recovery attempts. |
+| `processPeakRssBytes` | Operating system high-water mark for the Pi process on Windows, Linux and macOS. Excludes child processes and server memory. |
+
+An unsupported measurement or missing denominator produces `null`. A completed answer alone does not count as a verified success.
+
+## Model transport options
+
+- The embedded desktop workspace reuses its Codex socket across turns. Switching journals, changing model or tool policy, resetting or closing the workspace drops idle state. Credentials and endpoint headers are checked per request.
+- `--prompt-caching` requests ephemeral caching from Anthropic or sends a stable model and system prompt key to OpenAI. Hints apply only to the official endpoints. Cache writes may cost extra. Cache hits depend on the provider.
+- `--response-continuation` explicitly enables server-side storage for the official OpenAI Responses endpoint. Use it only when your data policy permits storage. After comparing the previous inputs, tool definitions and settings, Pi sends a matching suffix with `previous_response_id`. An expired ID can trigger one full-history fallback before output. Editing the history, switching credentials or changing the session invalidates reuse. A smaller request body does not guarantee lower token billing.
+- `--resume-stream` additionally requests background mode on that endpoint. A disconnect with a valid response ID and sequence number permits one GET from the last event. Replayed events are ignored, sequence gaps fail the task. This requires `--response-continuation` and a model that supports background responses. `--no-retry` disables the reconnect.
+- `--complex-model MODEL` selects a registered direct model on the current provider for large `--print` arguments. The threshold is 4,096 Unicode characters, 100 line breaks or two images. Expanded `@file` arguments count. Piped stdin arrives later and does not affect the choice. An explicit `--model` wins. This local heuristic makes no classifier request and can change inference cost.
+
+## Remote executors
+
+The Go package `github.com/gonnafaraway/pi-go/sdk/remote` supports synchronous A2A 0.3 text messages over JSON-RPC or gRPC. Import it only in applications that need it. A normal Pi launch creates no worker or queue. Supply a trusted executor and manage authentication, TLS, listener lifetime and deadlines in your host.
+
+```go
+server, err := remote.NewServer("https://agent.example.org/invoke", execute)
+if err != nil {
+    return err
+}
+mux.Handle("/", server.HTTP())
+server.RegisterGRPC(grpcServer)
+```
+
+The callback has signature `func(context.Context, remote.Job) (string, error)`. The HTTP handler serves the public agent card and `/invoke`. Reuse a client from `remote.HTTP(ctx, endpoint, httpClient)` or `remote.GRPC(ctx, target, dialOptions...)`. Call `client.Execute(ctx, job)` and close the client when finished. The supported profile accepts a single text part and returns a message. It does not implement long-lived A2A task control or file transfer.
+
+For deferred work, `remote.OpenQueue(ctx, conn, "reviews")` uses a caller-owned JetStream connection. Submit a job with `queue.Submit`. Workers call `queue.HandleOne(ctx, execute)` and clients look up `queue.Result(ctx, id)`. Use a fresh alphanumeric, dash or underscore ID up to 128 characters and a deadline for each pull. The stream retains prompts and results on disk for up to 24 hours with a 256 MiB budget. At capacity, new publishes fail. Configure broker access and storage accordingly.
+
+A worker publishes the result before acknowledging the job. A failed executor is eligible for redelivery, with a failure result on the fifth delivery. A crash can repeat a side effect before the result is stored. Make the executor idempotent by job ID. [Loopback tests](../sdk/remote/remote_test.go) demonstrate all three transports.
 
 ## Tool schemas
 

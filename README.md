@@ -4,6 +4,7 @@
   <a href="https://github.com/gonnafaraway/pi-go/releases/latest"><strong>Download</strong></a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#see-it-run">Demo</a> ·
+  <a href="#measure-a-coding-task">Metrics</a> ·
   <a href="#test-results">Tests</a> ·
   <a href="#what-changed-in-go">Benchmarks</a> ·
   <a href="docs/guide.md">Guide</a> ·
@@ -23,7 +24,7 @@ This is an independent Go port of [Pi](https://github.com/earendil-works/pi). Se
 
 ## Quick start
 
-Download [pi-go v0.5.0](https://github.com/gonnafaraway/pi-go/releases/tag/v0.5.0) for Windows, Linux or macOS on x64 or ARM64. Extract the archive and put `pi` or `pi.exe` on your `PATH`. From a checkout with Go 1.26+, run `go install ./cmd/pi` instead.
+Download [pi-go v0.6.0](https://github.com/gonnafaraway/pi-go/releases/tag/v0.6.0) for Windows, Linux or macOS on x64 or ARM64. Extract the archive and put `pi` or `pi.exe` on your `PATH`. From a checkout with Go 1.26+, run `go install ./cmd/pi` instead.
 
 ### Choose a mode
 
@@ -40,7 +41,7 @@ The release binary can list models before you set up an account. These commands 
 
 ```console
 $ pi --version
-pi-go 0.5.0
+pi-go 0.6.0
 
 $ pi --offline --list-models qwen2.5-coder
 ollama    qwen2.5-coder    openai-completions    0    local
@@ -57,6 +58,7 @@ read  sum.go
 edit  sum.go
 PASS  TestSum
 Fixed sum.go. TestSum passes.
+PASS  metrics: 5 model calls, 4 tools, 1 verified repair
 PASS  catalog, notes, JSONL, HTML and RPC
 ```
 
@@ -140,37 +142,60 @@ pi --provider openai --tools read,grep,find,ls --session chat.jsonl -p "Which ed
 
 For [verified updates](docs/guide.md), run `pi update --release`. One download updates all modes. Existing v0.3 installations can run the same command without extra flags.
 
+## Measure a coding task
+
+The [repair demo](#see-it-run) records **5 model calls**, **4 tool calls** and **1 verified fix**. It catches the initial test failure, applies an edit, then runs the project test again. A separate verifier checks the result before the task counts as successful.
+
+With a configured model in a trusted checkout, choose a task ID and a check you can repeat. The shell can run project code. Use `powershell` in place of `bash` on Windows.
+
+```sh
+pi -p --tools read,edit,bash --task-id sum --metrics runs.jsonl --verify-command "go test ./..." "Fix TestSum"
+pi metrics --k 2 runs.jsonl
+```
+
+| Question | Measurement |
+|---|---|
+| When did the answer start and finish? | First visible text, time per output token, tokens per second and end-to-end time |
+| Where did time and money go? | Tool durations, model calls, tokens, cache reads, cost per verified success and peak process memory |
+| Can it repeat the result? | Verified success rate, Pass^k, recovery rate and successful tool-name matches against `--expected-tools` |
+
+Missing evidence produces `null`. Pass^2 requires two evaluated runs of the same task on independent copies. [Formulas and privacy](docs/guide.md#task-metrics) · [Provider caching and stream recovery](docs/guide.md#model-transport-options) · [Parallel reads](docs/guide.md#parallel-reads) · [A2A, gRPC and JetStream](docs/guide.md#remote-executors)
+
 ## What changed in Go
 
 A native process reduced the time spent starting a session and calling a tool. On a task dominated by a shell and the Go compiler, the difference was smaller.
 
 | Task | Environment | Pi 1.10.0 | pi-go | Speedup |
 |---|---|---:|---:|---:|
-| Start, read a file, exit | Windows x64 | 443.83 ms | 55.18 ms | **8.04×** |
-| Start, read a file, exit | Ubuntu x64 under WSL | 317.40 ms | 37.23 ms | **8.53×** |
-| Run a failing Go test, edit, verify | Windows with PowerShell | 2,887.18 ms | 2,439.42 ms | **1.18×** |
-| Run a failing Go test, edit, verify | Ubuntu under WSL with Bash | 679.89 ms | 418.45 ms | **1.62×** |
+| Start, read a file, exit | Windows x64 | 441.37 ms | 55.53 ms | **7.95×** |
+| Start, read a file, exit | Ubuntu x64 under WSL | 307.59 ms | 37.62 ms | **8.18×** |
+| Run a failing Go test, edit, verify | Windows with PowerShell | 2,935.09 ms | 2,484.86 ms | **1.18×** |
+| Run a failing Go test, edit, verify | Ubuntu under WSL with Bash | 639.45 ms | 396.12 ms | **1.61×** |
 
-Medians for `59a4d3c`, with **11 fresh processes per CLI** after warm-up on one Ryzen 9 7900X. Both CLIs used the same local server with scripted replies. The runner verified the file contents and test outcomes. These measurements cover startup and tool execution, excluding hosted model latency and answer quality. [All samples, versions and commands](benchmarks/README.md#current-cli-comparison).
+Compared with the [v0.5.0 measurements](benchmarks/README.md#previous-run-on-59a4d3c), the Go repair took **5.3% less time on Linux** and **1.9% more on Windows**. The Go file-read runs took 0.6% more time on Windows and 1.0% more on Linux. These are separate runs and small differences can reflect host load.
+
+Medians for `849c9f6`, with **11 fresh processes per CLI** after warm-up on one Ryzen 9 7900X. Both CLIs used the same local server with scripted replies. The runner verified the file contents and test outcomes. These measurements cover startup and tool execution, excluding hosted model latency and answer quality. [All samples, versions and commands](benchmarks/README.md#current-cli-comparison).
 
 ### Where the Go code got faster
 
 | Operation | Before | After | Memory impact |
 |---|---:|---:|---|
+| [Repeat a 36,750-byte text read on Windows](benchmarks/README.md#repeated-text-reads) | 192.67 µs | 101.07 µs | 22 → 4 allocations |
+| [Repeat the same read on Ubuntu under WSL](benchmarks/README.md#repeated-text-reads) | 72.01 µs | 22.82 µs | 22 → 4 allocations |
 | [Restore the model on a 10,000-entry branch](benchmarks/README.md#session-selection) | 1.09 ms | 30.76 µs | 5.04 MB less per lookup |
 | [Build a 41-model picker](benchmarks/README.md#provider-list-refresh) | 64.88 µs | 45.24 µs | 45% fewer bytes allocated |
 | [Filter 4,096 rows by 512 keys](benchmarks/README.md#chord-list-filter) | 8.54 ms | 86.99 µs | 27 KB more per scan for the index |
 
-These microbenchmarks compare revisions of pi-go. In a separate [streaming Markdown test](benchmarks/README.md#streaming-markdown), reusing highlights for an unchanged Go block cut rendering time for 12 frames from **9.93 ms to 0.99 ms**.
+The repeated reads compare the uncached and cached paths in the same binary. The other microbenchmarks compare revisions of pi-go. In a separate [streaming Markdown test](benchmarks/README.md#streaming-markdown), reusing highlights for an unchanged Go block cut rendering time for 12 frames from **9.93 ms to 0.99 ms**.
 
 ## Go API
 
-In v0.5.0, you can implement the [five agent interfaces](sdk/agent/contracts.go) in your own package. The terminal, RPC and embedded Windows chat share one [session factory](internal/service/coding/factory.go).
+You can implement the [five agent interfaces](sdk/agent/contracts.go) in your own package. The terminal, RPC and embedded Windows chat share one [session factory](internal/service/coding/factory.go).
 
 **Breaking change in v0.3.0.** All public Go packages now live under `github.com/gonnafaraway/pi-go/sdk`. Update your imports when upgrading. The module path and CLI commands stay the same.
 
 ```sh
-go get github.com/gonnafaraway/pi-go/sdk/agent@v0.5.0
+go get github.com/gonnafaraway/pi-go/sdk/agent@v0.6.0
 ```
 
 | Import in v0.2 | Import in v0.3 |
@@ -181,7 +206,7 @@ go get github.com/gonnafaraway/pi-go/sdk/agent@v0.5.0
 | `…/schema`, `…/telemetry` | `…/sdk/schema`, `…/sdk/telemetry` |
 | `…/chord/{delta,radius,replica,sqlite}` | `…/sdk/chord/{delta,radius,replica,sqlite}` |
 
-The alias `pi` keeps calls such as `pi.New` unchanged. The SDK exposes types and forwards calls. The four commands use [internal implementations](CONTRIBUTING.md#where-code-belongs) directly.
+The alias `pi` keeps calls such as `pi.New` unchanged. The SDK exposes types and forwards calls. The CLI uses [internal implementations](CONTRIBUTING.md#where-code-belongs) directly. v0.6.0 adds [`sdk/metrics`](sdk/metrics) for recording runs and [`sdk/remote`](sdk/remote) for connecting explicitly configured workers.
 
 Use a model you configure once and pass it to the agent with a tool set and journal. The following function keeps history in memory and only exposes file inspection tools.
 
@@ -206,18 +231,18 @@ func review(ctx context.Context, model pi.Model, onEvent func(pi.Event)) error {
 }
 ```
 
-[Test this API](https://github.com/gonnafaraway/pi-go/blob/v0.5.0/sdk/agent/agent_test.go) · [Configure a model client](docs/guide.md#go-api) · [Run durable tasks](docs/guide.md#durable-go-sdk) · [Connect an MCP server](docs/guide.md#mcp-tools) · [Use RPC](docs/port.md#upstream-rpc-client-check)
+[Test this API](https://github.com/gonnafaraway/pi-go/blob/v0.6.0/sdk/agent/agent_test.go) · [Configure a model client](docs/guide.md#go-api) · [Run durable tasks](docs/guide.md#durable-go-sdk) · [Connect an MCP server](docs/guide.md#mcp-tools) · [Use RPC](docs/port.md#upstream-rpc-client-check)
 
 ## Test results
 
-Local checks for [v0.5.0](https://github.com/gonnafaraway/pi-go/releases/tag/v0.5.0) used Go 1.26.12 on x64. Both systems passed the [repair demo](#see-it-run), the original Pi client's **33 RPC commands** and the separate race-detector run.
+Local checks for [v0.6.0](https://github.com/gonnafaraway/pi-go/releases/tag/v0.6.0) used Go 1.26.12 on x64. Both systems passed the [repair demo](#see-it-run), the original Pi client's **33 RPC commands** and the separate race-detector run.
 
 | Environment | Packages with tests | Passed | Subtests passed | Skipped | Package coverage | Module coverage |
 |---|---:|---:|---:|---:|---:|---:|
-| Windows | 56 | 659 | 187 | 2 | 69.4% | **82.9%** |
-| Ubuntu under WSL | 56 | 652 | 190 | 0 | 69.2% | **82.8%** |
+| Windows | 59 | 678 | 187 | 2 | 69.7% | **83.0%** |
+| Ubuntu under WSL | 59 | 671 | 190 | 0 | 70.0% | **83.3%** |
 
-Package coverage counts statements exercised by tests of the same package. Module coverage also counts calls across packages, including SDK tests exercising internal implementations. The two coverage runs had identical pass and skip counts. Compared with v0.4.0, each system ran three more top-level tests. Module coverage held steady. Same-package coverage fell by 1.1 percentage points on each system after several implementation packages were split.
+Package coverage counts statements exercised by tests of the same package. Module coverage also counts calls across packages, including SDK tests exercising internal implementations. The two coverage runs had identical pass and skip counts. Compared with v0.5.0, both systems passed 19 more top-level tests. Module coverage increased by 0.1 percentage points on Windows and 0.5 on Linux. Both runs exercised the [remote SDK](sdk/remote/remote_test.go) against local HTTP, gRPC and JetStream servers.
 
 Counts come from one uncached run per system. The **Passed** column includes top-level tests and fuzz seed runners. Subtests are separate. On Windows, the WebView2 child helper runs through its parent test, and creating a symbolic link required a missing privilege. The NTFS junction test passed.
 
