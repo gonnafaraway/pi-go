@@ -21,7 +21,7 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 	if len(argv) > 0 {
 		switch argv[0] {
 		case "--desktop":
-			return desktop.Launch(argv[1:], out)
+			return desktop.Launch(ctx, argv[1:], out)
 		case "evals":
 			return evaluation.Run(ctx, argv[1:], out, stderr)
 		case "env":

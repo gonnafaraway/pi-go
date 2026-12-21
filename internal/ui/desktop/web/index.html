@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pi · Workspace</title>
+  <link rel="stylesheet" href="/desktop.css">
+  <script defer src="/desktop.js"></script>
+</head>
+<body>
+  <header>
+    <div class="brand"><b>π</b> Pi <span>Workspace</span></div>
+    <button type="button" id="new">＋ New chat</button>
+  </header>
+  <main>
+    <section id="welcome">
+      <span class="eyebrow">YOUR LOCAL WORKSPACE</span>
+      <h1>What are we working on?</h1>
+      <p>Ask a question, plan a change or work on the project below.</p>
+      <code id="directory"></code>
+      <div class="suggestions">
+        <button>Plan a small refactor</button>
+        <button>Help me design a test</button>
+        <button>Explain a build error</button>
+      </div>
+    </section>
+    <section id="messages" role="log" aria-label="Conversation"></section>
+  </main>
+  <footer>
+    <div id="status" role="status">Connecting…</div>
+    <form>
+      <textarea id="prompt" rows="3" placeholder="Ask Pi anything…" aria-label="Message" maxlength="240000" required></textarea>
+      <div class="options">
+        <input id="model" placeholder="Default model" aria-label="Model, provider/model" title="Leave blank to use your Pi profile, or enter provider/model">
+        <label><input id="tools" type="checkbox"> Enable tools</label>
+        <button id="submit" type="submit" disabled>Send ↑</button>
+      </div>
+    </form>
+    <small>Enter to send · Shift + Enter for a new line · Uses your configured model</small>
+  </footer>
+</body>
+</html>

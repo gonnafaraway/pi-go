@@ -1,0 +1,46 @@
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f8f8f5, #171b1b);
+  --card: light-dark(#fff, #202626);
+  --ink: light-dark(#1f302c, #edf5f2);
+  --soft: light-dark(#60706a, #a4b7b0);
+  --line: light-dark(#dce2dd, #364341);
+  --accent: light-dark(#196348, #9fe2c1);
+  font: 15px/1.55 "Segoe UI", system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+}
+* { box-sizing: border-box }
+body { margin: 0; height: 100dvh; display: grid; grid-template-rows: auto 1fr auto }
+header, .brand, .options, .suggestions { display: flex; align-items: center; gap: 12px }
+header { padding: 14px 26px; border-bottom: 1px solid var(--line); justify-content: space-between }
+.brand { font-size: 19px; font-weight: 650 }
+.brand b { color: var(--bg); background: var(--accent); border-radius: 10px; font: bold 26px Georgia; padding: 1px 9px 5px }
+.brand span, #status, small { color: var(--soft); font-size: 13px; font-weight: 400 }
+main { overflow-y: auto; padding: 24px }
+#welcome, #messages, footer { width: min(100%, 790px); margin: auto }
+#welcome { padding: clamp(20px, 9vh, 105px) 0 16px }
+.eyebrow, strong { color: var(--accent); font-weight: 650; letter-spacing: 1.5px; font-size: 12px }
+h1 { margin: 12px 0; font-size: clamp(28px, 4vw, 42px); line-height: 1.15; letter-spacing: -1.5px; font-weight: 600 }
+p, code { color: var(--soft); overflow-wrap: anywhere }
+code, #model { font: 13px Consolas, monospace }
+.suggestions { flex-wrap: wrap; margin-top: 30px }
+button, input, textarea { color: inherit; background: var(--card); font: inherit }
+button, #model { border: 1px solid var(--line); padding: 8px 14px; border-radius: 9px; font-size: 13px }
+button { cursor: pointer; font-weight: 550 }
+button:hover { border-color: var(--accent) }
+button:disabled { opacity: .6; cursor: default }
+article { margin: 6px 0 26px; padding: 0 20px; overflow-wrap: anywhere }
+article div { margin-top: 6px; white-space: pre-wrap }
+article.user { padding: 14px 20px; background: var(--card); border: 1px solid var(--line); border-radius: 16px }
+article.user strong { color: var(--soft) }
+footer { padding: 0 18px 15px }
+#status { min-height: 28px }
+form { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 16px; box-shadow: 0 5px 16px #13282108 }
+form:focus-within { border-color: var(--accent) }
+textarea { width: 100%; padding: 0; outline: none; resize: none; border: 0; font-size: 16px }
+.options { flex-wrap: wrap; font-size: 13px }
+#model { width: min(42%, 235px) }
+input[type=checkbox] { accent-color: var(--accent); vertical-align: middle }
+#submit { margin-left: auto; background: var(--accent); color: var(--bg); padding-inline: 23px }
+small { display: block; margin-top: 8px; text-align: center; font-size: 12px }

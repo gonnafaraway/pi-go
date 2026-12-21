@@ -4,11 +4,12 @@
 package desktop
 
 import (
+	"context"
 	"errors"
 
 	"github.com/gonnafaraway/pi-go/internal/integration/local/roam"
 )
 
-func launch(roam.Client) error {
+func launch(context.Context, roam.Client) error {
 	return errors.New("--desktop requires Windows and the WebView2 Runtime")
 }

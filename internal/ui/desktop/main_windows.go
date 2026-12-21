@@ -16,17 +16,17 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/integration/local/roam"
 )
 
-func launch(client roam.Client) error {
+func launch(ctx context.Context, client roam.Client) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
-	err := run(client)
+	err := run(ctx, client)
 	if err != nil {
 		alert(err.Error())
 	}
 	return err
 }
 
-func run(client roam.Client) error {
+func run(parent context.Context, client roam.Client) error {
 	cache, err := os.UserCacheDir()
 	if err != nil {
 		return err
@@ -41,12 +41,28 @@ func run(client roam.Client) error {
 	if err != nil {
 		return err
 	}
-	dir := filepath.Join(cache, "pi-go", "roam", profile)
+	host, closeHost, err := openHost(parent, client, profile)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = closeHost() }()
+	kind := "roam"
+	if _, external := host.(roam.Client); !external {
+		kind = "desktop"
+	}
+	dir := filepath.Join(cache, "pi-go", kind, profile)
 	return openWindow(dir, true, func(w *window, ctx context.Context) {
 		if client.Protocol == roam.LegacyP4 {
 			w.loginPath = legacyCheckPath
 		}
-		w.startLogin(ctx, client)
+		w.startLogin(ctx, host)
+		go func() {
+			select {
+			case <-parent.Done():
+				w.post(wmClose)
+			case <-ctx.Done():
+			}
+		}()
 	})
 }
 
@@ -112,4 +128,4 @@ h1 { margin:28px 0 8px;line-height:1.2;font-size:32px;letter-spacing:-.03em;font
 p { margin:0;opacity:.78 } code { font:14px Consolas,monospace }
 @media(prefers-color-scheme:dark){body{background:#1b201d;color:#eef1e8}header:before{background:#a6d9ae}}
 </style><main><header>Pi Roam</header><h1>Waiting for your Pi</h1>
-<p>Start the selected server with <code>pi-roam start</code>. This window will connect automatically.</p></main></html>`
+<p>Connecting to the local workspace…</p></main></html>`

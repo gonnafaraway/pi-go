@@ -22,11 +22,6 @@ const (
 	legacyCheckPath = "/_p4/signed-in"
 )
 
-type localPi interface {
-	Origin(context.Context) (string, error)
-	OwnerLink(context.Context) (string, error)
-}
-
 // dispatch is the only handoff from the connection worker to the UI thread.
 func (w *window) dispatch(ctx context.Context, action func()) {
 	select {
