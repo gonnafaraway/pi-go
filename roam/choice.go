@@ -1,4 +1,4 @@
-// Package roam connects local clients to an already running Pi Roam server.
+// Package roam implements the local command channel for Pi Roam hosts and clients.
 package roam
 
 import (

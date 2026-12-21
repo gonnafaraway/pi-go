@@ -369,6 +369,10 @@ With `PI_TEST_PI_NPM` pointing to Pi 1.10.0, run `go test -count=1 -v -run 'Test
 
 With `PI_TEST_PI_NPM` pointing to the installation of Pi 1.10.0, run `go test -count=1 -v -run TestBudgetAgainstPi ./internal/api/integration/external/llm`. The [comparison script](thinking-budgets.mjs) loads both the transcript estimator and the provider helpers from Pi AI. It compares input estimates, response ceilings, reasoning caps and Gemini budgets for six effort levels across seven contexts. All 42 rows agreed. Other Go tests inspect the Anthropic, Bedrock, Gemini and OpenAI-compatible request fields and check profile inheritance. No paid inference is involved.
 
+## Pi Roam command channel
+
+Set `PI_TEST_PI_SOURCE` to the pinned Pi checkout and run `go test -count=1 -v -run 'ClientWith|LocalChannel' ./roam`. The [fixture](roam-channel.mjs) loads Pi's local socket and Windows pipe code directly, using the failed-start validator from its file store. No plugin process or HTTP service is required. The Go client talked to Pi and Pi's client talked to Go on both Windows and Ubuntu.
+
 ## Chord directory interoperability
 
 Set `PI_TEST_PI_SOURCE` to the pinned Pi checkout and run `go test -count=1 -run TestDirectoryAgainstPi ./chord/replica` with Node.js 22.23.2 on PATH. The test uses [a Node filesystem adapter](chord-directory.mjs) and imports Pi's `FileSystemSyncRemote` and `remoteHistory` directly. Pi reads a Go snapshot and batch after the original archive slot has been folded, then writes an archive and incremental batch for Go. The test compares 30 history plans covering five starting positions, three sets of snapshots and the presence or absence of an archive. All files are under the temporary test directory. Both directions passed on Windows and Ubuntu under WSL.

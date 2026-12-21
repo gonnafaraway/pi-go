@@ -586,6 +586,12 @@ Omit the flag for the default Pi or use `--dir <path>` for a trusted data direct
 
 The `roam` Go package exposes `Choose`, `Client.Origin` and `Client.OwnerLink`. Treat owner links as secrets. POSIX clients rely on a private directory and a Unix socket. Long socket paths use Pi's hashed short links in a private `XDG_RUNTIME_DIR/pi` on Linux or the per-user temporary directory on macOS. Pi-go refuses shared directories and leaves unrelated regular files intact. Run the optional Windows WebView2 integration test with `$env:PI_TEST_WEBVIEW = "1"` and `go test -count=1 ./cmd/pi-app`. The tests launch hidden windows in separate processes with two disposable profiles and local HTTP fixtures.
 
+### Local command channel
+
+Call `Client.Status(ctx)` for startup steps, worker IDs, port, version, pending configuration changes and plugin failures. `Client.Command(ctx, name, args)` sends a single JSON request. Pass nil for no arguments. Server errors return `ErrCommandFailed` without exposing the server's diagnostic text.
+
+To embed the local control channel in a host, set `roam.Server.Status` and a map of explicitly supported `Commands`, then call `Serve(ctx, dir)` with the absolute path to a private profile directory. The host supplies the HTTP service, its status and any owner-link handler. Keep handlers safe for concurrent calls and honor cancellation. The channel accepts up to 32 simultaneous requests, with a five-second timeout and a 1 MiB request limit. Windows uses a user-only named pipe and key file. Unix requires a user-owned directory with no group or other permissions. An occupied socket path or existing Windows key blocks startup. After a crash check for a live owner before removing any stale files.
+
 ## Code mode
 
 Use `--tools read,grep,codemode` to let the model combine read-only calls in JavaScript. `--tools +codemode` also enables the default shell and file modification tools. Scripts use a fresh QuickJS runtime with a 64 MiB heap and a default two-minute deadline. The tool accepts a JSON object with a `code` string. Nested calls run serially and have the same side effects as direct calls. Only successful scripts persist store changes. Enable this experimental feature only in trusted workspaces.
