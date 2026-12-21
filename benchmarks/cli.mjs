@@ -2,21 +2,20 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { once } from "node:events";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 
 const run = promisify(execFile);
-const [modules, binary, scenario = "read"] = process.argv.slice(2);
+const [modules, binary, requested = "read"] = process.argv.slice(2);
+const demo = modules === "--demo";
+const scenario = demo ? "repair" : requested;
 assert(["read", "repair"].includes(scenario), "Expected read or repair");
-assert(modules && binary, "Expected the npm prefix and path to the Go executable");
+assert(demo || (modules && binary), "Expected --demo [binary] or an npm prefix and a Go executable");
 const cli = resolve(modules, "node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js");
-const clients = [
-    { name: "Node", command: process.execPath, args: [cli] },
-    { name: "Go", command: resolve(binary), args: [] },
-];
+
 const shell = process.platform === "win32" ? "powershell" : "bash";
 const marker = "verified-content-74152";
 const broken = "package repair\n\nfunc sum(a, b int) int { return a - b }\n";
@@ -24,6 +23,7 @@ const fixed = broken.replace("a - b", "a + b");
 const test = { name: shell, args: { command: "go test -count=1 -v .", timeout: 60 } };
 const repair = scenario === "repair";
 const prompt = repair ? "Repair sum" : "Read input.txt";
+const answer = demo ? "Fixed sum.go. TestSum passes." : "pong";
 const steps = repair ? [
     { ...test, want: "incorrect sum" },
     { name: "read", args: { path: "sum.go" }, want: "return a - b" },
@@ -41,6 +41,9 @@ const calls = steps.map(({ name, args }, i) => ({
 const cache = repair ? (await run("go", ["env", "GOCACHE"])).stdout.trim() : "";
 const root = await mkdtemp(join(tmpdir(), "pi-bench-"));
 const workspace = join(root, "project");
+const executable = binary ? resolve(binary) : join(root, process.platform === "win32" ? "pi.exe" : "pi");
+const clients = [{ name: "Go", command: executable, args: [] }];
+if (!demo) clients.unshift({ name: "Node", command: process.execPath, args: [cli] });
 
 function chunk(delta, reason = null) {
     const choices = [{ index: 0, delta, finish_reason: reason }];
@@ -69,8 +72,17 @@ const server = createServer(async (req, res) => {
             const content = JSON.stringify(result.content);
             assert(content.includes(steps[previous].want), "Step " + requests + ": " + content.slice(0, 1000));
         }
+        if (demo && requests) {
+            const step = steps[requests - 1];
+            if (requests === 1) assert(JSON.stringify(result.content).includes("--- FAIL: TestSum"));
+            if (step.name === shell) {
+                console.log(requests === 1 ? "FAIL  TestSum (incorrect sum)" : "PASS  TestSum");
+            } else {
+                console.log(step.name.padEnd(6) + step.args.path);
+            }
+        }
         const next = calls[requests++];
-        const delta = next ? { tool_calls: [next] } : { content: "pong" };
+        const delta = next ? { tool_calls: [next] } : { content: answer };
         res.writeHead(200, { "Content-Type": "text/event-stream" });
         res.end(chunk({ role: "assistant", ...delta }) +
             chunk({}, next ? "tool_calls" : "stop") + "data: [DONE]\n\n");
@@ -84,7 +96,7 @@ async function measure(client) {
     requests = 0;
     const args = [...client.args, "--agent-dir", join(root, client.name),
         "--provider", "bench", "--model", "fixture", "--offline", "--no-approve",
-        "--no-session", "--no-context-files", "--no-extensions", "--no-prompt-templates",
+        ...(demo ? ["--session", "repair.jsonl"] : ["--no-session"]), "--no-context-files", "--no-extensions", "--no-prompt-templates",
         "--no-skills", "--no-themes", "--tools", available.join(","), "-p", prompt];
     const env = { HOME: root, USERPROFILE: root, NO_PROXY: "127.0.0.1" };
     for (const key of ["PATH", "SystemRoot", "ComSpec", "TEMP", "TMP", "TMPDIR", "PATHEXT"]) {
@@ -104,11 +116,51 @@ async function measure(client) {
     const elapsed = performance.now() - start;
     assert.equal(requests, steps.length + 1);
     if (repair) assert.equal(await readFile(join(workspace, "sum.go"), "utf8"), fixed);
-    assert.equal(stdout.trim(), "pong");
+    assert.equal(stdout.trim(), answer);
+    if (demo) {
+        console.log(stdout.trim());
+        await checkExamples(client.command, env);
+    }
     return elapsed;
 }
 
+// Run the public examples in the same disposable workspace. No user
+// profile, installed extension, hosted account or npm installation is used.
+async function checkExamples(binary, env) {
+    const invoke = async (args, input = "") => {
+        const child = run(binary, args, { cwd: workspace, env, timeout: 30000, windowsHide: true });
+        child.child.stdin.end(input);
+        return (await child).stdout.trim();
+    };
+    const catalog = await invoke(["--offline", "--list-models", "qwen2.5-coder"]);
+    assert.deepEqual(catalog.split(/\s+/), ["ollama", "qwen2.5-coder", "openai-completions", "0", "local"]);
+    const extension = "examples/extensions/notes.ts";
+    await mkdir(join(workspace, "examples/extensions"), { recursive: true });
+    await copyFile(new URL("../" + extension, import.meta.url), join(workspace, extension));
+    const notes = ["--offline", "--provider", "ollama", "-e", "./" + extension, "--session", "review.jsonl", "-p"];
+    const note = "Check redirects before merging";
+    assert.equal(await invoke([...notes, "/note " + note]), "Note saved");
+    assert.equal(await invoke([...notes, "/note"]), note);
+    const branch = await invoke(["--offline", "--export", "review.jsonl", "branch.jsonl"]);
+    const entries = (await readFile(branch, "utf8")).trim().split(/\r?\n/).map(line => JSON.parse(line));
+    assert.equal(entries.find(e => e.customType === "example.session-note")?.data.text, note);
+    const html = await invoke(["--offline", "--export", "repair.jsonl", "repair.html"]);
+    assert((await readFile(html, "utf8")).includes(answer));
+    const rpc = await invoke(["--offline", "--provider", "ollama", "--mode", "rpc", "--no-session"],
+        '{"id":"check","type":"get_messages"}\n');
+    assert.deepEqual(JSON.parse(rpc), {
+        command: "get_messages", data: { messages: [] }, id: "check", success: true, type: "response",
+    });
+    const replay = await invoke(["--agent-dir", join(root, "Go"), "--offline", "--mode", "rpc", "--session", "repair.jsonl"],
+        '{"id":"last","type":"get_last_assistant_text"}\n');
+    assert.equal(JSON.parse(replay).data.text, answer);
+    console.log("PASS  catalog, notes, JSONL, HTML and RPC");
+}
+
 try {
+    if (!binary) {
+        await run("go", ["build", "-buildvcs=false", "-o", executable, "./cmd/pi"], { windowsHide: true });
+    }
     server.listen(0, "127.0.0.1");
     await once(server, "listening");
     const bench = {
@@ -132,15 +184,17 @@ try {
         client.times = [];
         await measure(client);
     }
-    for (let i = 0; i < 11; i++) {
-        for (const client of i % 2 ? clients.toReversed() : clients) {
-            client.times.push(await measure(client));
+    if (!demo) {
+        for (let i = 0; i < 11; i++) {
+            for (const client of i % 2 ? clients.toReversed() : clients) {
+                client.times.push(await measure(client));
+            }
         }
-    }
-    console.log("CLI " + scenario + ", milliseconds per process including startup", process.version);
-    for (const { name, times } of clients) {
-        times.sort((a, b) => a - b);
-        console.log(name, "median", times[5].toFixed(2), "samples", times.map(t => t.toFixed(2)).join(" "));
+        console.log("CLI " + scenario + ", milliseconds per process including startup", process.version);
+        for (const { name, times } of clients) {
+            times.sort((a, b) => a - b);
+            console.log(name, "median", times[5].toFixed(2), "samples", times.map(t => t.toFixed(2)).join(" "));
+        }
     }
 } finally {
     server.close();

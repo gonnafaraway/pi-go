@@ -61,6 +61,8 @@ jobs:
         run: go test -race -count=1 -timeout=4m ./...
       - run: go build ./...
       - run: go run ./cmd/pi --offline --version
+      - name: Verify the offline README examples
+        run: node benchmarks/cli.mjs --demo
 
   build:
     name: Package six targets
