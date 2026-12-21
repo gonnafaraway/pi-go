@@ -43,7 +43,11 @@ func SaveToolState(ctx context.Context, data json.RawMessage) error {
 		return ErrIdle
 	}
 	s.ToolState = data
-	return h.commit(s)
+	if err := h.commit(s); err != nil {
+		return err
+	}
+	checkpointEvent(ctx, s.Phase)
+	return nil
 }
 
 func (h *Harness) invoke(ctx context.Context, b pi.Block, saved json.RawMessage) (blocks []pi.Block, err error) {
@@ -54,6 +58,7 @@ func (h *Harness) invoke(ctx context.Context, b pi.Block, saved json.RawMessage)
 	}()
 	ctx, cancel := context.WithCancel(context.WithValue(ctx, toolCallKey{}, b.ID))
 	defer cancel()
+	ctx = h.toolProgress(ctx, b)
 	if restore := h.options.RecoverTools[b.Name]; restore != nil && len(saved) > 0 {
 		return restore(ctx, b, saved)
 	}

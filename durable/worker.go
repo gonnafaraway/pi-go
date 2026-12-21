@@ -356,5 +356,9 @@ func (h *Harness) generate(ctx context.Context, messages []pi.Message) (answer p
 	if h.options.Tools != nil {
 		defs = h.options.Tools.Definitions()
 	}
-	return h.options.Model.Complete(ctx, messages, defs, func(string) {})
+	return h.options.Model.Complete(ctx, messages, defs, func(delta string) {
+		if delta != "" {
+			h.progress(ctx, Progress{Delta: delta})
+		}
+	})
 }

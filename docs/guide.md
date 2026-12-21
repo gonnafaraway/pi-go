@@ -297,6 +297,10 @@ Each handler receives the input and its most recently committed state. Return `T
 
 Inside a tool, call `durable.SaveToolState(ctx, receipt)` with a JSON operation identifier. In `Options.RecoverTools` register a callback under the tool name that looks up the existing operation. After an interruption the callback receives the original call and its saved receipt. Make the lookup safe to repeat and avoid storing credentials in receipts. If an external service cannot deduplicate work, a crash between submitting an operation and saving its ID can still leave the outcome unknown. See [the two-store recovery test](../durable/tool_state_test.go).
 
+### Live progress
+
+Set `durable.Options.OnProgress` for model text deltas and `pi.ReportToolProgress` updates. The callback runs synchronously on the originating worker and can run concurrently in different conversations. Keep it short. A panic in the callback emits a `listener_error` report and the operation continues. Progress data is visible to the callback. These updates are transient and stay out of chat history and telemetry. A tool receipt is persisted separately in the checkpoint.
+
 ### Conversation scheduling
 
 Import `github.com/gonnafaraway/pi-go/durable` and call `durable.Open(path, durable.Options{Model: model, Tools: tools})`. An empty path selects memory, a `.jsonl` suffix selects a synced append-only journal and other paths select SQLite. Use a separate file from CLI sessions and TypeScript Pi storage. The Go checkpoint format is independent. JSONL appends complete snapshots and can grow quickly.

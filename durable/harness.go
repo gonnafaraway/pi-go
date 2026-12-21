@@ -28,6 +28,7 @@ var (
 )
 
 type Options struct {
+	OnProgress   func(Progress)
 	Tasks        []TaskDefinition
 	Telemetry    telemetry.Adapter
 	Model        pi.Model
@@ -374,13 +375,16 @@ func (c Conversation) traceSubmission(
 	ctx := telemetry.Extract(c.h.ctx, input.Carrier)
 	err = telemetry.Trace(
 		ctx,
-		telemetry.Options{Name: "pi.durable.submit"},
+		telemetry.Options{
+			Name:       "pi.durable.submit",
+			Attributes: telemetry.Attributes{"submission.type": "input", "conversation.id": c.id},
+		},
 		func(ctx context.Context, span *telemetry.Span) error {
 			input.Carrier = telemetry.Inject(ctx)
 			var submitErr error
 			submission, submitErr = send(input)
 			if submitErr == nil {
-				span.AddEvent("pi.durable.submission", telemetry.Attributes{"id": submission.ID()})
+				span.SetAttributes(telemetry.Attributes{"submission.id": submission.ID(), "result": "queued"})
 			}
 			return submitErr
 		},
