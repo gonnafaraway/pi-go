@@ -59,6 +59,11 @@ func latest(dir string) (string, error) {
 	return name, nil
 }
 
+// OpenPath opens an explicit journal or starts a private in-memory conversation for an empty path.
+func OpenPath(path string) (*Log, []agent.Message, error) {
+	return Open("", path, false, path == "")
+}
+
 func Open(dir, file string, resume, disabled bool) (*Log, []agent.Message, error) {
 	return open(dir, file, resume, disabled, "", "")
 }

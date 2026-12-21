@@ -9,8 +9,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
-	pienv "github.com/gonnafaraway/pi-go/env"
 	"github.com/gonnafaraway/pi-go/internal/api/env"
+	"github.com/gonnafaraway/pi-go/internal/api/integration/local/filesearch"
 	"github.com/gonnafaraway/pi-go/internal/api/repository/session"
 	"github.com/gonnafaraway/pi-go/internal/api/usecase/chat"
 )
@@ -43,7 +43,7 @@ func TestCompletion(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "мой тест.go"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s.files, err = pienv.OpenSearch(t.Context(), root, pienv.SearchOptions{})
+	s.files, err = filesearch.OpenSearch(t.Context(), root, filesearch.SearchOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}

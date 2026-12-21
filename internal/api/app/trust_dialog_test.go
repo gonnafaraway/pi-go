@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	remote "github.com/gonnafaraway/pi-go/env"
 	"github.com/gonnafaraway/pi-go/internal/api/env"
+	remote "github.com/gonnafaraway/pi-go/internal/api/transport/env"
 	"github.com/gonnafaraway/pi-go/internal/api/transport/tui"
 )
 

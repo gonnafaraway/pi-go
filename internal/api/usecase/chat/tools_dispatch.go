@@ -8,7 +8,7 @@ import (
 	"sync"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
-	"github.com/gonnafaraway/pi-go/schema"
+	"github.com/gonnafaraway/pi-go/internal/api/usecase/schema"
 )
 
 // ToolRunner validates tool calls and caches schemas for one conversation.

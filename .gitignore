@@ -11,3 +11,4 @@
 *.jsonl
 .env
 coverage.out
+/module.out

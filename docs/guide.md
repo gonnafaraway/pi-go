@@ -291,11 +291,11 @@ The optional `telemetry` package provides callback-scoped tracing, explicit carr
 
 Register `durable.TaskDefinition` values in `durable.Options.Tasks`. Each definition has a unique name, a positive version, an initial phase name and a map of phase handlers. Submit `durable.Input{Task: &durable.TaskInput{Kind: "review", Data: payload}}` to run one through the same scheduler as conversations. A task returns JSON in `Result.Output` and leaves chat history untouched.
 
-Each handler receives the input and its most recently committed state. Return `TaskStep{Next: "review", State: data}` to save a transition, or `TaskStep{Output: result}` to finish. A phase may use `Suspend` and return `ErrSuspended`. Supply a `Migrate` function to upgrade older checkpoints and an `Abort` handler for cleanup under a fresh context. Reopen with the definitions needed by pending work. A crash can repeat the current handler, so use stable operation IDs for side effects. See [the restart and migration test](../durable/tasks_test.go).
+Each handler receives the input and its most recently committed state. Return `TaskStep{Next: "review", State: data}` to save a transition, or `TaskStep{Output: result}` to finish. A phase may use `Suspend` and return `ErrSuspended`. Supply a `Migrate` function to upgrade older checkpoints and an `Abort` handler for cleanup under a fresh context. Reopen with the definitions needed by pending work. A crash can repeat the current handler, so use stable operation IDs for side effects. See [the restart and migration test](../sdk/durable/tasks_test.go).
 
 ### Recovering a tool call
 
-Inside a tool, call `durable.SaveToolState(ctx, receipt)` with a JSON operation identifier. In `Options.RecoverTools` register a callback under the tool name that looks up the existing operation. After an interruption the callback receives the original call and its saved receipt. Make the lookup safe to repeat and avoid storing credentials in receipts. If an external service cannot deduplicate work, a crash between submitting an operation and saving its ID can still leave the outcome unknown. See [the two-store recovery test](../durable/tool_state_test.go).
+Inside a tool, call `durable.SaveToolState(ctx, receipt)` with a JSON operation identifier. In `Options.RecoverTools` register a callback under the tool name that looks up the existing operation. After an interruption the callback receives the original call and its saved receipt. Make the lookup safe to repeat and avoid storing credentials in receipts. If an external service cannot deduplicate work, a crash between submitting an operation and saving its ID can still leave the outcome unknown. See [the two-store recovery test](../sdk/durable/tool_state_test.go).
 
 ### Live progress
 
@@ -303,7 +303,7 @@ Set `durable.Options.OnProgress` for model text deltas and `pi.ReportToolProgres
 
 ### Conversation scheduling
 
-Import `github.com/gonnafaraway/pi-go/durable` and call `durable.Open(path, durable.Options{Model: model, Tools: tools})`. An empty path selects memory, a `.jsonl` suffix selects a synced append-only journal and other paths select SQLite. Use a separate file from CLI sessions and TypeScript Pi storage. The Go checkpoint format is independent. JSONL appends complete snapshots and can grow quickly.
+Import `github.com/gonnafaraway/pi-go/sdk/durable` and call `durable.Open(path, durable.Options{Model: model, Tools: tools})`. An empty path selects memory, a `.jsonl` suffix selects a synced append-only journal and other paths select SQLite. Use a separate file from CLI sessions and TypeScript Pi storage. The Go checkpoint format is independent. JSONL appends complete snapshots and can grow quickly.
 
 Use `h.Root().Submit(durable.Input{Text: prompt, RequestID: id})` and `submission.Wait(ctx)`. Call `h.Resume()` on reopen, or wait on `h.Root().Submission(id)`. Closing interrupts work and leaves pending checkpoints on disk. A cancelled wait only detaches its caller. After an interruption the default is to record a tool error. `ReplaySafe` opts a tool into re-execution. A saved receipt plus a registered `RecoverTools` callback takes precedence over repetition. A repeated model attempt can incur another charge. Use concurrency-safe model and tool adapters when multiple conversations share one harness.
 
@@ -519,7 +519,7 @@ Use `env.Start(ctx, executable)` to launch a trusted local daemon or `env.Connec
 
 ## Chord document and table synchronization
 
-`chord/replica` reads format 1 snapshots and version 2 log batches from Pi. Use a zero-value `replica.Replica`, then call `Restore(ctx, snapshot)` and `Apply(ctx, batch, endSequence)`. `Get(id)` returns a detached live document. An invalid version, stale edit, truncated stream or checksum failure leaves the prior state unchanged. Replaying a received batch skips previously applied commits.
+`sdk/chord/replica` reads format 1 snapshots and version 2 log batches from Pi. Use a zero-value `replica.Replica`, then call `Restore(ctx, snapshot)` and `Apply(ctx, batch, endSequence)`. `Get(id)` returns a detached live document. An invalid version, stale edit, truncated stream or checksum failure leaves the prior state unchanged. Replaying a received batch skips previously applied commits.
 
 The in-memory replica supports document creation, base replacement, deltas and retirement. `Schema("owner:table")` returns column definitions, primary keys and indexes. `Row("owner:table", key...)` looks up a detached row in primary key order. Use `Page(ctx, "owner:table", replica.PageOptions{OrderBy: []string{"score"}, Limit: 25})` for a page of rows. Pass `page.Next` as `After` until the cursor is empty. The cursor includes the table, direction, sort columns and remaining key columns, so equal scores stay in a stable order. Each call reads the latest snapshot. The in-memory implementation scans the table and keeps at most one page of candidates.
 
@@ -569,7 +569,7 @@ An empty target causes one restart from the beginning. When another device has c
 
 ### Radius backup transport
 
-Use `chord/radius.Remote` in place of the shared directory for `Pull` and `Uploader.Remote`. Supply an `Access` callback that returns a trusted gateway, server ID and bearer for each request. Set `Uploader.Device` to that server ID. Radius records the server identity on the slot. Keep the bookmark folder local and separate for each target. This SDK does not read CLI credentials or start backups on its own.
+Use `sdk/chord/radius.Remote` in place of the shared directory for `Pull` and `Uploader.Remote`. Supply an `Access` callback that returns a trusted gateway, server ID and bearer for each request. Set `Uploader.Device` to that server ID. Radius records the server identity on the slot. Keep the bookmark folder local and separate for each target. This SDK does not read CLI credentials or start backups on its own.
 
 The adapter requires HTTPS outside loopback and rejects redirects. Provide a context deadline for each operation. `Sessions(ctx, "")` starts a listing. Keep the returned cursor and pass it to the next call for updates. `GetMeta` and `PutMeta` read and replace a session description. `DeleteSession` removes that remote session. Missing bodies and metadata return `fs.ErrNotExist`. JSON replies have a 16 MiB limit. Batch and snapshot bodies stream separately.
 
@@ -584,7 +584,7 @@ go build -ldflags "-H=windowsgui" -o bin/pi-app.exe ./cmd/pi-app
 
 Omit the flag for the default Pi or use `--dir <path>` for a trusted data directory. The window waits for the selected server, verifies the named pipe against the server key, checks the saved sign-in at `/_pi-roam/signed-in` and asks for an owner link only when the sign-in is missing or rejected with HTTP 401. WebView2 keeps the login in local storage for the selected profile. The Windows host resolves junctions and short names, then uses Pi's `pi-roam:` profile key with the uppercased directory. For the older server use `pi-app --legacy-p4`. This explicitly selects the original pipe, `/_p4/signed-in` and the separate `p4:` profile. Signing in to a new profile leaves the old one intact. The SDK equivalent is `Protocol: roam.LegacyP4` on `roam.Client` or `roam.Server`. Identity failures never select a different protocol. During sign-in only the check document may load. After sign-in the document filter permits the selected server and blocks navigation back to the check page, including in embedded documents. Opening external links in the system browser is still pending. The host verifies the origin again before redeeming a link and rejects redirects. Network errors leave the saved login intact. Server startup and shutdown remain separate. Windows packaging, native macOS windows and the complete host bridge are still pending.
 
-The `roam` Go package exposes `Choose`, `Client.Origin` and `Client.OwnerLink`. Treat owner links as secrets. POSIX clients rely on a private directory and a Unix socket. Long socket paths use Pi's hashed short links in a private `XDG_RUNTIME_DIR/pi` on Linux or the per-user temporary directory on macOS. Pi-go refuses shared directories and leaves unrelated regular files intact. Run the optional Windows WebView2 integration test with `$env:PI_TEST_WEBVIEW = "1"` and `go test -count=1 ./cmd/pi-app`. The tests launch hidden windows in separate processes with two disposable profiles and local HTTP fixtures.
+The `roam` Go package exposes `Choose`, `Client.Origin` and `Client.OwnerLink`. Treat owner links as secrets. POSIX clients rely on a private directory and a Unix socket. Long socket paths use Pi's hashed short links in a private `XDG_RUNTIME_DIR/pi` on Linux or the per-user temporary directory on macOS. Pi-go refuses shared directories and leaves unrelated regular files intact. Run the optional Windows WebView2 integration test with `$env:PI_TEST_WEBVIEW = "1"` and `go test -count=1 ./internal/api/transport/desktop`. The tests launch hidden windows in separate processes with two disposable profiles and local HTTP fixtures.
 
 ### Local command channel
 
@@ -616,7 +616,7 @@ Use the Go `evals` package to parse discovered cases with `Discover`, build a co
 
 The fullscreen terminal starts configured MCP servers in the background. Open `/mcp` to watch a server move from `connecting` to its live state. The first prompt waits up to ten seconds in total for servers with direct tools. Other requests can proceed while slower servers connect. A search or resource call waits for pending listings and a named MCP call waits only for its server. In code mode, a computed name like `tools["mcp__" + server + "__read"]` resolves when the script accesses the property. Namespace searches wait for that server. Reading `ALL_TOOLS`, enumerating `tools` or searching without a namespace waits for the full listing. The same include and exclude rules apply. The model sees the revised prompt at the next tool boundary. Disabling a pending server or closing the session cancels its connection. Print and RPC startup retain synchronous configuration errors.
 
-The public [MCP client](../mcp/client.go) lists and calls tools, reads resources, lists URI templates, and lists and renders prompts. List methods follow all pages. Calls and reads return the original JSON result so consumers can preserve binary content and server-specific fields.
+The public [MCP client](../sdk/mcp/client.go) lists and calls tools, reads resources, lists URI templates, and lists and renders prompts. List methods follow all pages. Calls and reads return the original JSON result so consumers can preserve binary content and server-specific fields.
 
 ```go
 client, err := mcp.Dial(ctx, mcp.Options{
@@ -630,7 +630,7 @@ defer client.Close()
 prompts, err := client.ListPrompts(ctx)
 ```
 
-Import `github.com/gonnafaraway/pi-go/mcp`. The connection lives until `Close` or cancellation of the supplied context. The SDK treats headers and environment overrides as literal strings. A child process inherits its parent's environment. SDK workspace sharing requires `ShareRoots: true`. The CLI configuration default is described below.
+Import `github.com/gonnafaraway/pi-go/sdk/mcp`. The connection lives until `Close` or cancellation of the supplied context. The SDK treats headers and environment overrides as literal strings. A child process inherits its parent's environment. SDK workspace sharing requires `ShareRoots: true`. The CLI configuration default is described below.
 
 Register trusted callbacks by exact method name in `Options.RequestHandlers`. A handler receives a context and raw JSON parameters and returns a JSON result. It can answer an incoming stateful request or one item in a stateless `input_required` response. Handlers can run concurrently. Honor cancellation and avoid calling back into the same client from a handler. Stdio and HTTP streams accept cancellation by request ID while an input is pending. Local error details stay out of JSON-RPC replies. `Options.ExtensionResults` maps additional stateless result types to callbacks returning the next `requestState` string. The 16-round limit applies to both kinds of continuation.
 
@@ -698,7 +698,7 @@ return agent.Prompt(ctx, "Find the entry point", func(e pi.Event) {
 })
 ```
 
-Import `pi "github.com/gonnafaraway/pi-go"`. Supply your own `Model`, `Tools` or `Journal` implementations for alternative transports or storage. Use one goroutine per conversation.
+Import `pi "github.com/gonnafaraway/pi-go/sdk/agent"`. Supply your own `Model`, `Tools` or `Journal` implementations for alternative transports or storage. Use one goroutine per conversation.
 
 A Go tool can call `pi.ReportToolProgress(ctx, "Indexed 12 files")` before returning from `Execute`. The terminal shows the latest update. SDK callbacks, extension observers, JSON and RPC receive `tool_execution_update` with `toolCallId`, `toolName`, `args` and `partialResult.content`. Only the final result enters the conversation. MCP updates arrive during the call. JavaScript tools can call `onUpdate`, with updates delivered in order when their synchronous invocation settles.
 

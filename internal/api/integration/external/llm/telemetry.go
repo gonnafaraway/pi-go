@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
-	"github.com/gonnafaraway/pi-go/telemetry"
+	"github.com/gonnafaraway/pi-go/internal/api/integration/local/telemetry"
 )
 
 func (c Client) Complete(

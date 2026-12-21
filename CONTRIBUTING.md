@@ -8,16 +8,27 @@ Pick a behavior from the [compatibility notes](docs/port.md). Include the upstre
 
 ## Where code belongs
 
-| Change | Location |
-|---|---|
-| Compose the CLI and inject dependencies | `cmd/pi` and `internal/api/app` |
-| Define messages, model data and provider-neutral rules | `internal/api/domain` |
-| Manage turns, cancellation, compaction and selection | `internal/api/usecase/chat` |
-| Translate terminal, print and RPC input | `internal/api/transport` |
-| Persist sessions and settings | `internal/api/repository` |
-| Connect providers, tools and extensions | `internal/api/integration` |
+The repository has one Go module. Executables start in `cmd`. Public Go imports begin with `github.com/gonnafaraway/pi-go/sdk/`. Put implementation code under `internal` and keep public functions as direct calls into that tree. Use type aliases so method sets, generic types and error identity survive the boundary.
 
-The structure adapts [go-arch-template](https://github.com/gonnafaraway/go-arch-template) to a local executable. Follow the [Uber Go Style Guide](https://github.com/uber-go/guide/blob/master/style.md). Define interfaces at the point of use, keep ownership of slices and maps explicit, and wrap errors with context. The linter checks dependency direction and rejects imports between transports.
+| Responsibility | Location |
+|---|---|
+| Start a process and translate its exit status | `cmd/{pi,pi-app,pi-env,pi-evals}` |
+| Expose the Go API to external callers | `sdk` |
+| Compose dependencies and handle start-up options | `internal/api/app` and `internal/api/env` |
+| Define messages, models, Chord history and execution errors | `internal/api/domain` |
+| Run conversations, validate schemas, apply replica updates, plan evaluations and advance tasks | `internal/api/usecase` |
+| Schedule durable work and coordinate long-lived services | `internal/api/service` |
+| Save sessions, settings, Chord folders and checkpoints | `internal/api/repository` |
+| Apply SQLite migrations | `internal/api/storage` |
+| Handle CLI, TUI, RPC, desktop UI and the execution protocol | `internal/api/transport` |
+| Connect to providers, MCP, Radius and SSH | `internal/api/integration/external` |
+| Run tools, Docker, file search, Pi Roam IPC and telemetry | `internal/api/integration/local` |
+
+For example, the SSH adapter validates a target and resolves the launch command. The execution protocol starts it on demand. The terminal imports file search directly. It can complete a path without depending on the daemon.
+
+The layout adapts [go-arch-template](https://github.com/gonnafaraway/go-arch-template) to local executables. Follow the [Uber Go Style Guide](https://github.com/uber-go/guide/blob/master/style.md). Define interfaces where they are consumed. Keep ownership of maps and slices explicit. Wrap errors with context.
+
+The linter restricts domain and use-case imports, forbids dependencies between transports and prevents production code in `cmd` or `internal` from importing the SDK. `go test ./internal/architecture` checks command entry points and SDK forwarding functions across platforms. Put public contract tests in the external test package alongside its SDK facade. Keep tests of private implementation details with their internal package.
 
 ## Verify the change
 
@@ -40,6 +51,6 @@ On Windows the race detector needs a supported C compiler. With LLVM-MinGW insta
 
 Finish each verified iteration with a new annotated semantic version tag on the tested commit. Keep published tags immutable. Record the test environment and any skipped checks in the [verification notes](docs/verification.md).
 
-Run `bash scripts/release.sh v0.2.0 dist` from a clean checkout on Linux or WSL with Go, Bash, GNU tar, coreutils and Python 3. Use the target tag and a new output directory. The script builds six archives and verifies `SHA256SUMS`. In the output directory run `sha256sum --check SHA256SUMS`. On Windows compare `Get-FileHash -Algorithm SHA256 <archive>` with the corresponding entry.
+Run `bash scripts/release.sh v0.3.0 dist` from a clean checkout on Linux or WSL with Go, Bash, GNU tar, coreutils and Python 3. Use the target tag and a new output directory. The script builds six archives and verifies `SHA256SUMS`. In the output directory run `sha256sum --check SHA256SUMS`. On Windows compare `Get-FileHash -Algorithm SHA256 <archive>` with the corresponding entry.
 
 [CI](.github/workflows/ci.yml) runs lint, tests and packaging on pull requests and main. Only a pushed stable `vX.Y.Z` tag can publish a release. The publishing job checks the six archives before making the draft visible. Contact a maintainer privately about security issues. Never put secrets in issues, logs or pull requests.

@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
-	"github.com/gonnafaraway/pi-go/schema"
+	"github.com/gonnafaraway/pi-go/internal/api/usecase/schema"
 )
 
 type checked struct{ calls []string }

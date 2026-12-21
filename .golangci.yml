@@ -19,18 +19,29 @@ linters:
   settings:
     depguard:
       rules:
+        internal:
+          files: ["**/internal/**/*.go", "**/cmd/**/*.go", "!$test"]
+          deny:
+            - pkg: "github.com/gonnafaraway/pi-go/sdk/"
+              desc: "depend on internal packages directly, SDK entry points are for external callers"
         domain:
           files: ["**/internal/api/domain/**/*.go", "!$test"]
           allow:
             - $gostd
             - "github.com/gonnafaraway/pi-go/internal/api/domain/"
         usecases:
-          files: ["**/internal/api/usecase/**/*.go", "!$test"]
+          files: ["**/internal/api/usecase/**/*.go", "!**/internal/api/usecase/schema/*.go", "!$test"]
           allow:
             - $gostd
             - "github.com/gonnafaraway/pi-go/internal/api/domain/"
             - "github.com/gonnafaraway/pi-go/internal/api/usecase/"
-            - "github.com/gonnafaraway/pi-go/schema$"
+        schema:
+          files: ["**/internal/api/usecase/schema/*.go", "!$test"]
+          allow:
+            - $gostd
+            - "github.com/santhosh-tekuri/jsonschema/v6"
+            - "golang.org/x/text/language$"
+            - "golang.org/x/text/message$"
         transports:
           files: ["**/internal/api/transport/**/*.go", "!$test"]
           deny:

@@ -9,7 +9,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	pi "github.com/gonnafaraway/pi-go"
+	pi "github.com/gonnafaraway/pi-go/sdk/agent"
 )
 
 func TestImageProtocols(t *testing.T) {

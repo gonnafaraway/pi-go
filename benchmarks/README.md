@@ -3,7 +3,7 @@
 Run `make bench` at the module root, or run the Go command below. For comparison, point the Node runner at an isolated npm directory and an upstream source checkout. Measurements require no provider keys or external network access. The CLI test uses a loopback server.
 
 ```sh
-go test -run '^$' -bench 'Benchmark(AgentTurn|Replay|CatalogSearch)$' -benchmem -benchtime=350ms -count=3 . ./chord/delta ./internal/api/domain/catalog
+go test -run '^$' -bench 'Benchmark(AgentTurn|Replay|CatalogSearch)$' -benchmem -benchtime=350ms -count=3 ./sdk/agent ./internal/api/domain/chord/delta ./internal/api/domain/catalog
 npm install --prefix ../pi-bench --ignore-scripts --save-exact @earendil-works/pi-agent-core@1.10.0 @earendil-works/pi-ai@1.10.0
 git clone https://github.com/earendil-works/pi ../pi-reference
 git -C ../pi-reference checkout b26feb748c83e678aecd1945bf9706cde0b2b278
@@ -39,17 +39,17 @@ Run `node benchmarks/virtual-models.mjs <npm-prefix> <go-binary>` with Pi 1.10.0
 
 ## Chord pages and text expressions
 
-With `PI_TEST_PI_SOURCE` pointing to the pinned Pi checkout, run `go test -count=1 -v -run 'PageAgainstPiSQLite|ReplacePrefixAgainstSQLite' ./chord/replica`. The [Node fixture](chord-page.mjs) runs Pi's `TableSql` and `readPage` with SQLite. The same 15 rows, four filters including the unfiltered case, two directions and a limit of three produced 24 identical pages including the continuation tokens. Every continuation from Go was consumed by Pi. A separate set of seven subjects and five prefixes checks SQLite's treatment of NULL, zero bytes and Unicode in `substr`.
+With `PI_TEST_PI_SOURCE` pointing to the pinned Pi checkout, run `go test -count=1 -v -run 'PageAgainstPiSQLite|ReplacePrefixAgainstSQLite' ./internal/api/usecase/replica`. The [Node fixture](chord-page.mjs) runs Pi's `TableSql` and `readPage` with SQLite. The same 15 rows, four filters including the unfiltered case, two directions and a limit of three produced 24 identical pages including the continuation tokens. Every continuation from Go was consumed by Pi. A separate set of seven subjects and five prefixes checks SQLite's treatment of NULL, zero bytes and Unicode in `substr`.
 
 ## Chord list filter
 
 `BenchmarkInArrayScan` compiles a 512-element integer condition and filters 4,096 rows, including 512 matches. The old loop compared every candidate against the list. Lists longer than eight values now use a hash index. On Windows amd64 with Go 1.26.12 and the same Ryzen 9 7900X, the median fell from 8,535,967 to 86,986 ns per scan. Bytes allocated per scan grew from 64 to 27,384. This measures a local table operation within Go.
 
 ```sh
-go test ./chord/replica -run '^$' -bench '^BenchmarkInArrayScan$' -benchmem -count=7 -benchtime=250ms
+go test ./internal/api/usecase/replica -run '^$' -bench '^BenchmarkInArrayScan$' -benchmem -count=7 -benchtime=250ms
 ```
 
-To reproduce the baseline, copy only `chord/replica/filter_benchmark_test.go` into a checkout of `4d0d3c6`. The samples below include the cost of constructing the index.
+To reproduce the baseline, copy only `internal/api/usecase/replica/filter_benchmark_test.go` into a checkout of `4d0d3c6`. The samples below include the cost of constructing the index.
 
 | Revision | Samples in ns/op |
 |---|---|
@@ -77,7 +77,7 @@ The tables below retain earlier runs, including their original revision numbers.
 
 ## Chord synchronization fixtures
 
-Run `node --experimental-transform-types benchmarks/chord-sync.mjs ../pi-reference` from the repository root with the pinned Pi checkout. The script imports the original Chord encoder and decoder, resolves the two workspace dependencies from that same checkout, verifies all four round trips and rewrites the binary fixtures in `chord/replica/testdata`. Run `go test -count=1 ./chord/replica` to check snapshot import, incremental edits, retransmission and rejected input. The mixed table and document fixtures include two commits. Tests exercise composite keys, JSON cell versions, column edits, filtered changes and rollback on a mismatched write count.
+Run `node --experimental-transform-types benchmarks/chord-sync.mjs ../pi-reference` from the repository root with the pinned Pi checkout. The script imports the original Chord encoder and decoder, resolves the two workspace dependencies from that same checkout, verifies all four round trips and rewrites the binary fixtures in `internal/api/usecase/replica/testdata`. Run `go test -count=1 ./internal/api/usecase/replica` to check snapshot import, incremental edits, retransmission and rejected input. The mixed table and document fixtures include two commits. Tests exercise composite keys, JSON cell versions, column edits, filtered changes and rollback on a mismatched write count.
 
 ## CLI file read
 
@@ -412,21 +412,21 @@ With `PI_TEST_PI_NPM` pointing to the installation of Pi 1.10.0, run `go test -c
 
 ## Pi Roam command channel
 
-Set `PI_TEST_PI_SOURCE` to the pinned Pi checkout and run `go test -count=1 -v -run 'ClientWith|LocalChannel' ./roam`. The [fixture](roam-channel.mjs) loads Pi's local socket and Windows pipe code directly, using the failed-start validator from its file store. No plugin process or HTTP service is required. The Go client talked to Pi and Pi's client talked to Go on both Windows and Ubuntu. Repeat with source revisions `b26feb7` and `e96b9ca9` for the legacy P4 and Pi Roam layouts respectively. The fixture selects the protocol from the checkout.
+Set `PI_TEST_PI_SOURCE` to the pinned Pi checkout and run `go test -count=1 -v -run 'ClientWith|LocalChannel' ./internal/api/integration/local/roam`. The [fixture](roam-channel.mjs) loads Pi's local socket and Windows pipe code directly, using the failed-start validator from its file store. No plugin process or HTTP service is required. The Go client talked to Pi and Pi's client talked to Go on both Windows and Ubuntu. Repeat with source revisions `b26feb7` and `e96b9ca9` for the legacy P4 and Pi Roam layouts respectively. The fixture selects the protocol from the checkout.
 
 ## Chord directory interoperability
 
-Set `PI_TEST_PI_SOURCE` to the pinned Pi checkout and run `go test -count=1 -run TestDirectoryAgainstPi ./chord/replica` with Node.js 22.23.2 on PATH. The test uses [a Node filesystem adapter](chord-directory.mjs) and imports Pi's `FileSystemSyncRemote` and `remoteHistory` directly. Pi reads a Go snapshot and batch after the original archive slot has been folded, then writes an archive and incremental batch for Go. The test compares 30 history plans covering five starting positions, three sets of snapshots and the presence or absence of an archive. All files are under the temporary test directory. Both directions passed on Windows and Ubuntu under WSL.
+Set `PI_TEST_PI_SOURCE` to the pinned Pi checkout and run `go test -count=1 -run TestDirectoryAgainstPi ./internal/api/usecase/replica` with Node.js 22.23.2 on PATH. The test uses [a Node filesystem adapter](chord-directory.mjs) and imports Pi's `FileSystemSyncRemote` and `remoteHistory` directly. Pi reads a Go snapshot and batch after the original archive slot has been folded, then writes an archive and incremental batch for Go. The test compares 30 history plans covering five starting positions, three sets of snapshots and the presence or absence of an archive. All files are under the temporary test directory. Both directions passed on Windows and Ubuntu under WSL.
 
-The directory test also exchanges per-device bookmarks with Pi's `FileSyncStateStore` in a separate folder. With the same settings, run `go test -count=1 -run TestUploadAgainstPi ./chord/replica`. The [upload comparison](chord-upload.mjs) calls Pi's `uploadSession` against 14 deterministic outbox and remote combinations. It compares the result, saved bookmark and fingerprint, trim point and uncompressed JSON lines. Both implementations agreed on Windows and Ubuntu under WSL. The standalone Go tests interrupt a real directory upload between remote acceptance and saving the bookmark, retry from two devices, restore the document and check for a rewritten commit.
+The directory test also exchanges per-device bookmarks with Pi's `FileSyncStateStore` in a separate folder. With the same settings, run `go test -count=1 -run TestUploadAgainstPi ./internal/api/usecase/replica`. The [upload comparison](chord-upload.mjs) calls Pi's `uploadSession` against 14 deterministic outbox and remote combinations. It compares the result, saved bookmark and fingerprint, trim point and uncompressed JSON lines. Both implementations agreed on Windows and Ubuntu under WSL. The standalone Go tests interrupt a real directory upload between remote acceptance and saving the bookmark, retry from two devices, restore the document and check for a rewritten commit.
 
-Run `go test -count=1 -run TestFlushScheduleAgainstPi ./chord/replica` with the same environment to compare Pi's [scheduler on a virtual clock](chord-scheduler.mjs) with Go's `testing/synctest`. All six schedules matched on Windows and Ubuntu under WSL. An unavailable remote received six attempts over a minute with 600 urgent commits. Separate Go tests cover urgency during an upload and eight concurrent callers waiting for the same final result.
+Run `go test -count=1 -run TestFlushScheduleAgainstPi ./internal/api/usecase/replica` with the same environment to compare Pi's [scheduler on a virtual clock](chord-scheduler.mjs) with Go's `testing/synctest`. All six schedules matched on Windows and Ubuntu under WSL. An unavailable remote received six attempts over a minute with 600 urgent commits. Separate Go tests cover urgency during an upload and eight concurrent callers waiting for the same final result.
 
-Run `go test -count=1 -run TestBackup ./chord/replica` to exercise conflict recovery. Two devices write the same session. The test reopens the second device's bookmarks from disk, uploads its next batch to the conflict copy, checks that the original slots did not change and restores the copy. Additional cases cover failure before writing a copy pointer, deletion, a missing or invalid target, a repeated reset and a permanent refusal.
+Run `go test -count=1 -run TestBackup ./internal/api/usecase/replica` to exercise conflict recovery. Two devices write the same session. The test reopens the second device's bookmarks from disk, uploads its next batch to the conflict copy, checks that the original slots did not change and restores the copy. Additional cases cover failure before writing a copy pointer, deletion, a missing or invalid target, a repeated reset and a permanent refusal.
 
 ### Radius backup transport
 
-With `PI_TEST_PI_SOURCE` set, run `go test -count=1 -run TestRadiusWire ./chord/radius`. A local HTTP server records the same 25 exchanges for Go and [Pi Roam's original RadiusSyncRemote](chord-radius.mjs) on Windows and Ubuntu under WSL. It compares methods, escaped URLs, the protocol header, a rotating test bearer, content types, bodies and decoded results. Cases include malformed input, missing bodies, conflicts, pagination, metadata and deletion. The other Go tests check streaming before EOF, cancellation and credential isolation on redirects. These tests use no live Radius account.
+With `PI_TEST_PI_SOURCE` set, run `go test -count=1 -run TestRadiusWire ./internal/api/integration/external/radius`. A local HTTP server records the same 25 exchanges for Go and [Pi Roam's original RadiusSyncRemote](chord-radius.mjs) on Windows and Ubuntu under WSL. It compares methods, escaped URLs, the protocol header, a rotating test bearer, content types, bodies and decoded results. Cases include malformed input, missing bodies, conflicts, pagination, metadata and deletion. The other Go tests check streaming before EOF, cancellation and credential isolation on redirects. These tests use no live Radius account.
 
 ## Session interoperability
 

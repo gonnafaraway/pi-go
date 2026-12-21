@@ -1,13 +1,19 @@
-# Verifying pi-go v0.2.0
+# Verifying pi-go v0.3.0
 
 Start in a trusted checkout. The [README demo](../README.md#see-it-run) needs Go 1.26+ and Node.js 22+. It runs a real edit and two tests in a disposable project. A local server supplies fixed model replies. No provider account is used.
 
 ```sh
 node benchmarks/cli.mjs --demo
-go test -count=1 -run 'TestReviewSession|TestModelDiscovery' -v .
+go test -count=1 -run 'TestReviewSession|TestModelDiscovery' -v ./sdk/agent
 ```
 
 The first line from the demo reports the broken test. Expect a successful exit and `PASS  catalog, notes, JSONL, HTML and RPC` at the end. The Go tests cover tool permissions, transient progress, model discovery and reopening a saved session through the public SDK.
+
+## SDK migration checks
+
+The release check compared all 12 Go packages with v0.2.0 after mapping their import paths. All 196 exported type names, 67 function signatures, 27 variables and 18 constants were present. A separate consumer module imported all 12 SDK packages and exercised a read-only tool set, a durable conversation, a generic signal, model lookup, validation and Chord storage. The former import paths are intentionally absent.
+
+Run `go test ./internal/architecture ./sdk/...` to check entry points, forwarding functions and SDK contracts. The full suite includes the internal package tests.
 
 ## What was exercised
 
@@ -38,10 +44,12 @@ A normal checkout can run the commands below. Integration tests skip missing pre
 ```sh
 go test -count=1 -timeout=4m -covermode=atomic -coverprofile=coverage.out ./...
 go tool cover -func=coverage.out
+go test -count=1 -timeout=4m -covermode=atomic -coverpkg=github.com/gonnafaraway/pi-go/... -coverprofile=module.out ./...
+go tool cover -func=module.out
 go test -race -count=1 -timeout=4m ./...
 ```
 
-The [results table](../README.md#test-results) uses Go 1.26.12 and Node.js 22.23.2. Each row counts top-level `pass` and `skip` events with a test name. Names containing `/` are counted separately as subtests. Packages without tests are excluded from the package count. Coverage is the total from `go tool cover`. The race run is separate.
+The [results table](../README.md#test-results) uses Go 1.26.12 and Node.js 22.23.2. Each row counts top-level `pass` and `skip` events with a test name. Names containing `/` are counted separately as subtests. Packages without tests are excluded from the package count. Coverage is the total from `go tool cover`. The first run measures each package separately. The second instruments all module packages together, so a call from an SDK test into a repository counts toward that repository's coverage. Compare earlier releases with the first column. The race run is separate.
 
 For the extended checks, use these inputs with absolute paths.
 
@@ -50,7 +58,7 @@ For the extended checks, use these inputs with absolute paths.
 | `PI_TEST_PI_NPM` | A separate npm prefix with `@earendil-works/pi-coding-agent`, `@earendil-works/pi-agent-core` and `@earendil-works/pi-ai` at 1.10.0. |
 | `PI_TEST_PI_SOURCE` | [Pi Roam source](https://github.com/earendil-works/pi/tree/e96b9ca98beafb1bd6e48d1f3b76c515c7949654) for coverage and [the pinned Pi checkout](https://github.com/earendil-works/pi/tree/b26feb748c83e678aecd1945bf9706cde0b2b278) for the race run and original RPC client. |
 | `PI_TEST_RELEASE_DIR` | The directory containing [six release archives and SHA256SUMS](../CONTRIBUTING.md#release-verification). |
-| `PI_TEST_RELEASE_TAG` | `v0.2.0` |
+| `PI_TEST_RELEASE_TAG` | `v0.3.0` |
 | `PI_TEST_WEBVIEW` | `1` on an interactive Windows desktop with WebView2 for the coverage run. Disabled for the race run. |
 
 To repeat the client checks on Linux, set the source and npm variables above, using the pinned checkout. These commands start short-lived local processes.

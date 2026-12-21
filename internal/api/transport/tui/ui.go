@@ -18,10 +18,10 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/term"
 
-	pienv "github.com/gonnafaraway/pi-go/env"
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 	"github.com/gonnafaraway/pi-go/internal/api/env"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/external/sharing"
+	"github.com/gonnafaraway/pi-go/internal/api/integration/local/filesearch"
 	"github.com/gonnafaraway/pi-go/internal/api/repository/session"
 	"github.com/gonnafaraway/pi-go/internal/api/usecase/chat"
 )
@@ -64,7 +64,7 @@ type screen struct {
 	afterCompaction         string
 	firstFollow             bool
 	completion              *completion
-	files                   *pienv.FileSearch
+	files                   *filesearch.FileSearch
 	commandNames            func() []string
 	shell                   shellRunner
 	runningShell            bool

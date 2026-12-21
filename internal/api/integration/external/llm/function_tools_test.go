@@ -8,7 +8,7 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/external/azure"
-	"github.com/gonnafaraway/pi-go/schema"
+	"github.com/gonnafaraway/pi-go/internal/api/usecase/schema"
 )
 
 func samplingTool(strict string) agent.Tool {

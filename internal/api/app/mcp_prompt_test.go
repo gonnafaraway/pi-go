@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	remote "github.com/gonnafaraway/pi-go/env"
+	remote "github.com/gonnafaraway/pi-go/internal/api/transport/env"
 )
 
 func TestHiddenRedirectInput(t *testing.T) {

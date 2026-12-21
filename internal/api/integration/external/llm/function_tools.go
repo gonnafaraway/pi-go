@@ -12,7 +12,7 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/external/azure"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/external/bedrock"
-	"github.com/gonnafaraway/pi-go/schema"
+	"github.com/gonnafaraway/pi-go/internal/api/usecase/schema"
 )
 
 var geminiVersion = regexp.MustCompile(`gemini(?:-live)?-(\d+)`)

@@ -10,7 +10,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	pienv "github.com/gonnafaraway/pi-go/env"
+	"github.com/gonnafaraway/pi-go/internal/api/integration/local/filesearch"
 )
 
 type suggestion struct {
@@ -27,7 +27,7 @@ type completion struct {
 
 type completionResult struct {
 	target  *completion
-	results pienv.SearchResults
+	results filesearch.SearchResults
 	err     error
 }
 
@@ -97,7 +97,11 @@ func (s *screen) suggest() tea.Cmd {
 	if s.files == nil {
 		root, err := os.Getwd()
 		if err == nil {
-			s.files, err = pienv.OpenSearch(s.ctx, root, pienv.SearchOptions{Defer: []string{"node_modules", "*.app"}})
+			s.files, err = filesearch.OpenSearch(
+				s.ctx,
+				root,
+				filesearch.SearchOptions{Defer: []string{"node_modules", "*.app"}},
+			)
 		}
 		if err != nil {
 			s.dismiss()
