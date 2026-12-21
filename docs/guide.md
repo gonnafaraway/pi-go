@@ -479,6 +479,12 @@ An acknowledged slot advances the bookmark before `Trim` runs. A retry recognize
 
 Use `NewFlushScheduler` with a `Flush` callback that calls `Upload`. Return errors for transient failures and handle permanent outcomes in the callback. Call `Notify(false)` after each commit or `Notify(true)` for an urgent save. The default delays are 5 seconds and 200 ms. Failed attempts retry after 1, 2, 4 and then up to 60 seconds, even if edits keep arriving. A commit during an upload retains its original deadline. Before releasing the store, call `Close` from outside the callbacks. It waits for the current upload and attempts a final flush.
 
+### Radius backup transport
+
+Use `chord/radius.Remote` in place of the shared directory for `Pull` and `Uploader.Remote`. Supply an `Access` callback that returns a trusted gateway, server ID and bearer for each request. Set `Uploader.Device` to that server ID. Radius records the server identity on the slot. Keep the bookmark folder local and separate for each target. This SDK does not read CLI credentials or start backups on its own.
+
+The adapter requires HTTPS outside loopback and rejects redirects. Provide a context deadline for each operation. `Sessions(ctx, "")` starts a listing. Keep the returned cursor and pass it to the next call for updates. `GetMeta` and `PutMeta` read and replace a session description. `DeleteSession` removes that remote session. Missing bodies and metadata return `fs.ErrNotExist`. JSON replies have a 16 MiB limit. Batch and snapshot bodies stream separately.
+
 ## Pi Roam desktop client
 
 Windows users with WebView2 can build a native host for an existing local Pi Roam server.
