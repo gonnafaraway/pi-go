@@ -3,8 +3,12 @@ package durable
 import "time"
 
 func (h *Harness) replayableTool(s *checkpoint) bool {
-	return s.Phase == "tool" && len(s.Pending) > 0 && h.options.ReplaySafe != nil &&
-		h.options.ReplaySafe(s.Pending[0].Name)
+	if s.Phase != "tool" || len(s.Pending) == 0 {
+		return false
+	}
+	name := s.Pending[0].Name
+	return len(s.ToolState) > 0 && h.options.RecoverTools[name] != nil ||
+		h.options.ReplaySafe != nil && h.options.ReplaySafe(name)
 }
 
 // park runs with h.mu held, immediately before the current worker leaves.

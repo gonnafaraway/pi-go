@@ -17,6 +17,7 @@ type TaskGraph struct {
 }
 
 type TaskNode struct {
+	Kind           string      `json:"kind,omitempty"`
 	Signals        []SignalKey `json:"signals,omitempty"`
 	Until          int64       `json:"until,omitempty"`
 	ID             string      `json:"id"`
@@ -50,6 +51,7 @@ func (h *Harness) graph() (TaskGraph, error) {
 	for _, id := range slices.Sorted(maps.Keys(h.rows)) {
 		var row struct {
 			ID, Parent, Phase string
+			Task              *struct{ Kind, Phase string }
 			Sleep             *sleepState
 			Format            int
 			Revision          uint64
@@ -71,6 +73,12 @@ func (h *Harness) graph() (TaskGraph, error) {
 		}
 		for _, active := range row.Active {
 			node := TaskNode{ID: active, ConversationID: id, Parent: row.Parent, Status: status, Phase: row.Phase}
+			if row.Task != nil {
+				node.Kind = row.Task.Kind
+				if row.Phase == "task" {
+					node.Phase = row.Task.Phase
+				}
+			}
 			if row.Sleep != nil && active == row.Active[0] {
 				node.Status = "sleeping"
 				node.Signals = row.Sleep.Signals

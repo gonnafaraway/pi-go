@@ -40,7 +40,8 @@ func validateSettlement(s SettledSubmission) error {
 	if s.ConversationID == "" || s.ID == "" {
 		return ErrSignalInvalid
 	}
-	if s.Status == "done" && s.Answer != nil || s.Status == "unanswered" && s.Answer == nil && s.Reason != "" {
+	if s.Status == "done" && (s.Answer != nil || len(s.Output) > 0) ||
+		s.Status == "unanswered" && s.Answer == nil && s.Reason != "" {
 		return nil
 	}
 	return ErrSignalInvalid

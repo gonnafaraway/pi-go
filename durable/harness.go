@@ -28,6 +28,7 @@ var (
 )
 
 type Options struct {
+	Tasks        []TaskDefinition
 	Telemetry    telemetry.Adapter
 	Model        pi.Model
 	Tools        pi.Tools
@@ -35,9 +36,11 @@ type Options struct {
 	RestartLimit int
 	TurnLimit    int
 	ReplaySafe   func(string) bool
+	RecoverTools map[string]ToolRecovery
 }
 
 type Input struct {
+	Task       *TaskInput `json:",omitempty"`
 	Carrier    telemetry.Carrier
 	Text       string
 	Images     []pi.Block
@@ -51,6 +54,7 @@ type Input struct {
 }
 
 type Result struct {
+	Output json.RawMessage `json:",omitempty"`
 	ID     string
 	Status string
 	Reason string
@@ -75,8 +79,11 @@ type request struct {
 	Input Input
 }
 type checkpoint struct {
-	Trace  telemetry.Carrier
-	Format int
+	ToolState   json.RawMessage `json:",omitempty"`
+	AbortReason string          `json:",omitempty"`
+	Task        *taskRecord     `json:",omitempty"`
+	Trace       telemetry.Carrier
+	Format      int
 	View
 	Sleep            *sleepState                 `json:",omitempty"`
 	Wakes            map[string]Wake             `json:",omitempty"`
@@ -96,6 +103,7 @@ type checkpoint struct {
 }
 
 type Harness struct {
+	tasks           map[string]TaskDefinition
 	runner          chat.ToolRunner
 	mu              sync.Mutex
 	storage         backend
@@ -134,6 +142,11 @@ func Open(path string, opts Options) (*Harness, error) {
 	if opts.RestartLimit <= 0 {
 		opts.RestartLimit = 3
 	}
+	opts.RecoverTools = maps.Clone(opts.RecoverTools)
+	tasks, err := taskRegistry(opts.Tasks)
+	if err != nil {
+		return nil, err
+	}
 	storage, lock, err := openBackend(path, opts.ReadOnly)
 	if err != nil {
 		return nil, err
@@ -141,6 +154,7 @@ func Open(path string, opts Options) (*Harness, error) {
 	ctx, cancel := context.WithCancel(telemetry.WithAdapter(context.Background(), opts.Telemetry))
 	h := &Harness{
 		storage: storage,
+		tasks:   tasks,
 		lock:    lock,
 		options: opts,
 		ctx:     ctx,
@@ -206,7 +220,7 @@ func (h *Harness) read(id string) (*checkpoint, error) {
 		return nil, err
 	}
 	if c.ContextStart < 0 || c.ContextStart > len(c.Messages) || c.Format != 1 || c.ID != id || c.Results == nil ||
-		c.Documents == nil || ((c.Outcome != nil || c.Aborting || c.Sleep != nil) && len(c.Active) == 0) {
+		c.Documents == nil || ((c.Outcome != nil || c.Aborting || c.Sleep != nil || c.Task != nil) && len(c.Active) == 0) {
 		return nil, errors.New("invalid conversation checkpoint")
 	}
 	return &c, nil
@@ -374,11 +388,14 @@ func (c Conversation) traceSubmission(
 	return submission, err
 }
 
-func validateInput(input Input) error {
+func (h *Harness) validateInput(input Input) error {
+	if err := h.validateTask(input); err != nil {
+		return err
+	}
 	if input.Notify != nil && !input.Notify.valid() {
 		return ErrSignalInvalid
 	}
-	if input.Text == "" && len(input.Images) == 0 {
+	if input.Task == nil && input.Text == "" && len(input.Images) == 0 {
 		return errors.New("empty submission")
 	}
 	if !slices.Contains([]string{"", "steer", "followUp", "reject"}, input.WhenBusy) {
@@ -399,7 +416,7 @@ func (c Conversation) submit(input Input) (Submission, error) {
 	if err != nil {
 		return Submission{}, err
 	}
-	if err := validateInput(input); err != nil {
+	if err := h.validateInput(input); err != nil {
 		return Submission{}, err
 	}
 	id := input.RequestID

@@ -31,7 +31,7 @@ func (s Submission) SpawnOwned(input Input, background bool) (Submission, error)
 }
 
 func (c Conversation) spawn(input Input, owner string, background bool) (Submission, error) {
-	if err := validateInput(input); err != nil {
+	if err := c.h.validateInput(input); err != nil {
 		return Submission{}, err
 	}
 	if input.RejectIdle {

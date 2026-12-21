@@ -72,7 +72,7 @@ func (h *Harness) parkedOwner(sub Submission) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if owner.Sleep == nil || owner.Aborting || !h.replayableTool(owner) {
+	if owner.Sleep == nil || owner.Aborting || owner.Task == nil && !h.replayableTool(owner) {
 		return false, nil
 	}
 	for _, link := range owner.Owned {

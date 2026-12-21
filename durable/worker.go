@@ -1,7 +1,9 @@
 package durable
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -17,7 +19,8 @@ func (h *Harness) start(s *checkpoint) {
 		return
 	}
 	timer, parked := h.parked[s.ID]
-	if !s.Aborting && s.Outcome == nil && s.Sleep != nil && (s.Phase == "model" || h.replayableTool(s)) &&
+	if !s.Aborting && s.Outcome == nil && s.Sleep != nil &&
+		(s.Phase == "model" || s.Task != nil || h.replayableTool(s)) &&
 		s.nextWake().Reason == "" {
 		if !parked {
 			h.park(s)
@@ -36,9 +39,13 @@ func (h *Harness) start(s *checkpoint) {
 }
 
 func (s *checkpoint) admit(req request) {
-	blocks := []pi.Block{{Type: "text", Text: req.Input.Text}}
-	blocks = append(blocks, req.Input.Images...)
-	s.Messages = append(s.Messages, pi.Message{Role: "user", Content: blocks, Timestamp: time.Now().UnixMilli()})
+	if task := req.Input.Task; task != nil {
+		s.Task = &taskRecord{Kind: task.Kind, TaskState: TaskState{Input: task.Data}}
+	} else {
+		blocks := []pi.Block{{Type: "text", Text: req.Input.Text}}
+		blocks = append(blocks, req.Input.Images...)
+		s.Messages = append(s.Messages, pi.Message{Role: "user", Content: blocks, Timestamp: time.Now().UnixMilli()})
+	}
 	if len(s.Active) == 0 {
 		s.Trace = req.Input.Carrier
 		s.AbandonOnRestart = req.Input.AbandonOnRestart
@@ -67,23 +74,30 @@ func (s *checkpoint) settle(answer *pi.Message, reason string) {
 	s.Sleep = nil
 	s.Wakes = nil
 	s.Outcome = nil
+	var output json.RawMessage
+	if s.Task != nil && reason == "" {
+		output = s.Task.Output
+	}
+	s.Task = nil
 	status := "done"
-	if answer == nil {
+	if answer == nil && len(output) == 0 {
 		status = "unanswered"
 	}
 	for _, id := range s.Active {
-		s.Results[id] = Result{ID: id, Status: status, Answer: answer, Reason: reason}
+		s.Results[id] = Result{ID: id, Status: status, Answer: answer, Reason: reason, Output: output}
 		if target, ok := s.Notify[id]; ok {
 			s.settlements = append(s.settlements, settlement{target: target, result: s.Results[id]})
 			delete(s.Notify, id)
 		}
 		delete(s.Signals, id)
 	}
+	s.AbortReason = ""
 	s.Aborting = false
 	s.AbandonOnRestart = false
 	s.Active = nil
 	s.Trace = nil
 	s.Pending = nil
+	s.ToolState = nil
 	s.Turns = 0
 	s.Attempts = 0
 	s.Phase = ""
@@ -107,6 +121,7 @@ func (s *checkpoint) result(blocks []pi.Block, err error) {
 		},
 	)
 	s.Pending = s.Pending[1:]
+	s.ToolState = nil
 	s.Phase = ""
 	s.Attempts = 0
 }
@@ -197,10 +212,16 @@ func (h *Harness) work(ctx context.Context, id string) {
 				}
 				continue
 			}
+			if s.Task != nil {
+				if !h.runTask(h.ctx, s) {
+					return
+				}
+				continue
+			}
 			for len(s.Pending) > 0 {
 				s.result(nil, context.Canceled)
 			}
-			s.settle(nil, "aborted")
+			s.settle(nil, cmp.Or(s.AbortReason, "aborted"))
 			if h.commit(s) == nil && len(s.Queue) > 0 {
 				h.running[id]()
 				ctx, h.running[id] = context.WithCancel(h.ctx)
@@ -211,7 +232,7 @@ func (h *Harness) work(ctx context.Context, id string) {
 		// After reopening, wait outside the model until the persisted
 		// reservation is ready. Never replay a tool without explicit opt-in.
 		replayTool := h.replayableTool(s)
-		if s.Sleep != nil && (s.Phase == "model" || replayTool) {
+		if s.Sleep != nil && (s.Phase == "model" || s.Task != nil || replayTool) {
 			wake := s.nextWake()
 			if wake.Reason == "" {
 				h.park(s)
@@ -219,6 +240,12 @@ func (h *Harness) work(ctx context.Context, id string) {
 			}
 			s.recordWake(wake)
 			s.Attempts = max(0, s.Attempts-1)
+		}
+		if s.Task != nil {
+			if !h.runTask(ctx, s) {
+				return
+			}
+			continue
 		}
 		if len(s.Pending) > 0 {
 			call := s.Pending[0]
@@ -244,7 +271,7 @@ func (h *Harness) work(ctx context.Context, id string) {
 				withSubmission(ctx, h.Conversation(id).Submission(s.Active[0])),
 				s,
 				"pi.tool",
-				func(child context.Context) ([]pi.Block, error) { return h.invoke(child, call) },
+				func(child context.Context) ([]pi.Block, error) { return h.invoke(child, call, s.ToolState) },
 			)
 			h.mu.Lock()
 			if h.closed || h.failed != nil {
@@ -330,13 +357,4 @@ func (h *Harness) generate(ctx context.Context, messages []pi.Message) (answer p
 		defs = h.options.Tools.Definitions()
 	}
 	return h.options.Model.Complete(ctx, messages, defs, func(string) {})
-}
-
-func (h *Harness) invoke(ctx context.Context, b pi.Block) (blocks []pi.Block, err error) {
-	defer func() {
-		if recover() != nil {
-			err = errors.New("tool panicked")
-		}
-	}()
-	return h.runner.Call(ctx, h.options.Tools, b)
 }

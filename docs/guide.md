@@ -287,9 +287,21 @@ The optional `telemetry` package provides callback-scoped tracing, explicit carr
 
 ## Durable Go SDK
 
+### Versioned tasks
+
+Register `durable.TaskDefinition` values in `durable.Options.Tasks`. Each definition has a unique name, a positive version, an initial phase name and a map of phase handlers. Submit `durable.Input{Task: &durable.TaskInput{Kind: "review", Data: payload}}` to run one through the same scheduler as conversations. A task returns JSON in `Result.Output` and leaves chat history untouched.
+
+Each handler receives the input and its most recently committed state. Return `TaskStep{Next: "review", State: data}` to save a transition, or `TaskStep{Output: result}` to finish. A phase may use `Suspend` and return `ErrSuspended`. Supply a `Migrate` function to upgrade older checkpoints and an `Abort` handler for cleanup under a fresh context. Reopen with the definitions needed by pending work. A crash can repeat the current handler, so use stable operation IDs for side effects. See [the restart and migration test](../durable/tasks_test.go).
+
+### Recovering a tool call
+
+Inside a tool, call `durable.SaveToolState(ctx, receipt)` with a JSON operation identifier. In `Options.RecoverTools` register a callback under the tool name that looks up the existing operation. After an interruption the callback receives the original call and its saved receipt. Make the lookup safe to repeat and avoid storing credentials in receipts. If an external service cannot deduplicate work, a crash between submitting an operation and saving its ID can still leave the outcome unknown. See [the two-store recovery test](../durable/tool_state_test.go).
+
+### Conversation scheduling
+
 Import `github.com/gonnafaraway/pi-go/durable` and call `durable.Open(path, durable.Options{Model: model, Tools: tools})`. An empty path selects memory, a `.jsonl` suffix selects a synced append-only journal and other paths select SQLite. Use a separate file from CLI sessions and TypeScript Pi storage. The Go checkpoint format is independent. JSONL appends complete snapshots and can grow quickly.
 
-Use `h.Root().Submit(durable.Input{Text: prompt, RequestID: id})` and `submission.Wait(ctx)`. Call `h.Resume()` on reopen, or wait on `h.Root().Submission(id)`. Closing interrupts work and leaves pending checkpoints on disk. A cancelled wait only detaches its caller. Tools interrupted after their intent was committed return an error on recovery unless `ReplaySafe` explicitly allows repetition. A repeated model attempt can incur another charge. Use concurrency-safe model and tool adapters when multiple conversations share one harness.
+Use `h.Root().Submit(durable.Input{Text: prompt, RequestID: id})` and `submission.Wait(ctx)`. Call `h.Resume()` on reopen, or wait on `h.Root().Submission(id)`. Closing interrupts work and leaves pending checkpoints on disk. A cancelled wait only detaches its caller. After an interruption the default is to record a tool error. `ReplaySafe` opts a tool into re-execution. A saved receipt plus a registered `RecoverTools` callback takes precedence over repetition. A repeated model attempt can incur another charge. Use concurrency-safe model and tool adapters when multiple conversations share one harness.
 
 Use `parent.Spawn(durable.Input{Text: prompt, RequestID: id})` for an independent child with a fresh history. Within one parent, reusing an ID returns the same child and submission, even after restart. Each child runs concurrently and shares the configured model and tools. These tools may access the same files. Use separate working directories or read-only tools for work that could conflict.
 
@@ -299,7 +311,7 @@ Use `durable.DefineSignal[T]` to define a named, versioned JSON reply. Call `sig
 
 Inside a model or tool call, use `durable.Sleep(ctx, "choice", deadline, answer.Key("yes"), answer.Key("no"))`. A zero deadline waits indefinitely for a signal. A deadline alone creates a timer. When several signals are ready, the first listed key wins. Read its value with `answer.Wait(ctx, sub, wake.Key, time.Time{})`. Use a stable wait ID per step so replay returns the same choice. A second wait with a different ID cannot consume the winning key again. A timeout expires all missing keys. The task graph shows the pending keys and deadline without their values.
 
-After a restart, call `Resume` to schedule all conversations. A sleeping model is re-entered once its wake is ready. A tool requires an explicit `ReplaySafe` policy to resume. Code before the wait can execute again, so make earlier side effects idempotent. Use `Sleep` when the current call must keep its stack. For replayable work, `Suspend` releases the worker while waiting. Return its error immediately so the harness can store the pause and re-enter the step when it wakes.
+After a restart, call `Resume` to schedule all conversations. A sleeping model is re-entered once its wake is ready. A tool requires a saved receipt and recovery callback or an explicit `ReplaySafe` policy to resume. Code before the wait can execute again, so make earlier side effects idempotent. Use `Sleep` when the current call must keep its stack. For replayable work, `Suspend` releases the worker while waiting. Return its error immediately so the harness can store the pause and re-enter the step when it wakes.
 
 ```go
 wake, err := durable.Suspend(ctx, "choice", deadline, answer.Key("yes"), answer.Key("no"))
