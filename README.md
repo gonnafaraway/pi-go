@@ -106,6 +106,7 @@ These checks cover the `main` branch. For the features in the latest tagged buil
 | Area | Verified behavior |
 |---|---|
 | [Release recovery](docs/guide.md) | **4 interruption scenarios** passed on both Windows and Linux. An offline Windows recovery restored both original executables byte for byte. |
+| [Interrupted updates](internal/api/integration/local/packages/recovery_test.go) | **6 recovery scenarios** with Windows release binaries, including a missing executable, a changed backup and loss or truncation of one journal copy. |
 | [SSH key rotation](env/ssh_loopback_test.go) | OpenSSH refused a changed key until the previous pin was explicitly removed. Concurrent updates preserved **10 of 10 host keys**. |
 | [Model catalogs](docs/guide.md#model-catalog) | Go and Pi agreed on **8 configured models**. Catalog updates crossed both ways. Go rejected stale writes and kept Radius recommendations out of the disk cache. |
 | [Accounts](docs/guide.md) | **10 provider sign-in flows**. Local fixtures cover the ChatGPT callback, client registration, token scope and refresh. |

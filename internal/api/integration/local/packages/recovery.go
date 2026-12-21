@@ -1,6 +1,7 @@
 package packages
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -15,7 +16,10 @@ import (
 	"github.com/gofrs/flock"
 )
 
-const releaseJournal = ".pi-release.pending"
+const (
+	releaseJournal = ".pi-release.pending"
+	journalCopy    = releaseJournal + ".copy"
+)
 
 type replacement struct {
 	Before string `json:"before"`
@@ -84,6 +88,16 @@ func recordBundle(dir, stage string, commands []string) error {
 	if err != nil {
 		return err
 	}
+	// Never switch an executable until both independent records are durable.
+	for _, name := range []string{releaseJournal, journalCopy} {
+		if err := writeJournal(dir, name, data); err != nil {
+			return err
+		}
+	}
+	return syncInstallDir(dir)
+}
+
+func writeJournal(dir, name string, data []byte) error {
 	tmp, err := os.CreateTemp(dir, ".pi-release-*")
 	if err != nil {
 		return err
@@ -95,10 +109,7 @@ func recordBundle(dir, stage string, commands []string) error {
 	if err = errors.Join(err, tmp.Close()); err != nil {
 		return err
 	}
-	if err = os.Rename(tmp.Name(), filepath.Join(dir, releaseJournal)); err != nil {
-		return err
-	}
-	return syncInstallDir(dir)
+	return os.Rename(tmp.Name(), filepath.Join(dir, name))
 }
 
 func syncInstallDir(dir string) error {
@@ -116,29 +127,60 @@ func finishBundle(dir string) error {
 	if err := syncInstallDir(dir); err != nil {
 		return err
 	}
-	if err := os.Remove(filepath.Join(dir, releaseJournal)); err != nil {
-		return err
+	for _, name := range []string{journalCopy, releaseJournal} {
+		if err := os.Remove(filepath.Join(dir, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
 	}
 	return syncInstallDir(dir)
+}
+
+func hasPendingBundle(dir string) (bool, error) {
+	for _, name := range []string{releaseJournal, journalCopy} {
+		if _, err := os.Lstat(filepath.Join(dir, name)); err == nil {
+			return true, nil
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return false, err
+		}
+	}
+	return false, nil
+}
+
+// Older releases wrote only the primary file. Either copy can survive alone.
+// A truncated prefix is unambiguous. Never guess between conflicting records.
+func readJournal(dir string) ([]byte, error) {
+	var data []byte
+	for _, name := range []string{releaseJournal, journalCopy} {
+		path := filepath.Join(dir, name)
+		info, err := os.Lstat(path)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if !info.Mode().IsRegular() || info.Size() > 4096 {
+			return nil, errors.New("unrecognized release journal")
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return nil, err
+		}
+		if bytes.HasPrefix(raw, data) {
+			data = raw
+		} else if !bytes.HasPrefix(data, raw) {
+			return nil, errors.New("conflicting release journals")
+		}
+	}
+	return data, nil
 }
 
 // recoverBundle is called under the release lock. A fully installed set is
 // committed, a partial set is rolled back. Validate every path before moving
 // any file, so a manual repair or a changed backup cannot be overwritten.
 func (r release) recoverBundle(dir string) error {
-	path := filepath.Join(dir, releaseJournal)
-	info, err := os.Lstat(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	if !info.Mode().IsRegular() || info.Size() > 4096 {
-		return errors.New("unrecognized release journal")
-	}
-	raw, err := os.ReadFile(path)
-	if err != nil {
+	raw, err := readJournal(dir)
+	if err != nil || raw == nil {
 		return err
 	}
 	var entries map[string]replacement

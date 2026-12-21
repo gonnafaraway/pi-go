@@ -71,7 +71,9 @@ func UpdateRelease(ctx context.Context, force, withTools bool, out, stderr io.Wr
 	if filepath.Base(exe) != r.binary() && filepath.Base(exe) != r.binary()+".previous" {
 		return fmt.Errorf("expected executable named %s", r.binary())
 	}
-	if _, err := os.Lstat(filepath.Join(dir, releaseJournal)); err == nil {
+	if pending, err := hasPendingBundle(dir); err != nil {
+		return err
+	} else if pending {
 		lock, err := lockRelease(dir)
 		if err != nil {
 			return err
@@ -84,8 +86,6 @@ func UpdateRelease(ctx context.Context, force, withTools bool, out, stderr io.Wr
 			out,
 			"Recovered an interrupted update. Run pi update --release again to check for updates.",
 		)
-		return err
-	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	if filepath.Base(exe) != r.binary() {

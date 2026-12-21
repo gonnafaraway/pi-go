@@ -62,6 +62,47 @@ func TestReleaseRejectsForeignJournal(t *testing.T) {
 	}
 }
 
+func TestReleaseJournalRedundancy(t *testing.T) {
+	const data = `{"pi":{"before":"a","after":"b"}}`
+	for _, tc := range []struct {
+		name, primary, copyData string
+		reject                  bool
+	}{
+		{"legacy", data, "", false},
+		{"lost primary", "", data, false},
+		{"short primary", data[:8], data, false},
+		{"short copy", data, data[:8], false},
+		{"conflict", data, strings.Replace(data, "a", "c", 1), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			for name, content := range map[string]string{releaseJournal: tc.primary, journalCopy: tc.copyData} {
+				if content != "" {
+					if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			if pending, err := hasPendingBundle(dir); !pending || err != nil {
+				t.Fatal(pending, err)
+			}
+			raw, err := readJournal(dir)
+			if (err != nil) != tc.reject || !tc.reject && string(raw) != data {
+				t.Fatal(string(raw), err)
+			}
+			if tc.reject {
+				return
+			}
+			if err := finishBundle(dir); err != nil {
+				t.Fatal(err)
+			}
+			if pending, err := hasPendingBundle(dir); pending || err != nil {
+				t.Fatal(pending, err)
+			}
+		})
+	}
+}
+
 // Use extracted pi-go binaries. A trailing marker distinguishes the two
 // generations while leaving Go build metadata and the input archive intact.
 func testBundleRecovery(t *testing.T, r release, folder string) {
@@ -70,7 +111,7 @@ func testBundleRecovery(t *testing.T, r release, folder string) {
 		return
 	}
 	commands := r.commands()
-	for _, mode := range []string{"partial", "missing", "changed", "complete"} {
+	for _, mode := range []string{"partial", "missing", "changed", "complete", "lost-journal", "short-journal"} {
 		t.Run(mode, func(t *testing.T) {
 			dir, stage := t.TempDir(), t.TempDir()
 			for _, name := range commands {
@@ -108,6 +149,16 @@ func testBundleRecovery(t *testing.T, r release, folder string) {
 					t.Fatal(name, err)
 				}
 			}
+			switch mode {
+			case "lost-journal":
+				if err := os.Remove(filepath.Join(dir, releaseJournal)); err != nil {
+					t.Fatal(err)
+				}
+			case "short-journal":
+				if err := os.Truncate(filepath.Join(dir, releaseJournal), 8); err != nil {
+					t.Fatal(err)
+				}
+			}
 			if mode == "changed" {
 				// Replace the last companion's backup with an unrelated regular file.
 				// Recovery must check it before undoing even the first companion.
@@ -137,8 +188,8 @@ func testBundleRecovery(t *testing.T, r release, folder string) {
 			if err := r.recoverBundle(dir); err != nil {
 				t.Fatal("second recovery", err)
 			}
-			if _, err := os.Lstat(filepath.Join(dir, releaseJournal)); !errors.Is(err, os.ErrNotExist) {
-				t.Fatal(err)
+			if pending, err := hasPendingBundle(dir); err != nil || pending {
+				t.Fatal("pending journal after recovery", err)
 			}
 			for _, name := range commands {
 				original, err := binaryDigest(filepath.Join(folder, name))
