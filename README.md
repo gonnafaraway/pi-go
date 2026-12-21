@@ -3,6 +3,8 @@
 <p align="center">
   <a href="https://github.com/gonnafaraway/pi-go/releases/latest"><strong>Download</strong></a> ·
   <a href="#quick-start">Quick start</a> ·
+  <a href="#see-it-run">Demo</a> ·
+  <a href="#test-results">Tests</a> ·
   <a href="#what-changed-in-go">Benchmarks</a> ·
   <a href="docs/guide.md">Guide</a> ·
   <a href="#go-api">Go SDK</a> ·
@@ -19,35 +21,113 @@
 
 This is an independent Go port of [Pi](https://github.com/earendil-works/pi). See [compatibility and remaining gaps](docs/port.md) before migrating a project.
 
-This guide covers `main`. For the features shipped in [v0.1.0](https://github.com/gonnafaraway/pi-go/releases/tag/v0.1.0), see the [release README](https://github.com/gonnafaraway/pi-go/blob/v0.1.0/README.md). Build from source for the newer updater, extension examples and Chord backup APIs.
-
 ## Quick start
 
-Download a [release archive](https://github.com/gonnafaraway/pi-go/releases/latest) for Windows, Linux or macOS on x64 (`amd64`) or ARM64. Extract it and put `pi` or `pi.exe` on your `PATH`. To build from a checkout with Go 1.26+, run `go install ./cmd/pi`. Builds after v0.1.0 support [verified updates](docs/guide.md) with `pi update --release`. Add `--with-tools` to update installed companion programs alongside the CLI.
+Download [pi-go v0.2.0](https://github.com/gonnafaraway/pi-go/releases/tag/v0.2.0) for Windows, Linux or macOS on x64 or ARM64. Extract the archive and put `pi` or `pi.exe` on your `PATH`. From a checkout with Go 1.26+, run `go install ./cmd/pi` instead.
 
-Try these commands without a model key. The second reads the local catalog.
+The release binary can list models before you set up an account. These commands read local metadata. A zero in the context column means the catalog has no fixed context size for this model.
 
-```sh
-pi --version
-pi --offline --list-models llama
+```console
+$ pi --version
+pi-go 0.2.0
+
+$ pi --offline --list-models qwen2.5-coder
+ollama    qwen2.5-coder    openai-completions    0    local
 ```
 
-With a running Ollama server and `qwen2.5-coder` installed, ask about a repository without enabling writes or a shell.
+### See it run
 
-```sh
-pi --provider ollama --model qwen2.5-coder --tools read,grep,find,ls \
-  -p "Find the CLI entry point and trace one request to the model."
+**Watch a failing test turn green.** Run this from the source checkout with Go 1.26+ and Node.js 22+. The demo uses a temporary Go project and a loopback server that supplies the tool calls and final reply. The CLI reads and edits a real file and runs `go test` twice. No API key or npm install is required.
+
+```console
+$ node benchmarks/cli.mjs --demo
+FAIL  TestSum (incorrect sum)
+read  sum.go
+edit  sum.go
+PASS  TestSum
+Fixed sum.go. TestSum passes.
+PASS  catalog, notes, JSONL, HTML and RPC
 ```
 
-For a hosted model, set `OPENAI_API_KEY` and choose a model available to your account. Save the review, then ask a follow-up.
+The first failure is intentional. The runner checks the test results and this exact change before it removes the temporary project.
+
+```diff
+-func sum(a, b int) int { return a - b }
++func sum(a, b int) int { return a + b }
+```
+
+From an extracted archive, use `node benchmarks/cli.mjs --demo ./pi` or `node benchmarks/cli.mjs --demo ./pi.exe`. Only the demo runner needs Node.js.
+
+### Save a note and read it back
+
+Run these commands from a trusted checkout or extracted archive with a fresh `review.jsonl`. The bundled [notes extension](examples/extensions/notes.ts) handles `/note` locally, so Ollama can stay stopped. The second process reads what the first saved.
+
+```console
+$ pi --offline --provider ollama -e ./examples/extensions/notes.ts --session review.jsonl -p "/note Check redirects before merging"
+Note saved
+
+$ pi --offline --provider ollama -e ./examples/extensions/notes.ts --session review.jsonl -p "/note"
+Check redirects before merging
+```
+
+<details>
+<summary><strong>Export the active branch</strong> · JSONL for replay, HTML for reading</summary>
+
+The CLI prints the absolute output path. Your directory will differ.
+
+```console
+$ pi --offline --export review.jsonl branch.jsonl
+/path/to/project/branch.jsonl
+```
+
+JSONL keeps the extension data. For a conversation with visible messages, use `pi --offline --export chat.jsonl chat.html`. Inspect exports for sensitive information before sharing them.
+
+</details>
+
+<details>
+<summary><strong>Talk to the agent over RPC</strong> · one JSON object per line</summary>
+
+Start an empty session. This example only asks for its current messages.
 
 ```sh
-pi --provider openai --tools read,grep,find,ls --session review.jsonl -p "Where is input validated?"
-pi --provider openai --tools read,grep,find,ls --session review.jsonl -p "Which edge cases lack tests?"
+pi --offline --provider ollama --mode rpc --no-session
+```
+
+**Send** this line on standard input.
+
+```json
+{"id":"check","type":"get_messages"}
+```
+
+**Receive** the matching response on standard output.
+
+```json
+{"command":"get_messages","data":{"messages":[]},"id":"check","success":true,"type":"response"}
+```
+
+The request ID lets a client match a reply to its request. See the [RPC compatibility checks](docs/port.md#upstream-rpc-client-check).
+
+</details>
+
+### Review your own code
+
+With Ollama running and `qwen2.5-coder` installed, ask a question with only file inspection tools enabled.
+
+```sh
+pi --provider ollama --model qwen2.5-coder --tools read,grep,find,ls -p "Find the CLI entry point and trace one request to the model."
+```
+
+For a hosted model, set `OPENAI_API_KEY` and choose a model available to your account. Reuse the session for follow-up questions. The reply depends on your code and model.
+
+```sh
+pi --provider openai --tools read,grep,find,ls --session chat.jsonl -p "Where is input validated?"
+pi --provider openai --tools read,grep,find,ls --session chat.jsonl -p "Which edge cases lack tests?"
 ```
 
 > [!IMPORTANT]
 > In a trusted checkout, run `pi` for an interactive session. Default tools include shell execution and file writes. Commands inherit your environment and may run without confirmation. Files and tool output can reach your provider. Read the [trust and configuration guide](docs/guide.md#configuration-and-trust) before using project extensions or MCP servers.
+
+For [verified updates](docs/guide.md), run `pi update --release`. Add `--with-tools` to update installed companion programs.
 
 ## What changed in Go
 
@@ -55,12 +135,12 @@ A native process reduced the time spent starting a session and calling a tool. O
 
 | Task | Environment | Pi 1.10.0 | pi-go | Speedup |
 |---|---|---:|---:|---:|
-| Start, read a file, exit | Windows x64 | 444.86 ms | 51.01 ms | **8.72×** |
-| Start, read a file, exit | Ubuntu x64 under WSL | 305.81 ms | 36.51 ms | **8.38×** |
-| Run a failing Go test, edit, verify | Windows with PowerShell | 2,917.44 ms | 2,495.95 ms | **1.17×** |
-| Run a failing Go test, edit, verify | Ubuntu under WSL with Bash | 643.04 ms | 391.71 ms | **1.64×** |
+| Start, read a file, exit | Windows x64 | 438.86 ms | 51.84 ms | **8.47×** |
+| Start, read a file, exit | Ubuntu x64 under WSL | 310.71 ms | 36.91 ms | **8.42×** |
+| Run a failing Go test, edit, verify | Windows with PowerShell | 2,849.59 ms | 2,456.58 ms | **1.16×** |
+| Run a failing Go test, edit, verify | Ubuntu under WSL with Bash | 659.94 ms | 400.18 ms | **1.65×** |
 
-Medians for `c77073c`, with **11 fresh processes per CLI** after warm-up on one Ryzen 9 7900X. Both CLIs used the same local server with scripted replies. The runner verified the file contents and test outcomes. These measurements cover startup and tool execution, excluding hosted model latency and answer quality. [All samples, versions and commands](benchmarks/README.md#current-cli-comparison).
+Medians for `29b8f0e`, with **11 fresh processes per CLI** after warm-up on one Ryzen 9 7900X. Both CLIs used the same local server with scripted replies. The runner verified the file contents and test outcomes. These measurements cover startup and tool execution, excluding hosted model latency and answer quality. [All samples, versions and commands](benchmarks/README.md#current-cli-comparison).
 
 ### Where the Go code got faster
 
@@ -97,15 +177,28 @@ func review(ctx context.Context, model pi.Model, onEvent func(pi.Event)) error {
 }
 ```
 
-[Configure a model client](docs/guide.md#go-api) · [Run durable tasks](docs/guide.md#durable-go-sdk) · [Connect an MCP server](docs/guide.md#mcp-tools) · [Use RPC](docs/port.md#upstream-rpc-client-check)
+[Test this API](https://github.com/gonnafaraway/pi-go/blob/v0.2.0/pi_test.go) · [Configure a model client](docs/guide.md#go-api) · [Run durable tasks](docs/guide.md#durable-go-sdk) · [Connect an MCP server](docs/guide.md#mcp-tools) · [Use RPC](docs/port.md#upstream-rpc-client-check)
+
+## Test results
+
+Local checks for [v0.2.0](https://github.com/gonnafaraway/pi-go/releases/tag/v0.2.0) used Go 1.26.12 on x64. Both systems passed the [repair demo](#see-it-run), the original Pi client's **33 RPC commands** and the separate race-detector run.
+
+| Environment | Packages with tests | Passed | Subtests passed | Skipped | Statement coverage |
+|---|---:|---:|---:|---:|---:|
+| Windows | 39 | 642 | 170 | 2 | **77.3%** |
+| Ubuntu under WSL | 38 | 636 | 173 | 0 | **77.2%** |
+
+Counts come from one uncached coverage run per system. The Passed column includes top-level tests and fuzz seed runners. Subtests are separate. On Windows, the WebView2 child helper runs through its parent test, and creating a symbolic link required a missing privilege. The NTFS junction test passed.
+
+Model and login tests use local responses. This run did not use live accounts, a running Ollama server or a Docker evaluation. macOS and ARM64 were cross-built and inspected. See [checks for all 15 areas](docs/verification.md) for reproduction steps and limits.
 
 ## Compatibility
 
-These checks cover the `main` branch. For the features in the latest tagged build, see the [release notes](https://github.com/gonnafaraway/pi-go/releases/latest).
+<details>
+<summary><strong>Explore the compatibility checks</strong> · models, sessions, tools, terminals, RPC and more</summary>
 
 | Area | Verified behavior |
 |---|---|
-| [Release recovery](docs/guide.md) | **4 interruption scenarios** passed on both Windows and Linux. An offline Windows recovery restored both original executables byte for byte. |
 | [Interrupted updates](internal/api/integration/local/packages/recovery_test.go) | **6 recovery scenarios** with Windows release binaries, including a missing executable, a changed backup and loss or truncation of one journal copy. |
 | [SSH key rotation](env/ssh_loopback_test.go) | OpenSSH refused a changed key until the previous pin was explicitly removed. Concurrent updates preserved **10 of 10 host keys**. |
 | [Model catalogs](docs/guide.md#model-catalog) | Go and Pi agreed on **8 configured models**. Catalog updates crossed both ways. Go rejected stale writes and kept Radius recommendations out of the disk cache. |
@@ -132,6 +225,8 @@ These checks cover the `main` branch. For the features in the latest tagged buil
 | [Pi Roam for Windows](docs/guide.md) | **11 WebView2 launches** across three isolated profiles tested saved sign-in, renewal, denied links and redirects. |
 | [Live task progress](durable/progress_test.go) | **3 transient updates** from a model and tool reached the listener. A failing listener produced one report. No streamed content or receipt appeared in telemetry or conversation history. |
 | [Durable tasks](docs/guide.md#durable-go-sdk) | [1,000 suspended conversations](durable/scheduler_test.go) held **0 active workers**. One matching signal resumed one conversation. Both SQLite and JSONL restored [versioned tasks](durable/tasks_test.go) and [interrupted tools](durable/tool_state_test.go) with **1 original execution** and **1 receipt lookup** per store. |
+
+</details>
 
 Keep separate copies of your session logs. Extension APIs, desktop features and provider-specific behavior still differ from upstream. See the [full compatibility matrix](docs/port.md).
 

@@ -34,7 +34,7 @@ for os in linux windows darwin; do
         mkdir -p "$dir/examples/extensions" "$dir/docs/assets" "$dir/benchmarks" "$dir/evals/testdata"
         cp examples/extensions/notes.ts "$dir/examples/extensions/"
         cp evals/testdata/report.txt "$dir/evals/testdata/"
-        cp docs/{guide,parity-ru,port}.md "$dir/docs/"
+        cp docs/{guide,parity-ru,port,verification}.md "$dir/docs/"
         cp docs/assets/hero.svg "$dir/docs/assets/"
         cp benchmarks/README.md benchmarks/*.mjs "$dir/benchmarks/"
         if [[ $os == windows ]]; then

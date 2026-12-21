@@ -492,7 +492,7 @@ Use `conn.OpenProcess(ctx, env.ProcessOptions{CWD: dir, Argv: argv, OnStdout: on
 
 Call `p.WriteInput(ctx, data)` to queue bytes, then `p.CloseStdin(ctx)` to send EOF after the queue drains. Use `p.Wait(ctx)` for the exit code after output delivery. Cancelling just the wait leaves the program running. Calling `p.Close()`, cancelling the opening context or losing the connection ends the process group. A reconnect never repeats an earlier command or replays stdin. Windows requires a working job object for this implementation.
 
-### Interactive terminal
+### Interactive terminals
 
 The fullscreen terminal saves four additional preferences through `/settings`.
 

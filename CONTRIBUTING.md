@@ -32,10 +32,14 @@ go test -race -count=1 ./...
 go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 ```
 
+Run `node benchmarks/cli.mjs --demo` from the repository root with Node.js 22+ to check the README examples without a provider key. The initial failing test is intentional. The command must exit successfully.
+
 On Windows the race detector needs a supported C compiler. With LLVM-MinGW installed, set `$env:CC = 'clang'` and `$env:CGO_ENABLED = '1'` in PowerShell. Use `make bench` for local benchmarks and the [benchmark guide](benchmarks/README.md) for paired checks against the original Pi.
 
 ## Release verification
 
-Run `bash scripts/release.sh v0.1.0 dist` from a clean checkout on Linux or WSL with Go, Bash, GNU tar, coreutils and Python 3. Use the target tag and a new output directory. The script builds six archives and verifies `SHA256SUMS`. In the output directory run `sha256sum --check SHA256SUMS`. On Windows compare `Get-FileHash -Algorithm SHA256 <archive>` with the corresponding entry.
+Finish each verified iteration with a new annotated semantic version tag on the tested commit. Keep published tags immutable. Record the test environment and any skipped checks in the [verification notes](docs/verification.md).
+
+Run `bash scripts/release.sh v0.2.0 dist` from a clean checkout on Linux or WSL with Go, Bash, GNU tar, coreutils and Python 3. Use the target tag and a new output directory. The script builds six archives and verifies `SHA256SUMS`. In the output directory run `sha256sum --check SHA256SUMS`. On Windows compare `Get-FileHash -Algorithm SHA256 <archive>` with the corresponding entry.
 
 [CI](.github/workflows/ci.yml) runs lint, tests and packaging on pull requests and main. Only a pushed stable `vX.Y.Z` tag can publish a release. The publishing job checks the six archives before making the draft visible. Contact a maintainer privately about security issues. Never put secrets in issues, logs or pull requests.
