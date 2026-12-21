@@ -3,7 +3,7 @@
 package delta
 
 import (
-	changes "github.com/gonnafaraway/pi-go/internal/api/domain/chord/delta"
+	changes "github.com/gonnafaraway/pi-go/internal/domain/chord/delta"
 )
 
 type (

@@ -5,16 +5,23 @@ import (
 	"context"
 	"database/sql"
 
-	migrations "github.com/gonnafaraway/pi-go/internal/api/storage/sqlite"
+	migrations "github.com/gonnafaraway/pi-go/internal/storage/sqlite"
 )
 
 type (
 	Migration = migrations.Migration
+	StoreMeta = migrations.StoreMeta
 )
 
 const (
-	BoundLimit = migrations.BoundLimit
+	BoundLimit  = migrations.BoundLimit
+	StoreSchema = migrations.StoreSchema
 )
+
+// ApplyStoreSchema opens or upgrades the Chord store tables in db.
+func ApplyStoreSchema(ctx context.Context, db *sql.DB) (StoreMeta, error) {
+	return migrations.ApplyStoreSchema(ctx, db)
+}
 
 func ValidatePrefix(name string) error {
 	return migrations.ValidatePrefix(name)

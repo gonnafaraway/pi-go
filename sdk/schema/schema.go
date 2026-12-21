@@ -2,7 +2,7 @@
 package schema
 
 import (
-	validation "github.com/gonnafaraway/pi-go/internal/api/usecase/schema"
+	validation "github.com/gonnafaraway/pi-go/internal/usecase/schema"
 )
 
 type (

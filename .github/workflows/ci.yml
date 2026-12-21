@@ -84,7 +84,7 @@ jobs:
           if [[ $GITHUB_REF_TYPE == tag ]]; then version=$GITHUB_REF_NAME; fi
           bash scripts/release.sh "$version"
           PI_TEST_RELEASE_DIR="$PWD/dist" PI_TEST_RELEASE_TAG="$version" \
-            go test -count=1 -run '^TestReleaseArchives$' ./internal/api/integration/local/packages
+            go test -count=1 -run '^TestReleaseArchives$' ./internal/integration/local/packages
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: distributions

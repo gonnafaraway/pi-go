@@ -11,8 +11,7 @@ import (
 	"testing"
 )
 
-// Inspect source rather than the host build so Windows-only commands and
-// platform-specific files are covered on every CI runner.
+// Inspect all source files, including those for other platforms.
 func TestPackageBoundaries(t *testing.T) {
 	root := os.DirFS(filepath.Join("..", ".."))
 	for _, dir := range []string{"sdk", "cmd"} {
@@ -33,8 +32,8 @@ func TestPackageBoundaries(t *testing.T) {
 			}
 			if dir == "sdk" {
 				checkFacade(t, path, file)
-			} else if file.Name.Name != "main" || entry.Name() != "main.go" && !strings.HasPrefix(entry.Name(), "main_") {
-				t.Errorf("%s: move command implementation to internal", path)
+			} else if file.Name.Name != "main" || path != "cmd/pi/main.go" {
+				t.Errorf("%s: keep one executable in cmd/pi and move implementation to internal", path)
 			}
 			return nil
 		})

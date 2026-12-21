@@ -14,9 +14,6 @@ trap 'rm -rf -- "$stage"' EXIT
 
 export CGO_ENABLED=0
 flags="-s -w -X github.com/gonnafaraway/pi-go/internal/version.tag=$tag"
-build() {
-    go build -mod=readonly -trimpath -buildvcs=false -ldflags "$flags ${2:-}" -o "$dir/$1$ext" "./cmd/$1"
-}
 
 for os in linux windows darwin; do
     for arch in amd64 arm64; do
@@ -27,18 +24,15 @@ for os in linux windows darwin; do
         mkdir -- "$dir"
         ext=""
         if [[ $os == windows ]]; then ext=.exe; fi
-        build pi
-        build pi-env
-        build pi-evals
+        go build -mod=readonly -trimpath -buildvcs=false -ldflags "$flags" -o "$dir/pi$ext" ./cmd/pi
         cp LICENSE README.md CONTRIBUTING.md "$dir/"
-        mkdir -p "$dir/examples/extensions" "$dir/docs/assets" "$dir/benchmarks" "$dir/internal/api/usecase/evals/testdata"
+        mkdir -p "$dir/examples/extensions" "$dir/docs/assets" "$dir/benchmarks" "$dir/internal/usecase/evals/testdata"
         cp examples/extensions/notes.ts "$dir/examples/extensions/"
-        cp internal/api/usecase/evals/testdata/report.txt "$dir/internal/api/usecase/evals/testdata/"
+        cp internal/usecase/evals/testdata/report.txt "$dir/internal/usecase/evals/testdata/"
         cp docs/{guide,parity-ru,port,verification}.md "$dir/docs/"
         cp docs/assets/hero.svg "$dir/docs/assets/"
         cp benchmarks/README.md benchmarks/*.mjs "$dir/benchmarks/"
         if [[ $os == windows ]]; then
-            build pi-app "-H=windowsgui"
             python3 -m zipfile -c "$out/$name.zip" "$dir"
         else
             tar -C "$stage" -czf "$out/$name.tar.gz" "$name"
@@ -47,6 +41,9 @@ for os in linux windows darwin; do
             test "$("$dir/pi" --version)" = "pi-go ${tag#v}"
             "$dir/pi" --offline --list-models > "$stage/models"
             test -s "$stage/models"
+            "$dir/pi" --desktop --help | grep -q "pi --desktop"
+            "$dir/pi" env --help | grep -q "pi env serve"
+            "$dir/pi" evals --help 2>&1 | grep "pi evals" > /dev/null
             "$dir/pi" --offline --agent-dir "$stage/agent" --no-mcp --no-approve --provider ollama \
                 --no-session -e "$dir/examples/extensions/notes.ts" -p "/note test" | grep -q "Note saved"
         fi

@@ -7,7 +7,8 @@ import (
 	"os"
 	"os/signal"
 
-	"github.com/gonnafaraway/pi-go/internal/api/app"
+	"github.com/gonnafaraway/pi-go/internal/app"
+	"github.com/gonnafaraway/pi-go/internal/ui/cli"
 )
 
 func main() {
@@ -15,7 +16,7 @@ func main() {
 	err := app.Run(ctx, os.Args[1:], os.Stdin, os.Stdout, os.Stderr)
 	stop()
 	if err != nil {
-		var status *app.AuthStatusError
+		var status *cli.AuthStatusError
 		if errors.As(err, &status) {
 			os.Exit(status.Code)
 		}

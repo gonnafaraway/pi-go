@@ -5,14 +5,14 @@ package agent
 import (
 	"context"
 
-	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
-	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
-	"github.com/gonnafaraway/pi-go/internal/api/integration/external/azure"
-	"github.com/gonnafaraway/pi-go/internal/api/integration/external/bedrock"
-	"github.com/gonnafaraway/pi-go/internal/api/integration/external/llm"
-	"github.com/gonnafaraway/pi-go/internal/api/integration/local/tools"
-	"github.com/gonnafaraway/pi-go/internal/api/repository/session"
-	"github.com/gonnafaraway/pi-go/internal/api/usecase/chat"
+	"github.com/gonnafaraway/pi-go/internal/domain/agent"
+	"github.com/gonnafaraway/pi-go/internal/domain/catalog"
+	"github.com/gonnafaraway/pi-go/internal/integration/external/azure"
+	"github.com/gonnafaraway/pi-go/internal/integration/external/bedrock"
+	"github.com/gonnafaraway/pi-go/internal/integration/external/llm"
+	"github.com/gonnafaraway/pi-go/internal/integration/local/tools"
+	"github.com/gonnafaraway/pi-go/internal/repository/session"
+	"github.com/gonnafaraway/pi-go/internal/usecase/chat"
 )
 
 type (

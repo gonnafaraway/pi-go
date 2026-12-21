@@ -5,9 +5,10 @@ import (
 	"context"
 	"io"
 
-	"github.com/gonnafaraway/pi-go/internal/api/integration/external/ssh"
-	"github.com/gonnafaraway/pi-go/internal/api/integration/local/filesearch"
-	wire "github.com/gonnafaraway/pi-go/internal/api/transport/env"
+	"github.com/gonnafaraway/pi-go/internal/handlers/execution"
+	"github.com/gonnafaraway/pi-go/internal/integration/external/ssh"
+	"github.com/gonnafaraway/pi-go/internal/integration/local/filesearch"
+	wire "github.com/gonnafaraway/pi-go/internal/transport/pienv"
 )
 
 type (
@@ -69,7 +70,7 @@ func WriteFrame(w io.Writer, f Frame) error {
 // HoldTerminal is the private pi-env hold entry point. The daemon supplies
 // the original request on stdin and reads one JSON startup report on stdout.
 func HoldTerminal(folder, id string, in io.Reader, out io.WriteCloser) error {
-	return wire.HoldTerminal(folder, id, in, out)
+	return execution.HoldTerminal(folder, id, in, out)
 }
 
 func OpenSearch(ctx context.Context, root string, opts SearchOptions) (*FileSearch, error) {
@@ -79,12 +80,12 @@ func OpenSearch(ctx context.Context, root string, opts SearchOptions) (*FileSear
 // Serve runs a trusted stdio file and command service. A token synchronizes the stream and
 // does not authenticate peers. The caller must provide an authenticated pipe.
 func Serve(ctx context.Context, in io.ReadCloser, out io.Writer, token string) error {
-	return wire.Serve(ctx, in, out, token)
+	return execution.Serve(ctx, in, out, token)
 }
 
 // ServeDaemon enables kept terminals when this executable also implements the hold command.
 func ServeDaemon(ctx context.Context, in io.ReadCloser, out io.Writer, token string) error {
-	return wire.ServeDaemon(ctx, in, out, token)
+	return execution.ServeDaemon(ctx, in, out, token)
 }
 
 // NewSSH validates the target without contacting it. The first Connect or

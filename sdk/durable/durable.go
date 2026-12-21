@@ -6,8 +6,8 @@ import (
 	"encoding/json"
 	"time"
 
-	tasks "github.com/gonnafaraway/pi-go/internal/api/service/durable"
-	"github.com/gonnafaraway/pi-go/internal/api/usecase/workflow"
+	tasks "github.com/gonnafaraway/pi-go/internal/service/durable"
+	"github.com/gonnafaraway/pi-go/internal/usecase/workflow"
 )
 
 type (

@@ -5,7 +5,7 @@ package telemetry
 import (
 	"context"
 
-	trace "github.com/gonnafaraway/pi-go/internal/api/integration/local/telemetry"
+	trace "github.com/gonnafaraway/pi-go/internal/integration/local/telemetry"
 )
 
 type (

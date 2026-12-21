@@ -5,8 +5,8 @@ import (
 	"context"
 	"io"
 
-	"github.com/gonnafaraway/pi-go/internal/api/integration/local/docker"
-	evaluation "github.com/gonnafaraway/pi-go/internal/api/usecase/evals"
+	"github.com/gonnafaraway/pi-go/internal/integration/local/docker"
+	evaluation "github.com/gonnafaraway/pi-go/internal/usecase/evals"
 )
 
 type (

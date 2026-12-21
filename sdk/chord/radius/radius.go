@@ -2,7 +2,7 @@
 package radius
 
 import (
-	gateway "github.com/gonnafaraway/pi-go/internal/api/integration/external/radius"
+	gateway "github.com/gonnafaraway/pi-go/internal/integration/external/radius"
 )
 
 type (

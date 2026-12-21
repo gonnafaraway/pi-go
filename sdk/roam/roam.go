@@ -2,7 +2,7 @@
 package roam
 
 import (
-	channel "github.com/gonnafaraway/pi-go/internal/api/integration/local/roam"
+	channel "github.com/gonnafaraway/pi-go/internal/integration/local/roam"
 )
 
 type (

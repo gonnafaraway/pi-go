@@ -4,7 +4,7 @@ package mcp
 import (
 	"context"
 
-	transport "github.com/gonnafaraway/pi-go/internal/api/integration/external/mcp"
+	transport "github.com/gonnafaraway/pi-go/internal/integration/external/mcp"
 )
 
 type (

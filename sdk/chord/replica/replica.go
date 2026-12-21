@@ -7,9 +7,9 @@ import (
 	"io"
 	"iter"
 
-	"github.com/gonnafaraway/pi-go/internal/api/domain/chord"
-	folder "github.com/gonnafaraway/pi-go/internal/api/repository/chord"
-	syncer "github.com/gonnafaraway/pi-go/internal/api/usecase/replica"
+	"github.com/gonnafaraway/pi-go/internal/domain/chord"
+	folder "github.com/gonnafaraway/pi-go/internal/repository/chord"
+	syncer "github.com/gonnafaraway/pi-go/internal/usecase/replica"
 )
 
 type (
