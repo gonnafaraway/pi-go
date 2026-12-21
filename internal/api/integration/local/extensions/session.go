@@ -45,6 +45,15 @@ func (r *runtime) sessionCall(method, raw string) string {
 }
 
 func (r *runtime) sessionValue(method string, args sessionArgs) (any, error) {
+	if method == "findModel" {
+		if r.findModel != nil {
+			if model, ok := r.findModel(args.Name, args.ID); ok {
+				model.Headers = nil
+				return model, nil
+			}
+		}
+		return nil, nil
+	}
 	if r.servers != nil {
 		switch method {
 		case "registerMcpServer":

@@ -3,6 +3,7 @@
     tools = new Map(),
     commands = new Map(),
     providers = new Map(),
+    virtualModels = new Map(),
     notes = [];
   for (const name of [
     "project_trust",
@@ -126,6 +127,9 @@
     getTree: () => session("getTree"),
     getSessionName: () => session("getSessionName") || undefined,
   };
+  let changedModels = false;
+  const virtualKey = (provider, id) => JSON.stringify([provider, id]);
+  const levels = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
   const pi = {
     registerMcpServer(name, config) {
       const exposure = (value) => (value === "codemode-deferred" ? "codemode" : value);
@@ -152,6 +156,25 @@
     },
     setLabel(id, label) {
       session("setLabel", { id, label });
+    },
+    registerVirtualModel(definition) {
+      const { provider, id, name, input = ["text", "image"], thinkingLevels = ["off"],
+        contextWindow = 0, maxTokens = 0 } = definition;
+      if ([provider, id, name].some((s) => typeof s !== "string" || !s.trim()) ||
+          typeof definition.route !== "function" || !Array.isArray(thinkingLevels) ||
+          thinkingLevels.some((level) => !levels.includes(level)) ||
+          !Array.isArray(input) || input.some((kind) => !["text", "image"].includes(kind)) ||
+          [contextWindow, maxTokens].some((n) => !Number.isSafeInteger(n) || n < 0))
+        throw Error("Invalid virtual model " + provider + "/" + id);
+      const thinkingLevelMap = {};
+      for (const level of levels) thinkingLevelMap[level] = thinkingLevels.includes(level) ? level : null;
+      const model = { provider, id, name, input, contextWindow, maxTokens, thinkingLevelMap,
+        api: "pi-virtual", type: "chat", reasoning: thinkingLevels.some((level) => level !== "off") };
+      virtualModels.set(virtualKey(provider, id), { model, definition });
+      changedModels = true;
+    },
+    unregisterVirtualModel(provider, id) {
+      if (virtualModels.delete(virtualKey(provider, id))) changedModels = true;
     },
     registerProvider(id, spec) {
       if (spec === undefined && id && typeof id === "object") {
@@ -197,6 +220,9 @@
   const ctx = {
     hasUI: false,
     sessionManager,
+    modelRegistry: {
+      find: (provider, id) => session("findModel", { name: provider, id }) ?? undefined,
+    },
     ui: {
       notify(message, notifyType = "info") {
         if (ctx.hasUI) ask("notify", { message: String(message), notifyType });
@@ -242,6 +268,16 @@
         commands: Array.from(commands, ([name, spec]) => ({ name, description: spec.description || "" })),
         events: Object.keys(hooks).filter((name) => hooks[name].length),
         catalogs: Array.from(providers.keys()).filter((id) => typeof providers.get(id).refreshModels === "function"),
+      };
+    } else if (e.type === "route") {
+      const { model, reason, state } = e.request;
+      const entry = virtualModels.get(virtualKey(model.provider, model.id));
+      if (!entry) throw Error("Virtual model is no longer registered");
+      const route = await entry.definition.route(e.request, { ...ctx, model });
+      result = {
+        model: { provider: route.model.provider, id: route.model.id },
+        thinkingLevel: route.thinkingLevel,
+        state: reason !== "direct" && route.state !== state ? route.state : undefined,
       };
     } else if (e.type === "providers") {
       result = [];
@@ -357,7 +393,9 @@
         }
       }
     }
-    return JSON.stringify({ result, notes, updates });
+    const models = changedModels ? Array.from(virtualModels.values(), (entry) => entry.model) : undefined;
+    changedModels = false;
+    return JSON.stringify({ result, notes, updates, models });
   };
 })(function (module, exports, require, fetch) {
   /* PI_EXTENSION_BUNDLE */

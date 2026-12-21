@@ -40,6 +40,8 @@ func (c *controller) SystemPrompt() string { return c.client.System }
 
 func (c *controller) CycleChoices() []catalog.Selection { return slices.Clone(c.scope) }
 
+func (c *controller) IsVirtual(provider, id string) bool { return c.registry.IsVirtual(provider, id) }
+
 func (c *controller) modelRoutes(provider string) bool {
 	if provider == c.initial.Provider && c.fixedEndpoint {
 		return false
@@ -51,7 +53,8 @@ func (c *controller) modelRoutes(provider string) bool {
 func (c *controller) Available() []catalog.Model {
 	first := c.initial
 	models := make([]catalog.Model, 0, catalog.ChatCount(first.Provider)+1)
-	if c.fixedEndpoint || c.explicitAccess || c.registry.AllowsChat(first.Provider, first.Model) {
+	if (first.API != catalog.VirtualAPI || c.IsVirtual(first.Provider, first.Model)) &&
+		(c.fixedEndpoint || c.explicitAccess || c.registry.AllowsChat(first.Provider, first.Model)) {
 		models = append(models, c.describe(first.Provider, first.Model, first.API))
 	}
 	for _, name := range c.registry.ChatProviders() {
@@ -63,10 +66,10 @@ func (c *controller) Available() []catalog.Model {
 			if name == first.Provider && m.ID == first.Model {
 				continue
 			}
-			if name == first.Provider && c.fixedEndpoint {
+			if name == first.Provider && c.fixedEndpoint && m.API != catalog.VirtualAPI {
 				m.API = first.API
 			}
-			if m.BaseURL == "" {
+			if m.BaseURL == "" && m.API != catalog.VirtualAPI {
 				m.BaseURL = baseURL
 			}
 			models = append(models, m)
@@ -78,7 +81,7 @@ func (c *controller) Available() []catalog.Model {
 func (c *controller) describe(provider, id, api string) catalog.Model {
 	m, _ := c.registry.LookupChat(provider, id)
 	m.Provider, m.ID, m.API = provider, id, api
-	if m.BaseURL == "" {
+	if m.BaseURL == "" && m.API != catalog.VirtualAPI {
 		m.BaseURL = c.registry.Custom[provider].BaseURL
 	}
 	return m
@@ -94,7 +97,13 @@ func (c *controller) Select(provider, id string) (catalog.Model, error) {
 		return catalog.Model{}, errors.New("missing model ID")
 	}
 	next := c.initial
-	if provider != next.Provider {
+	virtual := c.IsVirtual(provider, id)
+	if provider != next.Provider || virtual || next.API == catalog.VirtualAPI {
+		if !virtual && next.API == catalog.VirtualAPI {
+			if _, ok := c.registry.LookupChat(provider, id); !ok {
+				return catalog.Model{}, errors.New("unknown physical model")
+			}
+		}
 		if !c.registry.Authenticated(provider) {
 			return catalog.Model{}, errors.New("provider not configured")
 		}
@@ -112,7 +121,7 @@ func (c *controller) Select(provider, id string) (catalog.Model, error) {
 		}
 		next.API, next.BaseURL = api, base
 	}
-	if provider == c.initial.Provider && !c.fixedEndpoint {
+	if provider == c.initial.Provider && !c.fixedEndpoint && !virtual && c.initial.API != catalog.VirtualAPI {
 		custom := c.registry.Custom[provider]
 		if custom.API != "" {
 			next.API = custom.API

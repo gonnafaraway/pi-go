@@ -16,6 +16,7 @@ import (
 	"github.com/evanw/esbuild/pkg/api"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
+	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
 	"github.com/gonnafaraway/pi-go/internal/api/repository/session"
 	"github.com/gonnafaraway/pi-go/internal/api/service/resources"
 )
@@ -27,17 +28,20 @@ import (
 var bridge string
 
 type runtime struct {
-	mcpEvents *mcpEvents
-	servers   *agent.MCPRegistry
-	file      string
-	catalogs  []string
-	ui        func(string, object) any
-	log       *session.Log
-	commands  []resources.Command
-	events    []string
-	vm        *goja.Runtime
-	dispatch  goja.Callable
-	cwd       string
+	virtuals     []catalog.Model
+	modelChanged func() error
+	findModel    func(string, string) (catalog.Model, bool)
+	mcpEvents    *mcpEvents
+	servers      *agent.MCPRegistry
+	file         string
+	catalogs     []string
+	ui           func(string, object) any
+	log          *session.Log
+	commands     []resources.Command
+	events       []string
+	vm           *goja.Runtime
+	dispatch     goja.Callable
+	cwd          string
 }
 
 func load(ctx context.Context, file string) (*runtime, []agent.Tool, error) {
@@ -156,12 +160,21 @@ func (r *runtime) invoke(ctx context.Context, event object, dst any) ([]string, 
 		return nil, fmt.Errorf("extension rejected: %s", promise.Result().String())
 	}
 	var reply struct {
+		Models  []catalog.Model
 		Result  json.RawMessage
 		Updates []agent.ToolUpdate
 		Notes   []string
 	}
 	if err := json.Unmarshal([]byte(promise.Result().String()), &reply); err != nil {
 		return nil, err
+	}
+	if reply.Models != nil {
+		r.virtuals = reply.Models
+		if r.modelChanged != nil {
+			if err := r.modelChanged(); err != nil {
+				return nil, err
+			}
+		}
 	}
 	// Dispatch after the JS call settles so an observer can enter the same VM.
 	for _, update := range reply.Updates {

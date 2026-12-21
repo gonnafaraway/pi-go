@@ -94,6 +94,13 @@ func (r Registry) initialModel() catalog.Selection {
 			fallback = r.firstChat(provider)
 		}
 	}
+	if fallback.Provider == "" {
+		for _, provider := range slices.Sorted(maps.Keys(r.virtuals)) {
+			if r.Authenticated(provider) {
+				return r.firstChat(provider)
+			}
+		}
+	}
 	return fallback
 }
 

@@ -59,6 +59,9 @@ func (c *Chat) SetTools(tools Tools) {
 }
 
 func (c *Chat) bindJournal() {
+	if aware, ok := c.model.(interface{ SetJournal(Journal) }); ok {
+		aware.SetJournal(c.log)
+	}
 	if aware, ok := c.tools.(interface{ SetJournal(Journal) }); ok {
 		aware.SetJournal(c.log)
 	}

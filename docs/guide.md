@@ -384,6 +384,28 @@ Extensions can persist private state with `pi.appendEntry`, bookmark entries wit
 
 Supported operations include `registerCommand` with argument text and `ctx.ui.notify`, RPC command discovery, session startup and shutdown, agent, turn, message and tool event observers, `registerTool`, `defineTool`, basic Type schemas, `input` transformations, `tool_call` blocking, `tool_result` content transforms and immediate promises. Hooks run serially. esbuild bundles relative imports and installed JavaScript dependencies. During full-screen and RPC prompts, startup and session transitions, extensions can use `ctx.ui.select`, `confirm`, `input`, `editor`, `notify`, `setStatus`, `setWidget` with text lines, `setTitle` and `setEditorText`. The terminal keeps dialog input separate from the prompt draft. RPC clients receive `extension_ui_request` events and answer dialogs with `extension_ui_response` using the request ID and `value`, `confirmed` or `cancelled`. In the terminal, dialogs during branch changes keep the current editor draft until the switch is accepted. During `/reload`, the outgoing `session_shutdown` and incoming `session_start` and `resources_discover` handlers can use the same UI. A configuration or compile error leaves the previous commands available. For RPC, start listening for these requests as soon as the process starts. A `session_start` hook may ask a question before the first command. Answer it immediately, even if a command is waiting for its response. During a session transition, ordinary commands wait in order. A timeout, abort or closed input dismisses the active dialog. Dialogs release the JavaScript execution timer while waiting for the user. Aborting a prompt or closing stdin ends outstanding dialogs. The bridge implements the path and URL helpers listed above. Other Node built-ins and the asynchronous I/O event loop are unavailable. Load trusted modules only. Hooks can see prompts and tool data, and are not an operating-system security boundary. RPC user Bash execution is separate from model tool hooks.
 
+### Virtual models
+
+A trusted TypeScript extension can register one selectable model that chooses a physical model for each request. For example, with two configured models under the provider `local`, save the following as `router.ts` and run `pi -e ./router.ts --model route/auto`.
+
+```ts
+export default function (pi) {
+  pi.registerVirtualModel({
+    provider: "route", id: "auto", name: "Automatic",
+    async route(request, ctx) {
+      const id = request.reason === "continuation" ? "deep" : "fast";
+      const model = ctx.modelRegistry.find("local", id);
+      if (!model) throw new Error("Missing model " + id);
+      return { model, thinkingLevel: "off", state: { last: id } };
+    },
+  });
+}
+```
+
+Use `request.previous` for the latest successful model. An automatic retry supplies `request.failed` when a physical request failed. `request.state` follows the current session branch. Returning the same state object or omitting it leaves the journal unchanged. Direct summaries run without reading or writing router state. `pi.unregisterVirtualModel(provider, id)` removes the overlay.
+
+The host resolves the returned provider and ID against the active catalog. Only that provider's configured credentials and endpoint apply. Unknown and nested virtual targets fail before any provider request. Route callbacks run in the same embedded JS runtime as other extension hooks, with the same limits on asynchronous I/O.
+
 ## Execution environment
 
 Build `go build ./cmd/pi-env` for the protocol v1 stdio file and command service. The `exec` operation supports `window` and `spill`. Large remote shell results include a path on the execution host to the complete output. Treat the files as potentially sensitive and remove them when finished. The `env` package also provides a multiplexed connection over a caller-supplied duplex stream. Use only a trusted, authenticated transport. The sync token identifies the start of framing and provides no authentication. Use `env.OpenSearch` for a background file index with deferred directories and scoped fuzzy queries. Close the search when done. Use `Connection.ListFiles` for bounded directory traversal with Git ignore rules and per-request cancellation. File operations run with the process user's permissions and require absolute paths. The `exec` operation runs commands with the privileges of the service account and streams stdout and stderr. It supports argv, a shell command, working directory, environment, timeout and cancellation. The service only reads from stdin and writes to stdout.

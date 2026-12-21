@@ -189,6 +189,7 @@ func (s *screen) note(text string) {
 func (s *screen) selectLog(log *session.Log) {
 	s.clearPaste()
 	o := &s.options
+	log.SetVirtualLookup(chat.VirtualLookup(s.model))
 	choice := chat.RestoreSelection(
 		s.model,
 		log.Selection(),

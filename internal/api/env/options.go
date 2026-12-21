@@ -290,6 +290,9 @@ func ParseWithProviders(
 	p := providerPresets[o.Provider]
 	o.ExplicitAccess = o.BaseURL != "" || o.Key != ""
 	o.FixedEndpoint = o.BaseURL != "" || o.API != ""
+	if o.Registry.IsVirtual(o.Provider, o.Model) && o.FixedEndpoint {
+		return o, fmt.Errorf("virtual models cannot use a fixed API or endpoint")
+	}
 	if o.BaseURL == "" {
 		endpoint, err := o.Registry.Resolve(o.Provider, o.Model, o.Key)
 		if err != nil {
@@ -336,6 +339,7 @@ func ParseWithProviders(
 			"mistral-conversations",
 			"bedrock-converse-stream",
 			"anthropic-messages",
+			catalog.VirtualAPI,
 		},
 		o.API,
 	) {
@@ -347,7 +351,10 @@ func ParseWithProviders(
 	if o.Provider == "google" && o.API == "openai-completions" && o.BaseURL == p.URL {
 		o.BaseURL += "/openai"
 	}
-	if o.Provider == "anthropic" && o.API != "anthropic-messages" {
+	if o.API == catalog.VirtualAPI && !o.Registry.IsVirtual(o.Provider, o.Model) {
+		return o, fmt.Errorf("unknown virtual model %s/%s", o.Provider, o.Model)
+	}
+	if o.Provider == "anthropic" && o.API != "anthropic-messages" && o.API != catalog.VirtualAPI {
 		return o, fmt.Errorf("anthropic requires anthropic-messages")
 	}
 	o.ReserveTokens, o.KeepTokens = o.CompactionTokens(o.Provider, o.Model)

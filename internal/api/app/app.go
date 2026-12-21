@@ -212,7 +212,10 @@ func (r *sessionRuntime) run(in *os.File, out io.Writer, fullscreen bool) error 
 	if err != nil {
 		return err
 	}
-	c := chat.New(client, r.current.active, log, log.History())
+	control := newController(client)
+	control.registry = o.Registry
+	model := &sessionModel{Client: client, control: control, runtime: r}
+	c := chat.New(model, r.current.active, log, log.History())
 	c.SetBlockImages(o.BlockImages)
 	if err = c.SetTurnLimit(o.MaxTurns); err != nil {
 		return err
@@ -220,8 +223,6 @@ func (r *sessionRuntime) run(in *os.File, out io.Writer, fullscreen bool) error 
 	if o.Mode == "rpc" {
 		c.SetSource("rpc")
 	}
-	control := newController(client)
-	control.registry = o.Registry
 	control.agentDir = o.AgentDir
 	control.explicitAccess = o.ExplicitAccess
 	control.fixedEndpoint = o.FixedEndpoint
@@ -232,9 +233,10 @@ func (r *sessionRuntime) run(in *os.File, out io.Writer, fullscreen bool) error 
 	} else {
 		r.bind(c, control)
 	}
+	saved := log.Selection()
 	choice := chat.RestoreSelection(
 		control,
-		log.Selection(),
+		saved,
 		catalog.Selection{Provider: o.Provider, ID: o.Model, Thinking: o.Thinking},
 		o.ExplicitModel,
 		o.ExplicitThinking,
@@ -242,6 +244,8 @@ func (r *sessionRuntime) run(in *os.File, out io.Writer, fullscreen bool) error 
 	o.Provider, o.Model, o.Thinking = choice.Provider, choice.ID, choice.Thinking
 	if o.Mode == "rpc" {
 		c.SetInitialSystem(func() agent.PromptSections { return client.Instructions })
+	}
+	if o.Mode == "rpc" || (o.ExplicitModel && control.IsVirtual(saved.Provider, saved.ID)) {
 		if err := log.SaveModel(o.Provider, o.Model, o.Thinking); err != nil {
 			return err
 		}
@@ -251,7 +255,10 @@ func (r *sessionRuntime) run(in *os.File, out io.Writer, fullscreen bool) error 
 		}
 	}
 	c.ConfigureCompaction(o.ContextWindow, o.ReserveTokens, o.KeepTokens, o.AutoCompact)
-	c.SetTokenLimits(func() (int, int) { return o.CompactionTokens(client.Provider, client.Model) })
+	c.SetTokenLimits(func() (int, int) {
+		provider, id, _ := model.ModelIdentity()
+		return o.CompactionTokens(provider, id)
+	})
 	if o.Mode == "rpc" {
 		return rpc.Serve(
 			ctx,

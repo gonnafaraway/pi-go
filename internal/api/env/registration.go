@@ -46,6 +46,7 @@ func (r Registry) Reload(dir string) (Registry, error) {
 	if err := next.RegisterProviders(r.registrations); err != nil {
 		return Registry{}, err
 	}
+	next.virtuals = r.virtuals
 	return next, nil
 }
 

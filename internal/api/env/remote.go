@@ -157,6 +157,9 @@ func remoteChat(m catalog.Model, base catalog.Model) catalog.Model {
 
 // LookupChat overlays provider metadata without changing trusted routing.
 func (r Registry) LookupChat(provider, id string) (catalog.Model, bool) {
+	if m, ok := r.virtual(provider, id); ok {
+		return m, true
+	}
 	custom := r.Custom[provider]
 	if m, ok := custom.Chat(id); ok && id != "" {
 		var account modelstore.OpenRouterModels
@@ -276,7 +279,7 @@ func (r Registry) providerChats(provider string) iter.Seq[catalog.Model] {
 // AllowsChat applies account restrictions to every selector, including
 // custom models sharing an ID with a bundled model.
 func (r Registry) AllowsChat(provider, id string) bool {
-	return provider != "openrouter" || r.routerModels().Allows(provider, id)
+	return r.IsVirtual(provider, id) || provider != "openrouter" || r.routerModels().Allows(provider, id)
 }
 
 // ChatProviders returns distinct configured and bundled names in picker order.
@@ -287,6 +290,11 @@ func (r Registry) ChatProviders() []string {
 	}
 	for name := range r.Custom {
 		if _, exists := providerPresets[name]; !exists {
+			names = append(names, name)
+		}
+	}
+	for name := range r.virtuals {
+		if r.virtualOnly(name) {
 			names = append(names, name)
 		}
 	}
@@ -318,6 +326,12 @@ func (r Registry) ChatModels(provider string) iter.Seq[catalog.Model] {
 	return func(yield func(catalog.Model) bool) {
 		custom := r.Custom[provider]
 		seen := make(map[string]bool, len(custom.Models))
+		for _, m := range r.virtuals[provider] {
+			seen[m.ID] = true
+			if !yield(m) {
+				return
+			}
+		}
 		var account modelstore.OpenRouterModels
 		if provider == "openrouter" && len(custom.Models) > 0 {
 			account = r.routerModels()
@@ -355,7 +369,8 @@ func (r Registry) ChatModels(provider string) iter.Seq[catalog.Model] {
 
 func (r Registry) SearchChats(query string) ([]catalog.Model, error) {
 	_, radius := r.radiusModels()
-	if !radius && len(r.Custom) == 0 && len(r.Remote.Snapshot()) == 0 && r.routerModels() == nil {
+	if !radius && len(r.virtuals) == 0 && len(r.Custom) == 0 && len(r.Remote.Snapshot()) == 0 &&
+		r.routerModels() == nil {
 		return catalog.Search("chat", query)
 	}
 	var rows []catalog.Model

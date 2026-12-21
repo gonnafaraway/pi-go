@@ -54,6 +54,7 @@ type Message struct {
 	RawStopReason         string          `json:"rawStopReason,omitempty"`
 	ResponseID            string          `json:"responseId,omitempty"`
 	ResponseModel         string          `json:"responseModel,omitempty"`
+	ThinkingLevel         string          `json:"thinkingLevel,omitempty"`
 	ProviderThinkingLevel string          `json:"providerThinkingLevel,omitempty"`
 	*ShellResult
 	Command            string  `json:"command,omitempty"`

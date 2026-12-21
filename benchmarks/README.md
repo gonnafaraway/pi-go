@@ -25,6 +25,10 @@ The README uses `0b0452d` against Pi 1.10.0, Node.js 22.23.2 and Go 1.26.12 on a
 | Ubuntu (WSL) | Repair | Pi 1.10.0 | 508.37 | 499.74, 502.23, 502.39, 504.77, 505.20, 508.37, 511.32, 512.91, 515.68, 517.30, 531.40 |
 | Ubuntu (WSL) | Repair | pi-go | 306.95 | 299.24, 303.17, 304.65, 306.01, 306.80, 306.95, 307.62, 310.40, 311.61, 312.82, 314.40 |
 
+## Virtual model handoff
+
+Run `node benchmarks/virtual-models.mjs <npm-prefix> <go-binary>` with Pi 1.10.0 installed under the prefix. One isolated extension selects two loopback providers with distinct test credentials. Each CLI starts a session and the other resumes it. Both directions must produce one model selection, three physical replies (fast, deep, fast) and three successive state entries. The provider omits usage to exercise replay of these responses in Pi.
+
 ## MCP configuration compatibility
 
 `TestRegistrationValidation` checks 44 stdio, HTTP, exposure, timeout and OAuth fixtures. With `PI_TEST_PI_NPM` pointing to the Pi 1.10.0 installation directory, run `go test -count=1 -v ./internal/api/integration/external/mcp -run TestRegistrationValidation`. [The reference runner](mcp-config.mjs) passes the same JSON to Pi's `validateMcpServerConfig`. All 44 accept or reject decisions agreed. This test opens no connections. It excludes provider credential delegation, mixed transports and timeouts above the Go limit of 24 hours.

@@ -74,6 +74,9 @@ func (c Client) complete(
 	tools []agent.Tool,
 	delta func(string),
 ) (agent.Message, error) {
+	if c.API == catalog.VirtualAPI {
+		return agent.Message{}, errors.New("virtual model must be routed before streaming")
+	}
 	if c.HTTP == nil {
 		return agent.Message{}, errors.New("missing HTTP client")
 	}

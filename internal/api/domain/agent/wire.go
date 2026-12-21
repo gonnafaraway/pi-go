@@ -13,6 +13,18 @@ func (m *Message) Wire() any {
 		return m.ShellSource
 	}
 	if m.Role == "assistant" {
+		// Pi reads usage.cost when resuming even if the gateway omitted usage.
+		// Preserve missing usage internally for context and truncation estimates.
+		if m.Usage == nil || m.Usage.Cost == nil {
+			wire := *m
+			var usage Usage
+			if m.Usage != nil {
+				usage = *m.Usage
+			}
+			usage.Cost = &Cost{}
+			wire.Usage = &usage
+			m = &wire
+		}
 		for i := range m.Content {
 			b := &m.Content[i]
 			if b.Type == "thinking" && b.Thinking == "" || b.Type == "text" && b.Text == "" {

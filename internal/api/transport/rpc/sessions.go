@@ -78,6 +78,7 @@ func (s *server) sessionCommand(ctx context.Context, r request) (any, error) {
 		return nil, err
 	}
 	history := next.History()
+	next.SetVirtualLookup(chat.VirtualLookup(s.state.Models))
 	saved := next.Selection()
 	fresh := r.Type == "new_session" || r.Type == "switch_session" && len(history) == 0
 	if fresh {

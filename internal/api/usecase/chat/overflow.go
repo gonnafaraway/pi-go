@@ -71,6 +71,9 @@ func (c *Chat) saveAttempt(m agent.Message) error {
 }
 
 func (c *Chat) completeTurn(ctx context.Context, emit func(agent.Event)) (agent.Message, error) {
+	if model, ok := c.model.(interface{ BeginTurn() }); ok {
+		model.BeginTurn()
+	}
 	request := func() (agent.Message, error) {
 		history := c.requestHistory()
 		partial := agent.Message{Role: "assistant", Content: []agent.Block{}, Timestamp: time.Now().UnixMilli()}

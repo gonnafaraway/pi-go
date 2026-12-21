@@ -26,7 +26,10 @@ func registerProviders(ctx context.Context, o *env.Options, w io.Writer, loader 
 	if err != nil {
 		return err
 	}
-	return o.Registry.RegisterProviders(entries)
+	if err := o.Registry.RegisterProviders(entries); err != nil {
+		return err
+	}
+	return o.Registry.RegisterVirtualModels(loader.VirtualModels(o.Extensions))
 }
 
 func loadPackages(ctx context.Context, o *env.Options, w io.Writer) error {

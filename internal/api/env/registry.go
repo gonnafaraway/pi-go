@@ -44,6 +44,7 @@ type credential struct {
 }
 
 type Registry struct {
+	virtuals        map[string][]catalog.Model
 	Remote          *modelstore.Store `json:"-"`
 	dir             string
 	recommendations map[string]string
@@ -74,10 +75,13 @@ func (r Registry) StoredProviders() []string { return slices.Sorted(maps.Keys(r.
 func (r Registry) Has(name string) bool {
 	_, builtIn := providerPresets[name]
 	_, custom := r.Custom[name]
-	return builtIn || custom
+	return builtIn || custom || len(r.virtuals[name]) != 0
 }
 
 func (r Registry) Authenticated(provider string) bool {
+	if r.virtualOnly(provider) {
+		return true
+	}
 	p := providerPresets[provider]
 	if provider == "openrouter" && r.BuiltinEndpoint(provider) {
 		return r.routerKey() != ""
@@ -139,6 +143,12 @@ func expandValue(value string) (string, error) {
 }
 
 func (r Registry) Resolve(provider, id, explicit string) (Endpoint, error) {
+	if id == "" && r.virtualOnly(provider) {
+		id = r.virtuals[provider][0].ID
+	}
+	if r.IsVirtual(provider, id) {
+		return Endpoint{API: catalog.VirtualAPI, Model: id}, nil
+	}
 	preset := providerPresets[provider]
 	custom := r.Custom[provider]
 	if id == "" {

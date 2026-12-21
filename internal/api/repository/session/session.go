@@ -19,6 +19,7 @@ import (
 )
 
 type Log struct {
+	isVirtual      func(provider, id string) bool
 	header         Entry
 	parentSession  string
 	cwd            string

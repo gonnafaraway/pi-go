@@ -8,19 +8,23 @@ func (l *Log) Selection() catalog.Selection {
 	if l == nil {
 		return current
 	}
-	var modelFound, levelFound bool
+	var modelFound, levelFound, changeFound bool
 	for e := range l.ancestors(l.parent) {
 		switch {
 		case !levelFound && e.Type == "thinking_level_change":
 			current.Thinking, levelFound = e.ThinkingLevel, true
-		case !modelFound && e.Type == "model_change":
-			current.Provider, current.ID, modelFound = e.Provider, e.ModelID, true
+		case !changeFound && e.Type == "model_change":
+			changeFound = true
+			if !modelFound || l.isVirtual != nil && l.isVirtual(e.Provider, e.ModelID) {
+				current.Provider, current.ID, modelFound = e.Provider, e.ModelID, true
+			}
 		case !modelFound && e.Type == "message":
-			if m := e.Message; m != nil && m.Role == "assistant" && m.Provider != "" && m.Model != "" {
+			if m := e.Message; m != nil && m.Role == "assistant" && m.Provider != "" && m.Model != "" &&
+				m.API != catalog.VirtualAPI {
 				current.Provider, current.ID, modelFound = m.Provider, m.Model, true
 			}
 		}
-		if modelFound && levelFound {
+		if modelFound && levelFound && (changeFound || l.isVirtual == nil) {
 			break
 		}
 	}

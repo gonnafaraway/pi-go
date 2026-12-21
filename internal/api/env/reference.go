@@ -50,12 +50,21 @@ func (r Registry) modelPool(accept func(string) bool) (modelPool, error) {
 	var models modelPool
 	personal := r.routerModels()
 	overrides := make(map[[2]string]bool)
+	for _, p := range slices.Sorted(maps.Keys(r.virtuals)) {
+		if !accept(p) {
+			continue
+		}
+		for _, m := range r.virtuals[p] {
+			models = append(models, reference(p, m.ID, m.Name, m.Rank))
+			overrides[[2]string{p, m.ID}] = true
+		}
+	}
 	for _, p := range slices.Sorted(maps.Keys(r.Custom)) {
 		if !accept(p) {
 			continue
 		}
 		for _, m := range r.Custom[p].Models {
-			if (m.Type == "" || m.Type == "chat") && personal.Allows(p, m.ID) {
+			if (m.Type == "" || m.Type == "chat") && !overrides[[2]string{p, m.ID}] && personal.Allows(p, m.ID) {
 				models = append(models, reference(p, m.ID, m.Name, m.Rank))
 				overrides[[2]string{p, m.ID}] = true
 			}

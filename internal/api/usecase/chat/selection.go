@@ -17,6 +17,14 @@ type ModelControl interface {
 	SetRetry(bool)
 }
 
+// VirtualLookup lets a journal retain a registered router across physical replies.
+func VirtualLookup(control ModelControl) func(string, string) bool {
+	if models, ok := control.(interface{ IsVirtual(string, string) bool }); ok {
+		return models.IsVirtual
+	}
+	return nil
+}
+
 // CycleTarget finds the next or previous model without changing credentials.
 // Scoped choices can carry a thinking level specific to each model.
 func CycleTarget(control ModelControl, provider, id string, direction int) (catalog.Selection, bool) {
@@ -43,8 +51,8 @@ func cycleIndex(current, count, direction int) int {
 	return (current + 1) % count
 }
 
-// RestoreSelection only changes models on the active provider. Opening an
-// imported transcript must not redirect future prompts to another provider.
+// A journal can restore a local router registered by an active extension.
+// Physical selections stay on the current provider when importing a session.
 func RestoreSelection(
 	control ModelControl,
 	saved, current catalog.Selection,
@@ -53,9 +61,12 @@ func RestoreSelection(
 	if control == nil || saved == (catalog.Selection{}) {
 		return current
 	}
-	if !keepModel && saved.Provider == current.Provider && saved.ID != "" && saved.ID != current.ID {
+	lookup := VirtualLookup(control)
+	registered := lookup != nil && lookup(saved.Provider, saved.ID)
+	if !keepModel && (saved.Provider == current.Provider || registered) &&
+		saved.ID != "" && (saved.ID != current.ID || saved.Provider != current.Provider) {
 		if _, err := control.Select(saved.Provider, saved.ID); err == nil {
-			current.ID = saved.ID
+			current.Provider, current.ID = saved.Provider, saved.ID
 		}
 	}
 	levels := control.Levels()
