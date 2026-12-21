@@ -5,6 +5,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -25,7 +26,7 @@ const trustDialogExtension = `export default pi=>{
   const level=await ctx.ui.select("Select scope",["Deny","Once"]);
   if(level!=="Once")return {trusted:"no"};
   const name=await ctx.ui.input("Enter fixture","name");
-  if(name!=="demo")return {trusted:"no"};
+  if(name!=="демо🌍")return {trusted:"no"};
   return {trusted:await ctx.ui.confirm("Trust fixture","For this run?")?"yes":"no"};
  });
 }`
@@ -39,7 +40,20 @@ func TestTrustDialogChild(t *testing.T) {
 	if ask == nil {
 		t.Fatal("missing terminal")
 	}
-	p := projectTrust(t.Context(), os.Stderr, ask, newExtensionLoader(), tui.StartupUI(os.Stdin, os.Stdout))
+	ui := tui.StartupUI(os.Stdin, os.Stdout)
+	p := projectTrust(
+		t.Context(),
+		os.Stderr,
+		ask,
+		newExtensionLoader(),
+		func(ctx context.Context, method string, fields map[string]any) any {
+			answer := ui(ctx, method, fields)
+			if method == "input" && answer != "демо🌍" {
+				t.Errorf("unexpected terminal input %q", answer)
+			}
+			return answer
+		},
+	)
 	o, err := env.ParseWithPolicy([]string{"--agent-dir", dir, "--offline"}, io.Discard, p)
 	if err != nil || o.Model != "project" {
 		t.Fatal(o.Model, err)
@@ -67,9 +81,16 @@ func TestTrustDialogTerminal(t *testing.T) {
 	defer func() { _ = c.Close() }()
 	chunks := make(chan string, 256)
 	term, err := c.OpenTerminal(ctx, remote.TerminalOptions{
-		CWD: cwd, Argv: []string{exe, "-test.run=^TestTrustDialogChild$"},
-		Env:  map[string]string{"PI_GO_TEST_TRUST_DIR": dir, "TERM": "xterm-256color", "GORACE": "atexit_sleep_ms=0"},
-		Cols: 120, Rows: 25, OnData: func(b []byte, _ int64) {
+		CWD:  cwd,
+		Argv: []string{exe, "-test.run=^TestTrustDialogChild$"},
+		Env: map[string]string{
+			"PI_GO_TEST_TRUST_DIR": dir,
+			"TERM":                 "xterm-256color",
+			"GORACE":               "atexit_sleep_ms=0 log_path=trust-race",
+		},
+		Cols: 120,
+		Rows: 25,
+		OnData: func(b []byte, _ int64) {
 			select {
 			case chunks <- string(b):
 			case <-ctx.Done():
@@ -81,7 +102,7 @@ func TestTrustDialogTerminal(t *testing.T) {
 	}
 	defer func() { _ = term.Close() }()
 	for _, step := range []struct{ title, keys string }{
-		{"Select scope", "\x1b[B\r"}, {"Enter fixture", "demo\r"}, {"Trust fixture", "y"},
+		{"Select scope", "\x1b[B\r"}, {"Enter fixture", "демо🌍\r"}, {"Trust fixture", "y"},
 	} {
 		var received strings.Builder
 		for !strings.Contains(received.String(), step.title) {
@@ -100,7 +121,16 @@ func TestTrustDialogTerminal(t *testing.T) {
 		}
 	}
 	if code, err := term.Wait(ctx); err != nil || code != 0 {
-		t.Fatal(code, err)
+		paths, _ := filepath.Glob("trust-race.*")
+		for _, path := range paths {
+			data, _ := os.ReadFile(path)
+			t.Log(string(data))
+		}
+		var tail strings.Builder
+		for len(chunks) != 0 {
+			tail.WriteString(<-chunks)
+		}
+		t.Fatalf("trust dialog child exited %d (%v): %q", code, err, tail.String())
 	}
 	if trusted, err := env.ProjectTrusted(dir); err != nil || trusted {
 		t.Fatal("temporary decision persisted", trusted, err)

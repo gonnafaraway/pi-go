@@ -136,7 +136,7 @@ func (s *screen) runMCP(action, name string) tea.Cmd {
 		return nil
 	}
 	cmd := &mcpCommand{control: control, ctx: s.ctx, action: action, name: name}
-	return tea.Exec(cmd, func(err error) tea.Msg { return mcpResult{name, action, err} })
+	return terminalExec(cmd, func(err error) tea.Msg { return mcpResult{name, action, err} })
 }
 
 func (s *screen) openMCP(servers []MCPServer) {

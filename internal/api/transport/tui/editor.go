@@ -21,7 +21,7 @@ func (s *screen) externalEditor() tea.Cmd {
 		return nil
 	}
 	s.dismiss()
-	return tea.Exec(cmd, func(err error) tea.Msg { return editorResult{draft, cmd.Text(), err} })
+	return terminalExec(cmd, func(err error) tea.Msg { return editorResult{draft, cmd.Text(), err} })
 }
 
 func (s *screen) editorDone(result editorResult) {

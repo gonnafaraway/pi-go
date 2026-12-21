@@ -82,7 +82,7 @@ func (s *screen) account(action, arg string) tea.Cmd {
 		return nil
 	}
 	cmd := &accountCommand{control: manager, ctx: s.ctx, provider: name, logout: logout, apiKey: apiKey}
-	return tea.Exec(cmd, func(err error) tea.Msg { return accountResult{name, logout, err} })
+	return terminalExec(cmd, func(err error) tea.Msg { return accountResult{name, logout, err} })
 }
 
 func (s *screen) accountDone(result accountResult) {

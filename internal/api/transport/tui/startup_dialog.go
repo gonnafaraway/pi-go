@@ -39,7 +39,9 @@ func StartupUI(in io.Reader, out io.Writer) agent.ExtensionUI {
 		s.setKeys(keys)
 		req := &extensionRequest{method: method, fields: fields, reply: make(chan any, 1)}
 		model := &startupDialog{screen: s, request: req}
-		p := tea.NewProgram(model, tea.WithContext(ctx), tea.WithInput(in), tea.WithOutput(out))
+		input, release := terminalInput(in)
+		defer release()
+		p := tea.NewProgram(model, tea.WithContext(ctx), tea.WithInput(input), tea.WithOutput(out))
 		if _, err := p.Run(); err != nil {
 			return nil
 		}
