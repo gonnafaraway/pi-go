@@ -53,12 +53,12 @@ A native process reduced the time spent starting a session and calling a tool. O
 
 | Task | Environment | Pi 1.10.0 | pi-go | Speedup |
 |---|---|---:|---:|---:|
-| Start, read a file, exit | Windows x64 | 360.58 ms | 40.93 ms | **8.81×** |
-| Start, read a file, exit | Ubuntu x64 under WSL | 246.00 ms | 29.97 ms | **8.21×** |
-| Run a failing Go test, edit, verify | Windows with PowerShell | 2,313.67 ms | 1,949.10 ms | **1.19×** |
-| Run a failing Go test, edit, verify | Ubuntu under WSL with Bash | 506.90 ms | 309.43 ms | **1.64×** |
+| Start, read a file, exit | Windows x64 | 364.75 ms | 40.86 ms | **8.93×** |
+| Start, read a file, exit | Ubuntu x64 under WSL | 250.50 ms | 30.11 ms | **8.32×** |
+| Run a failing Go test, edit, verify | Windows with PowerShell | 2,322.53 ms | 1,977.07 ms | **1.17×** |
+| Run a failing Go test, edit, verify | Ubuntu under WSL with Bash | 505.91 ms | 308.58 ms | **1.64×** |
 
-Medians for `20f34b4`, with **11 fresh processes per CLI** after warm-up on one Ryzen 9 7900X. Both CLIs used the same local server with scripted replies. The runner verified the file contents and test outcomes. These measurements cover startup and tool execution, excluding hosted model latency and answer quality. [All samples, versions and commands](benchmarks/README.md#current-cli-comparison).
+Medians for `c54b329`, with **11 fresh processes per CLI** after warm-up on one Ryzen 9 7900X. Both CLIs used the same local server with scripted replies. The runner verified the file contents and test outcomes. These measurements cover startup and tool execution, excluding hosted model latency and answer quality. [All samples, versions and commands](benchmarks/README.md#current-cli-comparison).
 
 ### Where the Go code got faster
 
