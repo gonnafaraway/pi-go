@@ -44,7 +44,10 @@ func TestSignInAcrossLaunches(t *testing.T) {
 	defer other.Close()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case checkPath:
+		case checkPath, legacyCheckPath:
+			if (mode.Load() == 5) != (r.URL.Path == legacyCheckPath) {
+				t.Error("unexpected check path", r.URL.Path)
+			}
 			if r.Header.Get("Authorization") == "" {
 				if mode.Load() == 4 {
 					http.Redirect(w, r, other.URL+checkPath, http.StatusTemporaryRedirect)
@@ -115,7 +118,10 @@ func TestSignInAcrossLaunches(t *testing.T) {
 	launch("one", "stored", server.URL+"/_p4/")
 	launch("two", "refused", other.URL+"/_p4/")
 	launch("two", "new", server.URL+"/_p4/")
-	if checks.Load() != 5 || posts.Load() != 3 || redirects.Load() != 0 {
+	mode.Store(5)
+	launch("legacy", "new", server.URL+"/_p4/")
+	launch("legacy", "stored", server.URL+"/_p4/")
+	if checks.Load() != 6 || posts.Load() != 4 || redirects.Load() != 0 {
 		t.Fatal(checks.Load(), posts.Load(), redirects.Load())
 	}
 }
@@ -133,6 +139,9 @@ func TestSignInChild(t *testing.T) {
 	result := make(chan error, 1)
 	err := openWindow(os.Getenv("PI_LOGIN_TEST_PROFILE"), false, func(w *window, ctx context.Context) {
 		go func() {
+			if filepath.Base(os.Getenv("PI_LOGIN_TEST_PROFILE")) == "legacy" {
+				w.loginPath = legacyCheckPath
+			}
 			result <- w.signIn(ctx, f, f.origin)
 			w.post(wmClose)
 		}()

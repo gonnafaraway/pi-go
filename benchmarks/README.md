@@ -399,7 +399,7 @@ With `PI_TEST_PI_NPM` pointing to the installation of Pi 1.10.0, run `go test -c
 
 ## Pi Roam command channel
 
-Set `PI_TEST_PI_SOURCE` to the pinned Pi checkout and run `go test -count=1 -v -run 'ClientWith|LocalChannel' ./roam`. The [fixture](roam-channel.mjs) loads Pi's local socket and Windows pipe code directly, using the failed-start validator from its file store. No plugin process or HTTP service is required. The Go client talked to Pi and Pi's client talked to Go on both Windows and Ubuntu.
+Set `PI_TEST_PI_SOURCE` to the pinned Pi checkout and run `go test -count=1 -v -run 'ClientWith|LocalChannel' ./roam`. The [fixture](roam-channel.mjs) loads Pi's local socket and Windows pipe code directly, using the failed-start validator from its file store. No plugin process or HTTP service is required. The Go client talked to Pi and Pi's client talked to Go on both Windows and Ubuntu. Repeat with source revisions `b26feb7` and `e96b9ca9` for the legacy P4 and Pi Roam layouts respectively. The fixture selects the protocol from the checkout.
 
 ## Chord directory interoperability
 

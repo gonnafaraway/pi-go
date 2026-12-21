@@ -17,7 +17,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-func listenLocal(_ context.Context, dir string) (endpoint, error) {
+func (p Protocol) listenLocal(_ context.Context, dir string) (endpoint, error) {
 	info, err := os.Lstat(dir)
 	if err != nil {
 		return endpoint{}, err
@@ -31,7 +31,7 @@ func listenLocal(_ context.Context, dir string) (endpoint, error) {
 		return endpoint{}, err
 	}
 	acl := "D:P(A;;GA;;;" + user.User.Sid.String() + ")"
-	ln, err := winio.ListenPipe(pipeName(dir), &winio.PipeConfig{
+	ln, err := winio.ListenPipe(p.pipeName(dir), &winio.PipeConfig{
 		SecurityDescriptor: acl, InputBufferSize: 64 << 10, OutputBufferSize: 64 << 10,
 	})
 	if err != nil {
@@ -56,7 +56,7 @@ func listenLocal(_ context.Context, dir string) (endpoint, error) {
 		if _, err := hex.DecodeString(nonce); err != nil {
 			return false
 		}
-		_, err := fmt.Fprintln(conn, proof(key, nonce))
+		_, err := fmt.Fprintln(conn, p.proof(key, nonce))
 		return err == nil
 	}}, nil
 }

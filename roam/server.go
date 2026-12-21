@@ -19,6 +19,7 @@ type Command func(context.Context, json.RawMessage) (json.RawMessage, error)
 // Server serves the control channel of a Pi Roam host. Only commands in
 // Commands are exposed. The host owns the HTTP service and its login policy.
 type Server struct {
+	Protocol Protocol
 	Status   func(context.Context) Status
 	Commands map[string]Command
 }
@@ -38,7 +39,7 @@ func (s Server) Serve(ctx context.Context, dir string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	ep, err := listenLocal(ctx, dir)
+	ep, err := s.Protocol.listenLocal(ctx, dir)
 	if err != nil {
 		return err
 	}

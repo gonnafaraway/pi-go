@@ -17,7 +17,10 @@ import (
 //go:embed signin.js
 var signInScript string
 
-const checkPath = "/_p4/signed-in"
+const (
+	checkPath       = "/_pi-roam/signed-in"
+	legacyCheckPath = "/_p4/signed-in"
+)
 
 type localPi interface {
 	Origin(context.Context) (string, error)
@@ -114,6 +117,7 @@ func (w *window) signIn(ctx context.Context, client localPi, origin string) erro
 
 type browserRequest struct {
 	Origin  string `json:"origin"`
+	Check   string `json:"check"`
 	Address string `json:"address,omitempty"`
 	Token   string `json:"token,omitempty"`
 	ID      string `json:"id"`
@@ -125,6 +129,7 @@ type browserRequest struct {
 func (w *window) evaluate(parent context.Context, req browserRequest) string {
 	ctx, cancel := context.WithTimeout(parent, 10*time.Second)
 	defer cancel()
+	req.Check = w.loginPath
 	req.ID = rand.Text()
 	data, err := json.Marshal(req)
 	if err != nil {
@@ -153,8 +158,8 @@ func (w *window) evaluate(parent context.Context, req browserRequest) string {
 			w.documents = documentPolicy{}
 			run()
 		}
-		w.documents = documentPolicy{origin: req.Origin, login: true}
-		w.browser.Navigate(req.Origin + checkPath)
+		w.documents = documentPolicy{origin: req.Origin, loginPath: req.Check}
+		w.browser.Navigate(req.Origin + req.Check)
 	})
 	select {
 	case answer := <-result:

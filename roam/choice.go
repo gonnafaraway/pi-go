@@ -11,8 +11,25 @@ import (
 	"strings"
 )
 
+// Protocol selects a single channel and profile. A failed identity check
+// never triggers a retry against a different protocol.
+type Protocol uint8
+
+const (
+	PiRoam Protocol = iota
+	LegacyP4
+)
+
+func (p Protocol) String() string {
+	if p == LegacyP4 {
+		return "p4"
+	}
+	return "pi-roam"
+}
+
 type Client struct {
-	Dir string
+	Dir      string
+	Protocol Protocol
 }
 
 var (
@@ -43,7 +60,12 @@ func dataRoot(home string) string {
 // form. A named profile and an explicit directory are mutually exclusive.
 func Choose(args []string) (Client, error) {
 	var name, dir string
+	var protocol Protocol
 	for i := 0; i < len(args); i++ {
+		if args[i] == "--legacy-p4" {
+			protocol = LegacyP4
+			continue
+		}
 		key, value, found := strings.Cut(args[i], "=")
 		if key != "--pi" && key != "--dir" {
 			continue
@@ -77,7 +99,7 @@ func Choose(args []string) (Client, error) {
 			})
 		}
 		absolute, err := filepath.Abs(dir)
-		return Client{Dir: absolute}, err
+		return Client{Dir: absolute, Protocol: protocol}, err
 	}
 	if name == "" {
 		name = "default"
@@ -89,5 +111,5 @@ func Choose(args []string) (Client, error) {
 	if err != nil {
 		return Client{}, err
 	}
-	return Client{Dir: filepath.Join(dataRoot(home), "pis", name)}, nil
+	return Client{Dir: filepath.Join(dataRoot(home), "pis", name), Protocol: protocol}, nil
 }

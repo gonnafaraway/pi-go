@@ -44,7 +44,7 @@ func socketPath(ctx context.Context, dir string) (string, *os.File, error) {
 	return path, nil, nil
 }
 
-func dial(ctx context.Context, dir string) (net.Conn, error) {
+func (Protocol) dial(ctx context.Context, dir string) (net.Conn, error) {
 	path, folder, err := socketPath(ctx, dir)
 	if err != nil {
 		return nil, err
@@ -55,7 +55,7 @@ func dial(ctx context.Context, dir string) (net.Conn, error) {
 	return (&net.Dialer{}).DialContext(ctx, "unix", path)
 }
 
-func listenLocal(ctx context.Context, dir string) (endpoint, error) {
+func (Protocol) listenLocal(ctx context.Context, dir string) (endpoint, error) {
 	info, err := os.Lstat(dir)
 	if err != nil {
 		return endpoint{}, err
@@ -89,4 +89,4 @@ func listenLocal(ctx context.Context, dir string) (endpoint, error) {
 }
 
 // POSIX Pi Roam relies on the socket's private data directory.
-func verify(string, net.Conn, *bufio.Scanner) error { return nil }
+func (Protocol) verify(string, net.Conn, *bufio.Scanner) error { return nil }

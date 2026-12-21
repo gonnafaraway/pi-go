@@ -64,11 +64,11 @@ func (c Client) ask(parent context.Context, request string) (reply, error) {
 	ctx, cancel := context.WithTimeout(parent, 5*time.Second)
 	defer cancel()
 	for attempt := 0; attempt < 2; attempt++ {
-		conn, err := dial(ctx, c.Dir)
+		conn, err := c.Protocol.dial(ctx, c.Dir)
 		if err != nil {
 			return reply{}, err
 		}
-		answer, err := exchange(ctx, conn, c.Dir, request)
+		answer, err := c.Protocol.exchange(ctx, conn, c.Dir, request)
 		if ctx.Err() != nil {
 			return reply{}, ctx.Err()
 		}
@@ -80,13 +80,13 @@ func (c Client) ask(parent context.Context, request string) (reply, error) {
 	return reply{}, ErrUnproven
 }
 
-func exchange(ctx context.Context, conn net.Conn, dir, request string) (reply, error) {
+func (p Protocol) exchange(ctx context.Context, conn net.Conn, dir, request string) (reply, error) {
 	defer func() { _ = conn.Close() }()
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	defer stop()
 	scan := bufio.NewScanner(conn)
 	scan.Buffer(nil, 1<<20)
-	if err := verify(dir, conn, scan); err != nil {
+	if err := p.verify(dir, conn, scan); err != nil {
 		return reply{}, err
 	}
 	if _, err := io.WriteString(conn, request+"\n"); err != nil {

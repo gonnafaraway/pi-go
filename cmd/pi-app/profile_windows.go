@@ -9,13 +9,15 @@ import (
 	"unicode/utf8"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/gonnafaraway/pi-go/roam"
 )
 
-func profileName(key string) (string, error) {
+func profileName(key string, protocol roam.Protocol) (string, error) {
 	if !utf8.ValidString(key) {
 		return "", errors.New("invalid Pi profile key")
 	}
-	digest := sha256.Sum256([]byte("p4:" + key))
+	digest := sha256.Sum256([]byte(protocol.String() + ":" + key))
 	return hex.EncodeToString(digest[:]), nil
 }
 

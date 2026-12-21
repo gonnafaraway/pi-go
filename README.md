@@ -128,8 +128,8 @@ These checks cover the `main` branch. For the features in the latest tagged buil
 | [Process pipes](docs/guide.md#process-pipes) | Pi's original client round-tripped **5 MiB** of binary input on Windows and Linux with separate stderr, ordered EOF and cancellation. |
 | [Persistent terminals](docs/guide.md#interactive-terminals) | Pi's client reconnected after daemon exit on **Windows and Linux**. Two readers followed the same process, with up to **4 MiB** of replay per terminal. |
 | [Terminal](docs/guide.md) | **90 keybinding actions**, drag-to-copy, a draggable scrollbar, clickable Markdown links and file previews with all **62 path-to-language mappings** from Pi. |
-| [Pi Roam commands](benchmarks/roam-channel.mjs) | **4 client/server pairings** tested the Go and TypeScript implementations in both directions on Windows and Ubuntu, including plugin errors and unknown commands. |
-| [Pi Roam for Windows](docs/guide.md) | **9 WebView2 launches** across two isolated profiles tested saved sign-in, renewal, denied links and redirects. |
+| [Pi Roam commands](benchmarks/roam-channel.mjs) | **8 client/server pairings** tested Go against both the current Pi Roam and legacy P4 protocols in both directions on Windows and Ubuntu, including plugin errors and unknown commands. |
+| [Pi Roam for Windows](docs/guide.md) | **11 WebView2 launches** across three isolated profiles tested saved sign-in, renewal, denied links and redirects. |
 | [Live task progress](durable/progress_test.go) | **3 transient updates** from a model and tool reached the listener. A failing listener produced one report. No streamed content or receipt appeared in telemetry or conversation history. |
 | [Durable tasks](docs/guide.md#durable-go-sdk) | [1,000 suspended conversations](durable/scheduler_test.go) held **0 active workers**. One matching signal resumed one conversation. Both SQLite and JSONL restored [versioned tasks](durable/tasks_test.go) and [interrupted tools](durable/tool_state_test.go) with **1 original execution** and **1 receipt lookup** per store. |
 

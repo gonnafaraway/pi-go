@@ -1,13 +1,14 @@
 // Exercise Pi Roam's real socket, pipe handshake and messages without launching
 // plugins. Only the status validator is needed from the application file store.
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { registerHooks, stripTypeScriptTypes } from "node:module";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const [checkout, dir, mode] = process.argv.slice(2);
 const file = p => pathToFileURL(resolve(checkout, p)).href;
-const source = readFileSync(resolve(checkout, "apps/p4/src/files.ts"), "utf8");
+const app = existsSync(resolve(checkout, "apps/roam/src/local-socket.ts")) ? "apps/roam" : "apps/p4";
+const source = readFileSync(resolve(checkout, app, "src/files.ts"), "utf8");
 const check = source.match(/export function isFailedStarts[^]*?\n\}/)?.[0];
 if (!check) throw new Error("Missing Pi Roam failed-start validator");
 const modules = new Map([
@@ -21,7 +22,7 @@ registerHooks({
         return modules.has(id) ? {url: modules.get(id), shortCircuit: true} : next(id, context);
     }
 });
-const { takeSocket, serverSocket, askServer } = await import(file("apps/p4/src/local-socket.ts"));
+const { takeSocket, serverSocket, askServer } = await import(file(app + "/src/local-socket.ts"));
 const { BACKGROUND_CONTEXT } = await import("@earendil-works/chord/context");
 if (mode === "client") {
     const calls = [{kind:"status"}, {kind:"command",name:"echo",args:{label:"мир"}},

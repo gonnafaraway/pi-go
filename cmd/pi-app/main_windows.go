@@ -39,12 +39,15 @@ func run(client roam.Client) error {
 	if err != nil {
 		return err
 	}
-	profile, err := profileName(strings.ToUpper(client.Dir))
+	profile, err := profileName(strings.ToUpper(client.Dir), client.Protocol)
 	if err != nil {
 		return err
 	}
 	dir := filepath.Join(cache, "pi-go", "roam", profile)
 	return openWindow(dir, true, func(w *window, ctx context.Context) {
+		if client.Protocol == roam.LegacyP4 {
+			w.loginPath = legacyCheckPath
+		}
 		w.startLogin(ctx, client)
 	})
 }
@@ -57,7 +60,7 @@ func openWindow(profile string, visible bool, ready func(*window, context.Contex
 		return err
 	}
 	defer windows.CoUninitialize()
-	w := &window{actions: make(chan func(), 1)}
+	w := &window{loginPath: checkPath, actions: make(chan func(), 1)}
 	if err := w.create(); err != nil {
 		return err
 	}

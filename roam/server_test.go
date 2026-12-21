@@ -24,6 +24,20 @@ func privateDataDir(t *testing.T) string {
 	return dir
 }
 
+func upstreamClient(t *testing.T) Client {
+	t.Helper()
+	client := Client{Dir: privateDataDir(t)}
+	if _, err := os.Stat(
+		filepath.Join(os.Getenv("PI_TEST_PI_SOURCE"), "apps", "roam", "src", "local-socket.ts"),
+	); errors.Is(
+		err,
+		os.ErrNotExist,
+	) {
+		client.Protocol = LegacyP4
+	}
+	return client
+}
+
 func channelTest(t *testing.T, dir, mode string) *exec.Cmd {
 	t.Helper()
 	root := os.Getenv("PI_TEST_PI_SOURCE")
@@ -37,7 +51,7 @@ func channelTest(t *testing.T, dir, mode string) *exec.Cmd {
 }
 
 func TestGoClientWithPiRoam(t *testing.T) {
-	c := Client{Dir: privateDataDir(t)}
+	c := upstreamClient(t)
 	cmd := channelTest(t, c.Dir, "server")
 	in, err := cmd.StdinPipe()
 	if err != nil {
@@ -120,6 +134,7 @@ func runChannel(t *testing.T, c Client) func() {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	server := Server{
+		Protocol: c.Protocol,
 		Status: func(context.Context) Status {
 			return Status{Kind: "running", Version: "test", StartedAt: 123, Port: 4321}
 		},
@@ -163,7 +178,7 @@ func TestLocalChannel(t *testing.T) {
 		func() {
 			stop := runChannel(t, c)
 			defer stop()
-			if ln, err := listenLocal(t.Context(), c.Dir); err == nil {
+			if ln, err := c.Protocol.listenLocal(t.Context(), c.Dir); err == nil {
 				_ = ln.Close()
 				ln.release()
 				t.Fatal("another listener replaced the owner")
@@ -177,7 +192,7 @@ func TestLocalChannel(t *testing.T) {
 }
 
 func TestPiRoamClientWithGo(t *testing.T) {
-	c := Client{Dir: privateDataDir(t)}
+	c := upstreamClient(t)
 	cmd := channelTest(t, c.Dir, "client")
 	stop := runChannel(t, c)
 	defer stop()

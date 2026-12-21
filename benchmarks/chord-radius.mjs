@@ -1,5 +1,5 @@
 // Use Pi Roam's own Radius adapter against the loopback server started by Go.
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -8,13 +8,14 @@ const [checkout, gateway] = process.argv.slice(2);
 const file = path => pathToFileURL(resolve(checkout, path)).href;
 registerHooks({
     resolve(id, context, next) {
-        if (id === "@earendil-works/p4/v1/server") {
+        if (id === "@earendil-works/p4/v1/server" || id === "@earendil-works/pi-roam/v1/server") {
             return { url: file("packages/chord/src/sync/remote.ts"), shortCircuit: true };
         }
         return next(id, context);
     },
 });
-const { RadiusSyncRemote } = await import(file("apps/p4/plugins/backup/radius-remote.ts"));
+const app = existsSync(resolve(checkout, "apps/roam/plugins/backup/radius-remote.ts")) ? "apps/roam" : "apps/p4";
+const { RadiusSyncRemote } = await import(file(app + "/plugins/backup/radius-remote.ts"));
 let serial = 0;
 const remote = new RadiusSyncRemote(async () => ({
     gateway, serverId: "test server", token: "fixture-" + ++serial,

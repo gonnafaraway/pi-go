@@ -57,6 +57,7 @@ type message struct {
 
 type window struct {
 	documents documentPolicy
+	loginPath string
 	handle    uintptr
 	browser   *edge.Chromium
 	actions   chan func()

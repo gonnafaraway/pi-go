@@ -5,15 +5,21 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/gonnafaraway/pi-go/roam"
 )
 
 func TestProfileName(t *testing.T) {
 	// Pi.Core.Tests/PiProfileTests.cs in the original Windows application.
-	got, err := profileName(`C:\Users\ck\.pi\p4\default`)
+	current, err := profileName(`C:\Users\ck\AppData\Local\Pi\pis\default`, roam.PiRoam)
+	if err != nil || current != "1fdbefa1530b2b65fde570adf6bcf1f953fe4cde16eff62a8735c6952c351599" {
+		t.Fatal(current, err)
+	}
+	got, err := profileName(`C:\Users\ck\.pi\p4\default`, roam.LegacyP4)
 	if err != nil || got != "75e4f6923b84a9aafad2ff0ad62ceba0b1e85c2c69582b9491b96a899362b97e" {
 		t.Fatal(got, err)
 	}
-	if _, err := profileName("\xff"); err == nil {
+	if _, err := profileName("\xff", roam.PiRoam); err == nil {
 		t.Fatal("accepted invalid UTF-8")
 	}
 }

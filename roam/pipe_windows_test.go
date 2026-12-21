@@ -17,14 +17,27 @@ import (
 
 // Generated with the original local-pipe.ts implementation from b26feb7.
 func TestPiPipeFixture(t *testing.T) {
-	if got := pipeName(`C:\Users\Тест\Pi\pis\default`); got != `\\.\pipe\p4-8aef66718c7436be2372b09ce146844a` {
+	if got := LegacyP4.pipeName(`C:\Users\Тест\Pi\pis\default`); got != `\\.\pipe\p4-8aef66718c7436be2372b09ce146844a` {
 		t.Fatal(got)
 	}
-	if got := proof(
+	if got := LegacyP4.proof(
 		[]byte(strings.Repeat("ef", 32)),
 		strings.Repeat("ab", 16),
 	); got != "f15a43aac93e97db19d8dfc5bb80f7029bc2830db8600e1aaeb53075f5b4711c" {
 		t.Fatal("incompatible proof")
+	}
+}
+
+func TestRoamChannelFixture(t *testing.T) {
+	// Pi.Core.Tests/LocalPiChannelTests.cs at e96b9ca9.
+	for _, dir := range []string{`C:\Users\Ann\AppData\Local\Pi\pis\default`, `c:\users\ann\appdata\local\pi\pis\DEFAULT`} {
+		if name := PiRoam.pipeName(dir); name != `\\.\pipe\pi-roam-8fdd03cec1a75aba3896a42cbe2085e2` {
+			t.Fatal(name)
+		}
+	}
+	got := PiRoam.proof([]byte(strings.Repeat("a", 64)), "00112233445566778899aabbccddeeff")
+	if got != "94463ca6f8b6f20b1276af294b43b048027b198b48917df0b3b34785e7febc52" {
+		t.Fatal("wrong Pi Roam channel proof")
 	}
 }
 
@@ -34,7 +47,7 @@ func TestPiPipeOwnerLink(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "server.key"), key, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	ln, err := winio.ListenPipe(pipeName(dir), nil)
+	ln, err := winio.ListenPipe(PiRoam.pipeName(dir), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +96,7 @@ func answerPipe(c net.Conn, i int, key []byte, link string) error {
 		}
 		return nil
 	}
-	if _, err := fmt.Fprintln(c, proof(key, r.Text())); err != nil {
+	if _, err := fmt.Fprintln(c, PiRoam.proof(key, r.Text())); err != nil {
 		return err
 	}
 	if !r.Scan() {

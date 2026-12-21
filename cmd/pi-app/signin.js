@@ -1,6 +1,6 @@
-async ({ origin, address, token, id }) => {
+async ({ origin, address, token, id, check }) => {
   const reply = (status) => window.chrome.webview.postMessage(id + ":" + status);
-  if (window !== window.top || location.origin !== origin || location.pathname !== "/_p4/signed-in") {
+  if (window !== window.top || location.origin !== origin || location.pathname !== check) {
     return reply("failed");
   }
   const key = "pi.sign-in";
@@ -9,7 +9,7 @@ async ({ origin, address, token, id }) => {
     if (!address) {
       const current = localStorage.getItem(key);
       if (current === null) return reply("none");
-      const response = await fetch(origin + "/_p4/signed-in", {
+      const response = await fetch(origin + check, {
         ...request,
         headers: { authorization: "Bearer " + current },
       });

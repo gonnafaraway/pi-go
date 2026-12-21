@@ -26,6 +26,17 @@ func TestChoose(t *testing.T) {
 	}
 }
 
+func TestLegacyProfileIsExplicit(t *testing.T) {
+	modern, err := Choose([]string{"--pi", "demo"})
+	if err != nil || modern.Protocol != PiRoam {
+		t.Fatal(modern, err)
+	}
+	old, err := Choose([]string{"--legacy-p4", "--dir", modern.Dir})
+	if err != nil || old.Dir != modern.Dir || old.Protocol != LegacyP4 {
+		t.Fatal(old, err)
+	}
+}
+
 func TestOwnerLinkIsLocal(t *testing.T) {
 	const origin = "http://127.0.0.1:1234"
 	for _, prefix := range []string{"/_p4/", "/_pi-roam/"} {

@@ -8,8 +8,8 @@ import (
 )
 
 type documentPolicy struct {
-	origin string
-	login  bool
+	origin    string
+	loginPath string
 }
 
 // While signing in, only the check document may load. Once connected,
@@ -22,7 +22,10 @@ func (p documentPolicy) allows(address string) bool {
 	if err != nil || p.origin == "" || u.User != nil || !strings.EqualFold(u.Scheme+"://"+u.Host, p.origin) {
 		return false
 	}
-	return p.login == (u.EscapedPath() == checkPath)
+	if p.loginPath != "" {
+		return u.EscapedPath() == p.loginPath && u.RawQuery == "" && !u.ForceQuery && u.Fragment == ""
+	}
+	return u.Path != checkPath && u.Path != legacyCheckPath
 }
 
 func (w *window) restrictDocuments() {
