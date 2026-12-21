@@ -347,6 +347,12 @@ These figures cover the in-memory stages only. Reading JSONL from disk, decoding
 
 The Node benchmark uses the published agent SDK for the loop and the source checkout for Chord. Results are per operation. They do not establish an end-to-end speedup.
 
+## Release recovery
+
+Point `PI_TEST_RELEASE_DIR` at a folder with all six archives and `SHA256SUMS`, set `PI_TEST_RELEASE_TAG` to their tag and run `go test -count=1 -run 'TestRelease|TestRollback' ./internal/api/integration/local/packages`. The host archive supplies disposable copies for four cases. A partial set rolls back, a missing executable returns, an unexpectedly modified backup blocks all changes, and a complete set stays installed. Each recovery is repeated to check that it is safe to retry. A separate child process exits with the lock held. The next updater can acquire the same lock.
+
+The Windows CLI was also tested without GitHub CLI on PATH. An interrupted upgrade between two locally built versions restored the prior SHA-256 values for both `pi.exe` and `pi-env.exe`. A second check launched the verified `pi.exe.previous` directly with `update --release` after the CLI name went missing. This simulates interrupted file replacement. Physical disk failure was not tested.
+
 ## Model profile overrides
 
 With `PI_TEST_PI_NPM` pointing to Pi 1.10.0, run `go test -count=1 -v -run 'Test(ModelOverrides|BuiltinAndExtensionOverrides)' ./internal/api/env`. The [reference composer](model-overrides.mjs) and Go agreed on eight configured models for names, reasoning flags, thinking levels, compatibility fields, input types, prices and output and context limits. Separate assertions check header isolation, catalog search, immutable defaults and precedence over an extension.

@@ -57,6 +57,7 @@ func TestReleaseArchives(t *testing.T) {
 				if got, err := r.installed(folder, true); err != nil || !slices.Equal(got, r.commands()) {
 					t.Fatal(got, err)
 				}
+				testBundleRecovery(t, r, folder)
 				companion := filepath.Join(folder, r.commands()[0])
 				if err := os.Remove(companion); err != nil {
 					t.Fatal(err)

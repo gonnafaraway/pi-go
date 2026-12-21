@@ -44,11 +44,14 @@ func (r release) installed(dir string, withTools bool) ([]string, error) {
 }
 
 func (r release) install(ctx context.Context, stage, dir string, withTools bool) ([]string, error) {
-	lock := filepath.Join(dir, ".pi-installing")
-	if err := os.Mkdir(lock, 0o700); err != nil {
-		return nil, fmt.Errorf("lock release directory: %w", err)
+	lock, err := lockRelease(dir)
+	if err != nil {
+		return nil, err
 	}
-	defer func() { _ = os.Remove(lock) }()
+	defer func() { _ = lock.Close() }()
+	if err := r.recoverBundle(dir); err != nil {
+		return nil, err
+	}
 	commands, err := r.installed(dir, withTools)
 	if err != nil {
 		return nil, err
@@ -62,10 +65,16 @@ func (r release) install(ctx context.Context, stage, dir string, withTools bool)
 	if r.platform != "windows" && len(commands) == 1 {
 		return commands, os.Rename(filepath.Join(stage, r.binary()), filepath.Join(dir, r.binary()))
 	}
-	if err := r.replaceBundle(stage, dir, commands); err != nil {
+	if err := recordBundle(dir, stage, commands); err != nil {
 		return nil, err
 	}
-	return commands, nil
+	if err := ctx.Err(); err != nil {
+		return nil, errors.Join(err, finishBundle(dir))
+	}
+	if err := r.replaceBundle(stage, dir, commands); err != nil {
+		return nil, errors.Join(err, r.recoverBundle(dir))
+	}
+	return commands, finishBundle(dir)
 }
 
 func (r release) replaceBundle(stage, dir string, commands []string) error {
@@ -112,6 +121,10 @@ func (r release) replace(next, exe string) error {
 		return err
 	}
 	if err := os.Rename(link, backup); err != nil {
+		return err
+	}
+	// Persist the rollback link before switching the installed name.
+	if err := syncInstallDir(filepath.Dir(exe)); err != nil {
 		return err
 	}
 	return os.Rename(next, exe)

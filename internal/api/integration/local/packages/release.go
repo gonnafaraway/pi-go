@@ -66,6 +66,31 @@ func UpdateRelease(ctx context.Context, force, withTools bool, out, stderr io.Wr
 	if err != nil {
 		return err
 	}
+	r := release{platform: runtime.GOOS, arch: runtime.GOARCH}
+	dir := filepath.Dir(exe)
+	if filepath.Base(exe) != r.binary() && filepath.Base(exe) != r.binary()+".previous" {
+		return fmt.Errorf("expected executable named %s", r.binary())
+	}
+	if _, err := os.Lstat(filepath.Join(dir, releaseJournal)); err == nil {
+		lock, err := lockRelease(dir)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = lock.Close() }()
+		if err := r.recoverBundle(dir); err != nil {
+			return err
+		}
+		_, err = fmt.Fprintln(
+			out,
+			"Recovered an interrupted update. Run pi update --release again to check for updates.",
+		)
+		return err
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if filepath.Base(exe) != r.binary() {
+		return errors.New("no interrupted update to recover")
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return err
@@ -80,7 +105,7 @@ func UpdateRelease(ctx context.Context, force, withTools bool, out, stderr io.Wr
 	if err != nil {
 		return fmt.Errorf("resolve latest release with GitHub CLI: %w", err)
 	}
-	r := release{tag: strings.TrimSpace(string(raw)), platform: runtime.GOOS, arch: runtime.GOARCH}
+	r.tag = strings.TrimSpace(string(raw))
 	install, err := checkRelease(version.Current(), r.tag, force)
 	if err != nil {
 		return err
@@ -88,9 +113,6 @@ func UpdateRelease(ctx context.Context, force, withTools bool, out, stderr io.Wr
 	if !install {
 		_, err = fmt.Fprintln(out, "Already running pi-go", r.tag)
 		return err
-	}
-	if filepath.Base(exe) != r.binary() {
-		return fmt.Errorf("expected executable named %s", r.binary())
 	}
 	stage, err := os.MkdirTemp(filepath.Dir(exe), ".pi-update-")
 	if err != nil {
