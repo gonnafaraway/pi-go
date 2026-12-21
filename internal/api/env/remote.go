@@ -15,27 +15,64 @@ import (
 
 // RefreshModels checks public metadata and the configured account catalogs.
 func (r Registry) RefreshModels(ctx context.Context) error {
-	return r.refreshModels(ctx, false)
+	return r.refreshModels(ctx, providerPriority[:], false)
 }
 
 func (r Registry) RefreshModelsNow(ctx context.Context) error {
-	return r.refreshModels(ctx, true)
+	return r.refreshModels(ctx, providerPriority[:], true)
 }
 
-func (r Registry) refreshModels(ctx context.Context, force bool) error {
+// DiscoverRadius runs before automatic selection, when an authenticated
+// gateway may be the first usable provider. A pinned choice never waits on it.
+func (o *Options) DiscoverRadius(ctx context.Context) error {
+	r := o.Registry
+	if o.Offline || o.Model != "" || o.Patterns != "" || o.Key != "" || o.API != "" || o.BaseURL != "" ||
+		(o.Provider != "" && o.Provider != "radius") || !r.BuiltinEndpoint("radius") || !r.Authenticated("radius") {
+		return nil
+	}
+	if o.Provider == "" {
+		for _, p := range providerPriority {
+			if p == "radius" {
+				break
+			}
+			if r.Authenticated(p) && r.defaultChat(p) != "" {
+				return nil
+			}
+		}
+	}
+	o.radiusDiscovered = true
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	return r.refreshModels(ctx, []string{"radius"}, false)
+}
+
+// RefreshBackground skips the foreground request already made for this run.
+func (o Options) RefreshBackground(ctx context.Context) error {
+	providers := providerPriority[:]
+	if o.radiusDiscovered {
+		providers = slices.DeleteFunc(slices.Clone(providers), func(p string) bool { return p == "radius" })
+	}
+	return o.Registry.refreshModels(ctx, providers, false)
+}
+
+func (r Registry) refreshModels(ctx context.Context, candidates []string, force bool) error {
 	if r.Remote == nil {
 		return nil
 	}
 	var providers []string
 	opts := modelstore.RefreshOptions{OpenRouter: r.routerProfile(), Force: force}
 	var radiusErr error
-	for _, p := range providerPriority {
+	for _, p := range candidates {
 		if !r.BuiltinEndpoint(p) || !r.Authenticated(p) {
+			if p == "radius" {
+				r.Remote.ClearRadiusDefault()
+			}
 			continue
 		}
 		if p == "radius" {
 			endpoint, err := r.Resolve(p, providerPresets[p].Model, "")
 			if err != nil {
+				r.Remote.ClearRadiusDefault()
 				radiusErr = err
 				continue
 			}

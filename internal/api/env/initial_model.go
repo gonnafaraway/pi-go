@@ -55,22 +55,28 @@ var providerPriority = [...]string{
 	"xiaomi-token-plan-sgp",
 }
 
+func (r Registry) defaultChat(provider string) string {
+	if id := r.recommended(provider); id != "" {
+		return id
+	}
+	id := providerPresets[provider].Model
+	// Pi defers the Ultra fallback until its preferred model is available.
+	if provider == "google-ai-ultra" {
+		id = "gemini-helium"
+	}
+	if _, ok := r.LookupChat(provider, id); ok {
+		return id
+	}
+	return ""
+}
+
 func (r Registry) initialModel() catalog.Selection {
 	var fallback catalog.Selection
 	for _, provider := range providerPriority {
 		if !r.Authenticated(provider) {
 			continue
 		}
-		id := providerPresets[provider].Model
-		// The upstream Ultra recommendation is missing from the bundled catalog.
-		// Leave the provider in the fallback pool until the model is available.
-		if provider == "google-ai-ultra" {
-			id = "gemini-helium"
-		}
-		if recommended := r.recommended(provider); recommended != "" {
-			return catalog.Selection{Provider: provider, ID: recommended}
-		}
-		if _, ok := r.LookupChat(provider, id); ok {
+		if id := r.defaultChat(provider); id != "" {
 			return catalog.Selection{Provider: provider, ID: id}
 		}
 		if fallback.Provider == "" {

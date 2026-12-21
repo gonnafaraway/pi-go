@@ -34,6 +34,33 @@ func (s *Store) Radius(origin string) ([]catalog.Model, bool) {
 	return e.Models, true
 }
 
+// RadiusDefault is ephemeral. A disk catalog may have been written for a
+// different account even when the gateway URL is unchanged.
+func (s *Store) RadiusDefault(origin string) string {
+	if s == nil || origin == "" {
+		return ""
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	e := s.entries["radius"]
+	if e.Source != origin {
+		return ""
+	}
+	return e.radiusDefault
+}
+
+func (s *Store) ClearRadiusDefault() {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if old, ok := s.entries["radius"]; ok {
+		old.radiusDefault = ""
+		s.entries["radius"] = old
+	}
+}
+
 func (s *Store) fetchRadius(ctx context.Context, p RadiusProfile) (entry, error) {
 	origin, err := oauth.ParseRadiusOrigin(p.Origin)
 	if err != nil || origin != p.Origin {
@@ -67,22 +94,25 @@ func (s *Store) fetchRadius(ctx context.Context, p RadiusProfile) (entry, error)
 	if err != nil {
 		return entry{}, err
 	}
-	models, err := parseRadius(raw)
+	result, err := parseRadius(raw)
 	if err != nil {
 		return entry{}, err
 	}
-	return entry{Source: origin, Models: models, CheckedAt: time.Now().UnixMilli()}, nil
+	result.Source = origin
+	result.CheckedAt = time.Now().UnixMilli()
+	return result, nil
 }
 
-func parseRadius(data []byte) ([]catalog.Model, error) {
+func parseRadius(data []byte) (entry, error) {
 	var config struct {
-		BaseURL   string            `json:"baseUrl"`
-		Models    []json.RawMessage `json:"models"`
-		Decisions []json.RawMessage `json:"decision"`
-		Images    []json.RawMessage `json:"images"`
+		BaseURL      string            `json:"baseUrl"`
+		DefaultModel json.RawMessage   `json:"defaultModel"`
+		Models       []json.RawMessage `json:"models"`
+		Decisions    []json.RawMessage `json:"decision"`
+		Images       []json.RawMessage `json:"images"`
 	}
 	if json.Unmarshal(data, &config) != nil || config.BaseURL == "" || config.Models == nil {
-		return nil, errors.New("invalid Radius catalog")
+		return entry{}, errors.New("invalid Radius catalog")
 	}
 	// The gateway's baseUrl, authorization headers and API overrides are never
 	// trusted as routing instructions. Only the selected issuer can receive a key.
@@ -104,9 +134,19 @@ func parseRadius(data []byte) ([]catalog.Model, error) {
 	}
 	models = sanitize("radius", models)
 	if len(models) == 0 && len(config.Models)+len(config.Decisions)+len(config.Images) > 0 {
-		return nil, errors.New("no usable models in Radius catalog")
+		return entry{}, errors.New("no usable models in Radius catalog")
 	}
-	return models, nil
+	result := entry{Models: models}
+	var id string
+	if json.Unmarshal(config.DefaultModel, &id) == nil && id != "" {
+		for _, m := range models {
+			if m.Type == "chat" && m.ID == id {
+				result.radiusDefault = id
+				break
+			}
+		}
+	}
+	return result, nil
 }
 
 func radiusModel(raw json.RawMessage, kind, api string) (catalog.Model, bool) {

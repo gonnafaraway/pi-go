@@ -106,7 +106,7 @@ These checks cover the `main` branch. For the features in the latest tagged buil
 | Area | Verified behavior |
 |---|---|
 | [Release recovery](docs/guide.md) | **4 interruption scenarios** passed on both Windows and Linux. An offline Windows recovery restored both original executables byte for byte. |
-| [Model catalogs](docs/guide.md#model-catalog) | Go and Pi agreed on **8 configured models**. Catalog updates crossed both ways. Go rejected stale writes. |
+| [Model catalogs](docs/guide.md#model-catalog) | Go and Pi agreed on **8 configured models**. Catalog updates crossed both ways. Go rejected stale writes and kept Radius recommendations out of the disk cache. |
 | [Accounts](docs/guide.md) | **10 provider sign-in flows**. Local fixtures cover the ChatGPT callback, client registration, token scope and refresh. |
 | [RPC](docs/port.md#upstream-rpc-client-check) | Pi's client checked **33 commands**, all **8 built-in tool schemas** and the conversation retained after compaction. RPC and terminal tests cover startup dialogs and cancellation during session changes. Reload tests cover three dialog types and draft preservation. The Windows trust dialog passed **18 consecutive race-detector runs** with Cyrillic and emoji input. The Linux PTY exercised the same three dialogs. |
 | [Session replay](benchmarks/rpc-client.mjs) | **56 RPC response comparisons** across **8 journals** matched Pi after normalizing paths, ports, new IDs and timestamps. Cases include hidden reasoning, tool calls, partial output and cancellation. |

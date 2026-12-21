@@ -63,6 +63,7 @@ type Options struct {
 	ExplicitModel, ExplicitThinking bool
 	ExplicitAccess                  bool
 	scopedThinking                  bool
+	radiusDiscovered                bool
 
 	Mode, TUI                 string
 	Print                     bool

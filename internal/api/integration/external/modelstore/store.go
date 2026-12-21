@@ -29,12 +29,14 @@ const (
 var errInvalidCache = errors.New("invalid model cache")
 
 type entry struct {
-	Source       string          `json:"source,omitempty"`
-	Account      *routerAccount  `json:"openRouter,omitempty"`
-	Models       []catalog.Model `json:"models"`
-	ETag         string          `json:"etag,omitempty"`
-	CheckedAt    int64           `json:"checkedAt"`
-	LastModified *int64          `json:"lastModified,omitempty"`
+	// Returned by an authenticated Radius refresh. Never persist an account's default.
+	radiusDefault string
+	Source        string          `json:"source,omitempty"`
+	Account       *routerAccount  `json:"openRouter,omitempty"`
+	Models        []catalog.Model `json:"models"`
+	ETag          string          `json:"etag,omitempty"`
+	CheckedAt     int64           `json:"checkedAt"`
+	LastModified  *int64          `json:"lastModified,omitempty"`
 }
 
 type Store struct {
@@ -174,6 +176,15 @@ func (s *Store) persist(ctx context.Context, changes map[string]entry) error {
 		return err
 	}
 	s.mu.Lock()
+	if _, updated := changes["radius"]; !updated {
+		if old, ok := s.entries["radius"]; ok {
+			current := entries["radius"]
+			if current.Source == old.Source && current.CheckedAt == old.CheckedAt {
+				current.radiusDefault = old.radiusDefault
+				entries["radius"] = current
+			}
+		}
+	}
 	s.entries = entries
 	s.mu.Unlock()
 	return nil

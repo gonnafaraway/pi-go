@@ -40,6 +40,9 @@ type RefreshOptions struct {
 // RefreshProfile commits public and account catalogs in one transaction.
 // Each authenticated request uses the credentials for its own provider.
 func (s *Store) RefreshProfile(ctx context.Context, providers []string, opts RefreshOptions) error {
+	if slices.Contains(providers, "radius") {
+		s.ClearRadiusDefault()
+	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}

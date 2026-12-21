@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/catalog"
+	"github.com/gonnafaraway/pi-go/internal/api/integration/external/oauth"
 )
 
 // RegisterProviders composes the declarative registrations for one startup.
@@ -141,6 +142,11 @@ func (r *Registry) registerProvider(entry catalog.Registration) error {
 // A provider hint never makes an unknown or account-filtered model eligible.
 func (r Registry) recommended(provider string) string {
 	id := r.recommendations[provider]
+	if id == "" && provider == "radius" && r.BuiltinEndpoint(provider) {
+		if origin, err := oauth.RadiusOrigin(); err == nil {
+			id = r.Remote.RadiusDefault(origin)
+		}
+	}
 	if id == "" {
 		return ""
 	}

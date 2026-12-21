@@ -49,7 +49,16 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 	var inputs packageInputs
 	register := func(o *env.Options) error {
 		inputs = packageInputs{extensions: o.Extensions, prompts: o.Prompts, skills: o.Skills}
-		return registerProviders(ctx, o, stderr, startup)
+		if err := registerProviders(ctx, o, stderr, startup); err != nil {
+			return err
+		}
+		if err := o.DiscoverRadius(ctx); err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			_, _ = fmt.Fprintln(stderr, "Model catalog:", err)
+		}
+		return nil
 	}
 	o, err := env.ParseWithProviders(
 		argv,
@@ -193,7 +202,7 @@ func (r *sessionRuntime) run(in *os.File, out io.Writer, fullscreen bool) error 
 	if fullscreen && !o.Offline && !o.FixedEndpoint {
 		refreshCtx, cancel := context.WithCancel(ctx)
 		done := make(chan struct{})
-		go func() { defer close(done); _ = o.Registry.RefreshModels(refreshCtx) }()
+		go func() { defer close(done); _ = o.RefreshBackground(refreshCtx) }()
 		defer func() { cancel(); <-done }()
 	}
 

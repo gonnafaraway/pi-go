@@ -143,7 +143,7 @@ func (r Registry) Resolve(provider, id, explicit string) (Endpoint, error) {
 	custom := r.Custom[provider]
 	if id == "" {
 		id = preset.Model
-		if recommended := r.recommended(provider); recommended != "" {
+		if recommended := r.recommended(provider); recommended != "" && (provider != "radius" || explicit == "") {
 			id = recommended
 		} else if id == "" {
 			if m, ok := custom.Chat(""); ok {
