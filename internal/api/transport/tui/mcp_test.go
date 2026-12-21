@@ -160,3 +160,45 @@ func TestMCPExposureSelection(t *testing.T) {
 		t.Fatal(s.picker)
 	}
 }
+
+type connectingMCP struct {
+	testMCP
+	ready bool
+}
+
+func (m *connectingMCP) MCPServers() []MCPServer {
+	row := MCPServer{Name: "docs", State: "connecting"}
+	if m.ready {
+		row.State = "connected"
+		row.Tools = 1
+	}
+	return []MCPServer{row}
+}
+
+func (m *connectingMCP) PollMCP() (bool, bool) {
+	m.ready = true
+	return true, false
+}
+
+func TestMCPBackgroundInventory(t *testing.T) {
+	s := queuedScreen(t)
+	control := new(connectingMCP)
+	s.model = control
+	s.openMCP(control.MCPServers())
+	if s.watchMCP() == nil {
+		t.Fatal("missing startup timer")
+	}
+	first := mcpPoll(s.mcpRevision)
+	if s.publishMCP(first) == nil || control.ready {
+		t.Fatal("published during active turn")
+	}
+	s.cancel = nil
+	s.publishMCP(first)
+	if control.ready {
+		t.Fatal("stale poll crossed a revision")
+	}
+	if s.publishMCP(mcpPoll(s.mcpRevision)) != nil || !control.ready ||
+		!strings.Contains(s.picker.rows[0].text, "1 tool") {
+		t.Fatal("idle poll did not refresh the open inventory", s.picker.rows)
+	}
+}

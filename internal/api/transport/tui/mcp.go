@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"time"
 	"unicode"
 
 	tea "charm.land/bubbletea/v2"
@@ -29,6 +30,48 @@ type MCPServer struct {
 type mcpControl interface {
 	MCPServers() []MCPServer
 	ManageMCP(ctx context.Context, action, name string, in *os.File, out io.Writer) error
+}
+
+type mcpPoll uint64
+
+type mcpStartup interface {
+	PollMCP() (changed, pending bool)
+}
+
+func (s *screen) watchMCP() tea.Cmd {
+	s.mcpRevision++
+	if _, ok := s.model.(mcpStartup); !ok {
+		return nil
+	}
+	revision := mcpPoll(s.mcpRevision)
+	return tea.Tick(150*time.Millisecond, func(time.Time) tea.Msg { return revision })
+}
+
+func (s *screen) publishMCP(revision mcpPoll) tea.Cmd {
+	if revision != mcpPoll(s.mcpRevision) {
+		return nil
+	}
+	if s.cancel != nil || s.hookCancel != nil || s.extensions.dialog != nil {
+		return s.watchMCP()
+	}
+	control, ok := s.model.(mcpStartup)
+	if !ok {
+		return nil
+	}
+	changed, pending := control.PollMCP()
+	if changed && s.picker != nil && s.picker.command == "MCP servers" {
+		if manager, ok := s.model.(mcpControl); ok {
+			prev := s.picker
+			s.openMCP(manager.MCPServers())
+			s.picker.query = prev.query
+			s.picker.filter()
+			s.picker.cursor = max(0, min(prev.cursor, len(s.picker.visible)-1))
+		}
+	}
+	if pending {
+		return s.watchMCP()
+	}
+	return nil
 }
 
 type mcpResult struct {
@@ -58,6 +101,9 @@ func (row MCPServer) label() string {
 	case "needs-auth":
 		return row.Name + "  ·  sign in with /mcp login " + row.Name
 	case "connected":
+		if row.Tools == 1 {
+			return row.Name + "  ·  connected  ·  1 tool"
+		}
 		return fmt.Sprintf("%s  ·  connected  ·  %d tools", row.Name, row.Tools)
 	default:
 		return row.Name + "  ·  " + row.State

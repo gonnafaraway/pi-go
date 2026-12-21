@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 	"github.com/gonnafaraway/pi-go/internal/api/env"
@@ -136,6 +137,9 @@ func (r *sessionRuntime) bindSession(c *chat.Chat, control *controller) {
 				if err != nil {
 					notes = append(notes, err.Error())
 				}
+				if event.Type == "message_end" {
+					changed = session.WaitForCalls(ctx, event.Message) || changed
+				}
 				if changed {
 					control.refresh()
 				}
@@ -181,11 +185,22 @@ func (r *sessionRuntime) bindSession(c *chat.Chat, control *controller) {
 // until it finishes. Serial tools can see changes made by a preceding call.
 func syncMCP(ctx context.Context, session *mcp.Session, event string) (bool, error) {
 	switch event {
+	case "agent_start":
+		changed, err := session.SyncRegistered()
+		ready, timedOut := session.WaitStartup(ctx, 10*time.Second)
+		if timedOut {
+			err = errors.Join(
+				err,
+				errors.New("MCP servers are still connecting. Tools will appear as servers become ready"),
+			)
+		}
+		return ready || changed, err
 	case "turn_start":
 		changed, err := session.SyncRegistered()
 		return session.SyncCredentials(ctx) || changed, err
-	case "agent_start", "message_start", "message_end", "tool_execution_end", "turn_end", "agent_end", "agent_settled":
-		return session.SyncRegistered()
+	case "message_start", "message_end", "tool_execution_end", "turn_end", "agent_end", "agent_settled":
+		changed, err := session.SyncRegistered()
+		return session.PollStartup() || changed, err
 	default:
 		return false, nil
 	}
@@ -236,7 +251,7 @@ func prepareRuntime(
 		}
 		o.MCP = strings.Join(paths, string(os.PathListSeparator))
 	}
-	files := mcp.Files{Paths: o.MCP, AgentDir: o.AgentDir}
+	files := mcp.Files{Paths: o.MCP, AgentDir: o.AgentDir, Background: interactive}
 	if !o.ExplicitMCP && slices.Contains(o.ResourceDirs, ".pi") {
 		files.ProjectFile = filepath.Join(".pi", "mcp.json")
 	}
@@ -299,15 +314,17 @@ func prepareRuntime(
 	bindTools := func(indirect map[string]string, auto bool) {
 		active := base
 		var discovery string
-		if len(indirect) > 0 {
-			discovery = set.DiscoveryPrompt()
+		pending, script, pendingSearch := session.Discovery()
+		if len(indirect) > 0 || len(pending) > 0 {
+			discovery = set.DiscoveryPrompt(pending...)
 		}
+		auto = auto || script
 		if (enabled || auto) && !disabled && !o.NoTools {
 			active = codemode.New(active)
 		}
 		if o.MCP != "" || search || (files.Registry != nil && len(files.Registry.List()) != 0) {
 			allowSearch := !noSearch && !o.NoTools
-			active = toolsearch.NewLive(active, set, search && allowSearch, allowSearch)
+			active = toolsearch.NewLive(active, set, (search || pendingSearch) && allowSearch, allowSearch)
 		}
 		loaded.active = active
 		loaded.prompt = buildPrompt(o, active.Definitions(), cwd, instructions, loaded.library.SkillPrompt(), discovery)

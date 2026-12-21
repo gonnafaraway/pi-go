@@ -96,10 +96,10 @@ func (r rules) mode(name, base string) string {
 	return base
 }
 
-func (s *Set) DiscoveryPrompt() string {
+func (s *Set) DiscoveryPrompt(pending ...string) string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	var lines []string
+	lines := slices.Clone(pending)
 	for name, mode := range s.exposure {
 		if mode == "direct" {
 			continue

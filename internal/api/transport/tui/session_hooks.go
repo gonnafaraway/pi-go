@@ -71,7 +71,7 @@ func (s *screen) reload() tea.Cmd {
 			s.setKeys(keys)
 			s.status = "Reloaded resources"
 			s.changeTheme(s.options.Theme)
-			return nil
+			return s.watchMCP()
 		}
 	})
 }

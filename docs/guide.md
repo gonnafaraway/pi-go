@@ -586,6 +586,8 @@ Use the Go `evals` package to parse discovered cases with `Discover`, build a co
 
 ## MCP tools
 
+The fullscreen terminal starts configured MCP servers in the background. Open `/mcp` to watch a server move from `connecting` to its live state. The first prompt waits up to ten seconds in total for servers with direct tools. Other requests can proceed while slower servers connect. A search or resource call waits for pending listings and a named MCP call waits only for its server. The host applies new inventories between requests or tool groups. Disabling a pending server or closing the session cancels its connection. Print and RPC startup retain synchronous configuration errors.
+
 The public [MCP client](../mcp/client.go) lists and calls tools, reads resources, lists URI templates, and lists and renders prompts. List methods follow all pages. Calls and reads return the original JSON result so consumers can preserve binary content and server-specific fields.
 
 ```go

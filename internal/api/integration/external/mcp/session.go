@@ -17,6 +17,8 @@ import (
 // from loaded extensions and user actions. File settings are read at startup
 // and on explicit reload, never as a side effect of reconnecting.
 type Session struct {
+	pending     map[string]*pendingServer
+	waited      bool
 	registry    *agent.MCPRegistry
 	revision    uint64
 	Set         *Set
@@ -78,6 +80,11 @@ func (files Files) OpenSession(ctx context.Context, local chat.Tools) (*Session,
 		specs:       specs,
 		failures:    make(map[string]string),
 	}
+	if files.Background && !files.Strict {
+		set.watch(ctx)
+		s.startConnections()
+		return s, nil
+	}
 	failures := s.failures
 	if files.Strict {
 		failures = nil
@@ -135,6 +142,9 @@ func (s *Session) Manage(ctx context.Context, action, name string, prompt LoginP
 		return fmt.Errorf("unknown or disabled MCP server %q", name)
 	}
 	if strings.HasPrefix(action, "exposure:") {
+		if s.pending[name] != nil {
+			return errors.New("wait for the MCP server to connect before changing exposure")
+		}
 		return s.changeExposure(name, c, strings.TrimPrefix(action, "exposure:"))
 	}
 	switch action {
@@ -170,8 +180,8 @@ func (s *Session) Manage(ctx context.Context, action, name string, prompt LoginP
 // Replace only the named transport. Keep the Set identity used by extensions
 // and rebuild its filtered catalog before resuming list-change subscriptions.
 func (s *Session) reconnect(ctx context.Context, name string, c config) error {
-	current := s.Set
-	next := newToolSet(current.local)
+	s.discardConnection(name)
+	next := newToolSet(s.Set.local)
 	var err error
 	if c.Enabled == nil || *c.Enabled {
 		err = next.add(ctx, name, c)
@@ -180,6 +190,11 @@ func (s *Session) reconnect(ctx context.Context, name string, c config) error {
 		next.Close()
 		return ctx.Err()
 	}
+	return s.install(name, c, next, err)
+}
+
+func (s *Session) install(name string, c config, next *Set, err error) error {
+	current := s.Set
 	current.stop()
 	current.watchers.Wait()
 	defer current.watch(s.ctx)

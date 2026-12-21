@@ -16,6 +16,18 @@ type mcpControl struct {
 	refresh func()
 }
 
+// PollMCP runs on the idle UI thread. The turn observer owns publication
+// while an agent request is active.
+func (c mcpControl) PollMCP() (changed, pending bool) {
+	if c.session == nil {
+		return false, false
+	}
+	if changed = c.session.PollStartup(); changed {
+		c.refresh()
+	}
+	return changed, c.session.Pending()
+}
+
 func (c mcpControl) MCPServers() []tui.MCPServer {
 	if c.session == nil {
 		return nil

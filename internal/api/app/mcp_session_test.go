@@ -145,6 +145,13 @@ func TestReconnectMCPServerBetweenTurns(t *testing.T) {
 	history := []agent.Message{{Role: "user", Content: agent.Text("keep this")}}
 	c := chat.New(client, rt.current.active, new(session.Log), history)
 	rt.bind(c, control)
+	if rows := control.MCPServers(); len(rows) != 2 || rows[0].State != "connecting" || rows[1].State != "connecting" {
+		t.Fatal("expected staged connections", rows)
+	}
+	if changed, err := syncMCP(t.Context(), control.session, "agent_start"); err != nil || !changed {
+		t.Fatal("startup", changed, err)
+	}
+	control.refresh()
 	check := func(want string, visible bool) {
 		t.Helper()
 		rows := control.MCPServers()

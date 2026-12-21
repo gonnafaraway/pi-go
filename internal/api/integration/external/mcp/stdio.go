@@ -42,6 +42,7 @@ type config struct {
 	ShareRoots                 *bool `json:"shareRoots,omitempty"`
 }
 type server struct {
+	cancelStartup context.CancelFunc
 	incoming      incomingRequests
 	callbacks     callbacks
 	events        *changeQueue
@@ -68,6 +69,7 @@ type binding struct {
 	name   string
 }
 type Set struct {
+	closePending     func()
 	mu               sync.RWMutex
 	stop             context.CancelFunc
 	watchers         sync.WaitGroup
@@ -86,6 +88,7 @@ type object = map[string]any
 // Files separates trusted server configuration from the user's credential directory.
 // Project files can define servers but never select where tokens are persisted.
 type Files struct {
+	Background  bool
 	Registry    *agent.MCPRegistry
 	Strict      bool
 	Paths       string
@@ -188,6 +191,10 @@ func (set *Set) connect(ctx context.Context, servers map[string]config, failures
 }
 
 func (s *Set) Close() {
+	if s.closePending != nil {
+		s.closePending()
+		s.closePending = nil
+	}
 	if s.stop != nil {
 		s.stop()
 		s.watchers.Wait()
@@ -199,6 +206,9 @@ func (s *Set) Close() {
 }
 
 func (p *server) close() {
+	if p.cancelStartup != nil {
+		defer p.cancelStartup()
+	}
 	if p.remote != nil {
 		p.remote.close()
 		return

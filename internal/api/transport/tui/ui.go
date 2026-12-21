@@ -42,6 +42,7 @@ type Resources interface {
 }
 
 type screen struct {
+	mcpRevision             uint64
 	scrollbar               scrollbar
 	selection               textSelection
 	themeFiles              func() []string
@@ -206,6 +207,7 @@ func (s *screen) Init() tea.Cmd {
 	}
 	return tea.Batch(
 		focus,
+		s.watchMCP(),
 		s.sessionHook(chat.SessionEvent{Type: "session_start", Reason: "startup"}, func(chat.SessionDecision) tea.Cmd {
 			if s.options.Resume {
 				return s.openSessions()
@@ -365,6 +367,8 @@ func (s *screen) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 	switch v := msg.(type) {
+	case mcpPoll:
+		return s, s.publishMCP(v)
 	case hookReply:
 		s.hookCancel = nil
 		s.syncThemeFiles()
