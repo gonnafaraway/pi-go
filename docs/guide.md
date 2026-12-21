@@ -443,7 +443,28 @@ Use `env.Start(ctx, executable)` to launch a trusted local daemon or `env.Connec
 
 `chord/replica` reads format 1 snapshots and version 2 log batches from Pi. Use a zero-value `replica.Replica`, then call `Restore(ctx, snapshot)` and `Apply(ctx, batch, endSequence)`. `Get(id)` returns a detached live document. An invalid version, stale edit, truncated stream or checksum failure leaves the prior state unchanged. Replaying a received batch skips previously applied commits.
 
-The in-memory replica supports document creation, base replacement, deltas and retirement. `Schema("owner:table")` returns column definitions, primary keys and indexes. `Row("owner:table", key...)` looks up a detached row in primary key order. Mixed batches can include table definitions, indexes, column edits, upserts, keyed mutations and filtered updates or deletes. If any affected-row count disagrees, the whole batch is discarded. The tests use four gzip fixtures generated with the original TypeScript codecs. SQLite coercion and all migration sequences have yet to be verified. The streaming codecs also expose the raw JSON records for other consumers. The decoder limits each decompressed line to 64 MiB. This package does not connect to a remote server or modify the durable agent database.
+The in-memory replica supports document creation, base replacement, deltas and retirement. `Schema("owner:table")` returns column definitions, primary keys and indexes. `Row("owner:table", key...)` looks up a detached row in primary key order. Mixed batches can include table definitions, indexes, column edits, upserts, keyed mutations and filtered updates or deletes. If any affected-row count disagrees, the whole batch is discarded. The tests use four gzip fixtures generated with the original TypeScript codecs. SQLite coercion and all migration sequences have yet to be verified. The streaming codecs also expose the raw JSON records for other consumers. The decoder limits each decompressed line to 64 MiB. The replica is separate from the durable agent database.
+
+`replica.OpenDirectory` opens a folder that already exists, including a mounted share. An unavailable mount fails to open. Use one writing process with one `Directory` instance per folder. Independent sessions can write concurrently. Each write streams to a private temporary file, syncs it and renames it. On Unix the containing directory is also synced. The slot is published after its batch. Readers follow the slot chain beyond a stale `head.json`.
+
+```go
+func restore(ctx context.Context, path, sessionID string) (*replica.Replica, error) {
+    remote, err := replica.OpenDirectory(path)
+    if err != nil {
+        return nil, err
+    }
+    defer remote.Close()
+    var copy replica.Replica
+    if err := copy.Pull(ctx, remote, sessionID); err != nil {
+        return nil, err
+    }
+    return &copy, nil
+}
+```
+
+Call `Pull` on the same replica to resume. A missing or folded batch or an intervening archive can require a fresh restore. Check `errors.Is(err, replica.ErrHistoryUnavailable)`. A concurrent local import returns `replica.ErrConflict`. In both cases the pull leaves the current projection intact. Implement `replica.Source` to read from another backend.
+
+Use `PutBatch` with an encoded body and `BatchInfo{After: start, To: end, Device: device}`. Set `Archive` for a full state. The result is `created`, `exists` with the original device and end, or `not_head` with the current sequence. An occupied slot is never overwritten. Check ownership before resuming an upload. `Sessions` and `GetMeta` expose session summaries and metadata. To compact a backup, publish and verify a covering snapshot with `PutSnapshot` before calling `FoldBatches`. Folding removes the selected bodies and retains their slots. `DeleteSnapshots` removes obsolete snapshots.
 
 ## Pi Roam desktop client
 
