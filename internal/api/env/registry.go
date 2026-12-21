@@ -20,6 +20,9 @@ import (
 )
 
 type CustomProvider struct {
+	modelHeaders         map[string]map[string]string
+	defaults             catalog.ChatOverride
+	ModelOverrides       map[string]catalog.ChatOverride `json:"modelOverrides,omitempty"`
 	BaseURL, API, APIKey string
 	Headers              map[string]string
 	Models               []catalog.Model
@@ -180,7 +183,13 @@ func (r Registry) Resolve(provider, id, explicit string) (Endpoint, error) {
 			e.API = m.API
 		}
 	}
-	for k, v := range custom.Headers {
+	headers := custom.Headers
+	if modelHeaders := custom.modelHeaders[e.Model]; len(modelHeaders) > 0 {
+		headers = make(map[string]string, len(custom.Headers)+len(modelHeaders))
+		maps.Copy(headers, custom.Headers)
+		maps.Copy(headers, modelHeaders)
+	}
+	for k, v := range headers {
 		value, err := expandValue(v)
 		if err != nil {
 			return Endpoint{}, err

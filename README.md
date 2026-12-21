@@ -103,7 +103,7 @@ These checks cover the `main` branch. For the features in the latest tagged buil
 
 | Area | Verified behavior |
 |---|---|
-| [Model catalogs](docs/guide.md#model-catalog) | A provider restored its catalog offline after restart, then read a change made by Pi 1.10.0. Stale writes were rejected. |
+| [Model catalogs](docs/guide.md#model-catalog) | Go and Pi agreed on **8 configured models**. Catalog updates crossed both ways. Go rejected stale writes. |
 | [Accounts](docs/guide.md) | **10 provider sign-in flows**. Local fixtures cover the ChatGPT callback, client registration, token scope and refresh. |
 | [RPC](docs/port.md#upstream-rpc-client-check) | Pi's client checked **33 commands**, all **8 built-in tool schemas** and the conversation retained after compaction. RPC and terminal tests cover startup dialogs and cancellation during session changes. Reload tests cover three dialog types and draft preservation. The Windows trust dialog passed **18 consecutive race-detector runs** with Cyrillic and emoji input. The Linux PTY exercised the same three dialogs. |
 | [Session replay](benchmarks/rpc-client.mjs) | **56 RPC response comparisons** across **8 journals** matched Pi after normalizing paths, ports, new IDs and timestamps. Cases include hidden reasoning, tool calls, partial output and cancellation. |

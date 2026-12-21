@@ -120,13 +120,22 @@ func remoteChat(m catalog.Model, base catalog.Model) catalog.Model {
 
 // LookupChat overlays provider metadata without changing trusted routing.
 func (r Registry) LookupChat(provider, id string) (catalog.Model, bool) {
-	if m, ok := r.Custom[provider].Chat(id); ok && id != "" {
-		m.Provider, m.Type, m.Headers = provider, "chat", nil
+	custom := r.Custom[provider]
+	if m, ok := custom.Chat(id); ok && id != "" {
+		var account modelstore.OpenRouterModels
 		if provider == "openrouter" {
-			return r.routerModels().Apply(m)
+			account = r.routerModels()
 		}
-		return m, true
+		return custom.chatModel(provider, m, account)
 	}
+	m, ok := r.lookupCatalogChat(provider, id)
+	if !ok {
+		return catalog.Model{}, false
+	}
+	return custom.model(m), true
+}
+
+func (r Registry) lookupCatalogChat(provider, id string) (catalog.Model, bool) {
 	if provider == "radius" {
 		if rows, active := r.radiusModels(); active {
 			for _, m := range rows {
@@ -151,6 +160,21 @@ func (r Registry) LookupChat(provider, id string) (catalog.Model, bool) {
 
 // ProviderChats preserves the order of the embedded list and appends new IDs.
 func (r Registry) ProviderChats(provider string) iter.Seq[catalog.Model] {
+	rows := r.catalogChats(provider)
+	custom, ok := r.Custom[provider]
+	if !ok {
+		return rows
+	}
+	return func(yield func(catalog.Model) bool) {
+		for m := range rows {
+			if !yield(custom.model(m)) {
+				return
+			}
+		}
+	}
+}
+
+func (r Registry) catalogChats(provider string) iter.Seq[catalog.Model] {
 	if provider == "radius" {
 		if rows, active := r.radiusModels(); active {
 			return func(yield func(catalog.Model) bool) {
@@ -233,6 +257,25 @@ func (r Registry) ChatProviders() []string {
 	return names
 }
 
+func (p CustomProvider) chatModel(
+	provider string,
+	m catalog.Model,
+	account modelstore.OpenRouterModels,
+) (catalog.Model, bool) {
+	m.Provider, m.Type, m.Headers = provider, "chat", nil
+	m, ok := account.Apply(m)
+	if !ok {
+		return catalog.Model{}, false
+	}
+	if m.API == "" {
+		m.API = p.API
+	}
+	if m.API == "" {
+		m.API = DefaultAPI(provider)
+	}
+	return p.ModelOverrides[m.ID].Apply(m), true
+}
+
 // ChatModels merges extension and profile entries ahead of catalog defaults.
 func (r Registry) ChatModels(provider string) iter.Seq[catalog.Model] {
 	return func(yield func(catalog.Model) bool) {
@@ -246,16 +289,9 @@ func (r Registry) ChatModels(provider string) iter.Seq[catalog.Model] {
 			if m.ID == "" || (m.Type != "" && m.Type != "chat") || seen[m.ID] {
 				continue
 			}
-			m.Provider, m.Type, m.Headers = provider, "chat", nil
-			var allowed bool
-			if m, allowed = account.Apply(m); !allowed {
+			m, allowed := custom.chatModel(provider, m, account)
+			if !allowed {
 				continue
-			}
-			if m.API == "" {
-				m.API = custom.API
-			}
-			if m.API == "" {
-				m.API = DefaultAPI(provider)
 			}
 			seen[m.ID] = true
 			if !yield(m) {

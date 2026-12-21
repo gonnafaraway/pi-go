@@ -347,6 +347,10 @@ These figures cover the in-memory stages only. Reading JSONL from disk, decoding
 
 The Node benchmark uses the published agent SDK for the loop and the source checkout for Chord. Results are per operation. They do not establish an end-to-end speedup.
 
+## Model profile overrides
+
+With `PI_TEST_PI_NPM` pointing to Pi 1.10.0, run `go test -count=1 -v -run 'Test(ModelOverrides|BuiltinAndExtensionOverrides)' ./internal/api/env`. The [reference composer](model-overrides.mjs) and Go agreed on eight configured models for names, reasoning flags, thinking levels, compatibility fields, input types, prices and output and context limits. Separate assertions check header isolation, catalog search, immutable defaults and precedence over an extension.
+
 ## Reasoning and output budgets
 
 With `PI_TEST_PI_NPM` pointing to the installation of Pi 1.10.0, run `go test -count=1 -v -run TestBudgetAgainstPi ./internal/api/integration/external/llm`. The [comparison script](thinking-budgets.mjs) loads both the transcript estimator and the provider helpers from Pi AI. It compares input estimates, response ceilings, reasoning caps and Gemini budgets for six effort levels across seven contexts. All 42 rows agreed. Other Go tests inspect the Anthropic, Bedrock, Gemini and OpenAI-compatible request fields and check profile inheritance. No paid inference is involved.

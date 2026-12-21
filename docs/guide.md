@@ -264,6 +264,10 @@ Use `models.json` in the agent directory for additional chat endpoints. For exam
 }
 ```
 
+Use `modelOverrides` inside a provider to tune an existing chat model without replacing its whole catalog entry. For example, `"modelOverrides": {"coder": {"contextWindow": 65536, "maxTokens": 8192, "cost": {"input": 0}}}` updates two limits and keeps the remaining rates. Profile overrides apply after model registration, including extension and refreshed models. They can set the name, reasoning support, effort mapping, input types and limits, prices and supported compatibility flags. They cannot change the endpoint, model ID or API. A missing ID stays missing.
+
+For custom endpoints, set `compat` on the provider for shared defaults. The model definition takes precedence, followed by its override. Request headers follow the same order. Only the selected model's headers are resolved. Header values are excluded from model listings.
+
 An explicit API key takes precedence over an `api_key` entry in the agent directory's `auth.json`, then the provider's `apiKey` and finally its standard environment variable on its built-in URL. The client supports literal keys, environment interpolation and provider headers. Command-based secrets and OAuth entries are not executed. An explicit `--base-url` bypasses stored keys and provider headers.
 
 ## Telemetry

@@ -95,6 +95,7 @@ func (r Registry) modelPool(accept func(string) bool) (modelPool, error) {
 			models = append(models, m)
 		}
 	}
+	r.applyModelNames(models)
 	return models, nil
 }
 
