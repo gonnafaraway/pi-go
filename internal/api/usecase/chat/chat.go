@@ -51,10 +51,17 @@ func New(model Model, tools Tools, log Journal, history []agent.Message) *Chat {
 
 func (c *Chat) SetObserver(observe func(context.Context, agent.Event) []string) { c.observe = observe }
 
-// SetTools changes the idle conversation's tool set and restores branch state.
+// SetTools binds new tools between calls without changing the model session
+// or resetting the conversation's token counters.
 func (c *Chat) SetTools(tools Tools) {
 	c.tools = tools
-	c.Switch(c.log, c.history)
+	c.bindJournal()
+}
+
+func (c *Chat) bindJournal() {
+	if aware, ok := c.tools.(interface{ SetJournal(Journal) }); ok {
+		aware.SetJournal(c.log)
+	}
 }
 func (c *Chat) SetReload(fn func(context.Context) error) { c.reload = fn }
 func (c *Chat) Reload(ctx context.Context) error {
@@ -297,7 +304,5 @@ func (c *Chat) Switch(log Journal, history []agent.Message) {
 		}
 	}
 	c.resetUsage()
-	if s, ok := c.tools.(interface{ SetJournal(Journal) }); ok {
-		s.SetJournal(log)
-	}
+	c.bindJournal()
 }

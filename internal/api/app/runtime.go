@@ -128,12 +128,12 @@ func (r *sessionRuntime) bindSession(c *chat.Chat, control *controller) {
 			if r.current.hooks != nil {
 				notes = r.current.hooks.Observe(ctx, event)
 			}
-			if event.Type == "turn_start" && r.current.mcpSession != nil {
-				changed, err := r.current.mcpSession.SyncRegistered()
+			if session := r.current.mcpSession; session != nil && ctx.Err() == nil {
+				changed, err := syncMCP(ctx, session, event.Type)
 				if err != nil {
 					notes = append(notes, err.Error())
 				}
-				if r.current.mcpSession.SyncCredentials(ctx) || changed {
+				if changed {
 					control.refresh()
 				}
 			}
@@ -172,6 +172,20 @@ func (r *sessionRuntime) bindSession(c *chat.Chat, control *controller) {
 		c.StartSession(ctx, "reload", "")
 		return nil
 	})
+}
+
+// A stream or a group of parallel tools retains its original transport
+// until it finishes. Serial tools can see changes made by a preceding call.
+func syncMCP(ctx context.Context, session *mcp.Session, event string) (bool, error) {
+	switch event {
+	case "turn_start":
+		changed, err := session.SyncRegistered()
+		return session.SyncCredentials(ctx) || changed, err
+	case "agent_start", "message_start", "message_end", "tool_execution_end", "turn_end", "agent_end", "agent_settled":
+		return session.SyncRegistered()
+	default:
+		return false, nil
+	}
 }
 
 func prepareRuntime(

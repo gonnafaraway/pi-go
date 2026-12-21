@@ -33,7 +33,7 @@ func configured(specs map[string]config, name string) bool {
 	return false
 }
 
-// SyncRegistered applies a complete registry revision at a turn boundary.
+// SyncRegistered applies a complete registry revision between calls.
 // Keep file-configured servers and connections whose registration did not change.
 func (s *Session) SyncRegistered() (bool, error) {
 	entries, revision := s.registry.Snapshot(s.revision)
