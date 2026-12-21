@@ -24,6 +24,17 @@ func TestExecChild(t *testing.T) {
 	os.Exit(7)
 }
 
+// Child test binaries write a diagnostic to stderr on exit when coverage
+// is enabled without an output directory. Isolate that output without
+// inheriting the caller's environment or filtering the protocol bytes.
+func fixtureEnv(t *testing.T, vars map[string]string) map[string]string {
+	t.Helper()
+	if testing.CoverMode() != "" {
+		vars["GOCOVERDIR"] = t.TempDir()
+	}
+	return vars
+}
+
 func TestExecution(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
@@ -38,7 +49,7 @@ func TestExecution(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	vars := map[string]string{"PI_ENV_PROCESS_FIXTURE": "test"}
+	vars := fixtureEnv(t, map[string]string{"PI_ENV_PROCESS_FIXTURE": "test"})
 	spec := object{
 		"argv":       []string{exe, "-test.run=^TestExecChild$"},
 		"cwd":        t.TempDir(),

@@ -39,7 +39,7 @@ func pipeFixture(t *testing.T, mode string) ProcessOptions {
 	inherit := false
 	return ProcessOptions{
 		CWD: t.TempDir(), Argv: []string{exe, "-test.run=^TestPipeFixture$"},
-		Env:        map[string]string{"PI_GO_PIPES": mode, "GORACE": "atexit_sleep_ms=0"},
+		Env:        fixtureEnv(t, map[string]string{"PI_GO_PIPES": mode, "GORACE": "atexit_sleep_ms=0"}),
 		InheritEnv: &inherit,
 	}
 }
