@@ -167,7 +167,7 @@ func TestPageAgainstPiSQLite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	script := filepath.Join("..", "..", "..", "benchmarks", "chord-page.mjs")
+	script := filepath.Join("testdata", "chord-page.mjs")
 	cmd := exec.CommandContext(t.Context(), "node", "--no-warnings", "--experimental-strip-types", script, root)
 	cmd.Stdin = bytes.NewReader(data)
 	raw, err := cmd.CombinedOutput()

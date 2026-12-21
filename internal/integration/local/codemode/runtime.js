@@ -82,9 +82,16 @@
       changes.add(k);
     },
     load:k=>Object.hasOwn(values,k)?parse(encode(values[k])):undefined});
+  const AsyncFunction = (async()=>{}).constructor;
+  let run;
   try {
-    const AsyncFunction = (async()=>{}).constructor;
-    const result = await new AsyncFunction(code)();
+    run = new AsyncFunction(code);
+  } catch (e) {
+    const hint = code.trimEnd().endsWith(".") ? " Check for a trailing sentence period." : "";
+    return encode({error:"JavaScript did not compile. No tools ran. " + String(e) + hint});
+  }
+  try {
+    const result = await run();
     if (result !== undefined) text(result);
   } catch (e) {
     if (e !== stop) return encode({error:String(e)||"script error"});

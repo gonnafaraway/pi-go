@@ -105,7 +105,7 @@ func TestFlushScheduleAgainstPi(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	script := filepath.Join("..", "..", "..", "benchmarks", "chord-scheduler.mjs")
+	script := filepath.Join("testdata", "chord-scheduler.mjs")
 	cmd := exec.CommandContext(t.Context(), "node", "--no-warnings", "--experimental-strip-types", script, root)
 	cmd.Stdin = bytes.NewReader(raw)
 	output, err := cmd.CombinedOutput()

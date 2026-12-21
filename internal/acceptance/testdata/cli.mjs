@@ -149,7 +149,7 @@ async function checkExamples(binary, env) {
     assert.deepEqual(catalog.split(/\s+/), ["ollama", "qwen2.5-coder", "openai-completions", "0", "local"]);
     const extension = "examples/extensions/notes.ts";
     await mkdir(join(workspace, "examples/extensions"), { recursive: true });
-    await copyFile(new URL("../" + extension, import.meta.url), join(workspace, extension));
+    await copyFile(new URL("../../../" + extension, import.meta.url), join(workspace, extension));
     const notes = ["--offline", "--provider", "ollama", "-e", "./" + extension, "--session", "review.jsonl", "-p"];
     const note = "Check redirects before merging";
     assert.equal(await invoke([...notes, "/note " + note]), "Note saved");

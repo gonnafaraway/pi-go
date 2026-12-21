@@ -21,7 +21,7 @@ import (
 )
 
 // Pi's eight built-in schemas and prompt contributions, checked by the
-// upstream RpcClient in benchmarks/rpc-client.mjs.
+// upstream RpcClient in internal/acceptance/testdata/rpc-client.mjs.
 //
 //go:embed builtins.json
 var definitions []byte

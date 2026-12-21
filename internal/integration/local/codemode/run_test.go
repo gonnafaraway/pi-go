@@ -76,7 +76,7 @@ func TestBatchDependencies(t *testing.T) {
 		"codemode",
 		json.RawMessage(`{"code":"return await batch([{id:'b',name:'read',after:['a']},{id:'a',name:'read'}])"}`),
 	)
-	if err != nil || tools.calls != 2 || strings.Count(got, "file") != 2 {
+	if err != nil || tools.calls != 2 || got != `["file","file"]` {
 		t.Fatal(got, tools.calls, err)
 	}
 	if _, err := s.batch(
@@ -85,5 +85,49 @@ func TestBatchDependencies(t *testing.T) {
 	); err == nil ||
 		tools.calls != 2 {
 		t.Fatal("unsafe batch dispatched")
+	}
+}
+
+func TestScriptOutput(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		code string
+		want string
+	}{
+		{"silent", "const value = 42", "Script completed"},
+		{"return", "return 42", "42"},
+		{"empty string", "return ''", ""},
+		{"multiple", "text('one'); return 'two'", "one\ntwo"},
+		{"batch", "return (await batch([{id:'first',name:'read'}])).join(' ')", "file"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			s := New(new(batchTools))
+			args, err := json.Marshal(map[string]string{"code": tt.code})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := s.Execute(t.Context(), "codemode", args)
+			if err != nil || got != tt.want {
+				t.Fatalf("got %q, %v, want %q", got, err, tt.want)
+			}
+		})
+	}
+}
+
+func TestCompileErrorDoesNotRunOrRewriteCode(t *testing.T) {
+	base := new(fake)
+	s := New(base)
+	for _, tt := range []struct{ code, hint string }{
+		{"await tools.read({}).", "trailing sentence period"},
+		{"```js\nawait tools.read({})\n```", "Markdown fences"},
+	} {
+		_, err := s.run(t.Context(), tt.code)
+		if err == nil || !strings.Contains(err.Error(), tt.hint) || base.calls != 0 {
+			t.Fatalf("unexpected error %v, calls %d", err, base.calls)
+		}
+	}
+	_, err := s.run(t.Context(), "await tools.read({}); throw new SyntaxError('oops')")
+	if err == nil || strings.Contains(err.Error(), "No tools ran") || base.calls != 1 {
+		t.Fatalf("runtime failure misreported: %v, calls %d", err, base.calls)
 	}
 }

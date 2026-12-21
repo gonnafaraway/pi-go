@@ -112,7 +112,7 @@ func TestModelOverrides(t *testing.T) {
 		cmd := exec.CommandContext(
 			t.Context(),
 			"node",
-			filepath.Join("..", "..", "benchmarks", "model-overrides.mjs"),
+			filepath.Join("testdata", "model-overrides.mjs"),
 		)
 		cmd.Stdin = bytes.NewReader(raw)
 		out, err := cmd.CombinedOutput()

@@ -41,7 +41,7 @@ func TestHTTPAuthMatchesPi(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		runner := filepath.Join("..", "..", "..", "..", "benchmarks", "mcp-auth.mjs")
+		runner := filepath.Join("testdata", "mcp-auth.mjs")
 		cmd := exec.CommandContext(t.Context(), "node", "--experimental-transform-types", runner, root, string(data))
 		cmd.Stderr = os.Stderr
 		raw, err := cmd.Output()

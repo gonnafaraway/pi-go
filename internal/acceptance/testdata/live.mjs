@@ -1,4 +1,4 @@
-// Real inference only. See README for the pinned binaries, model files and llama-server options.
+// The v0.6.2 measurements archive includes the pinned clients, model hashes and server options in its README.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -10,11 +10,11 @@ import { createInterface } from "node:readline";
 import { performance } from "node:perf_hooks";
 
 const [prefix, oldGo, newGo, output, rounds = "3", filter = ""] = process.argv.slice(2);
-assert(output && Number.isInteger(+rounds) && +rounds > 0, "usage: node live.mjs NPM_PREFIX GO_050 GO_060 OUTPUT [ROUNDS] [CASE]");
+assert(output && Number.isInteger(+rounds) && +rounds > 0, "usage: node live.mjs NPM_PREFIX GO_061 GO_062 OUTPUT [ROUNDS] [CASE]");
 const clients = [
     ["Pi 1.10.0", process.execPath, resolve(prefix, "node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js")],
-    ["Go 0.5.0", resolve(oldGo)],
-    ["Go 0.6.0", resolve(newGo)],
+    ["Go 0.6.1", resolve(oldGo)],
+    ["Go 0.6.2", resolve(newGo)],
 ];
 const models = [["qwen3-0.6b", 19161], ["qwen3-1.7b", 19162]];
 
@@ -27,9 +27,12 @@ const tasks = [
 ];
 // Kept separate from the common workload because batch() is version specific.
 const batchSource = "return (await batch([{id:'a',name:'read',args:{path:'left.txt'}},{id:'b',name:'read',args:{path:'right.txt'},after:['a']}])).join(' ')";
-if (filter === "batch") tasks.push({
-    id: "batch",
-    prompt: "Call codemode once with this exact JavaScript code: " + batchSource + ". Return only the two codes, separated by a space.",
+const batch = filter === "batch" || filter === "fenced";
+if (batch) tasks.push({
+    id: filter,
+    prompt: filter === "batch"
+        ? "Call codemode once with this exact JavaScript code: " + batchSource + ". Return only the two codes, separated by a space."
+        : "Call codemode once with this exact JavaScript code. Return only the two codes, separated by a space.\n\n```js\n" + batchSource + "\n```",
     answer: "LIME-19 PINE-84",
 });
 const now = () => performance.now();
@@ -148,13 +151,13 @@ function eventReader(stream, trial) {
     });
 }
 
-async function run(client, model, port, task, rep, sampler) {
+async function run(client, model, port, task, rep, sampler, root) {
     const [label, command, ...initial] = client;
     const base = "http://127.0.0.1:" + port;
     const erased = await fetch(base + "/slots/0?action=erase", { method: "POST" });
     assert(erased.ok, "start llama-server with --slot-save-path and one slot");
     await erased.json();
-    const trial = { model, base, retry: task.retry, batch: task.id === "batch", calls: [], tools: [], requests: 0 };
+    const trial = { model, base, retry: task.retry, batch, calls: [], tools: [], requests: 0 };
     const dir = join(root, "project");
     await mkdir(dir);
     const server = createServer((req, res) => serve(req, res, trial).catch(error => {
@@ -174,10 +177,10 @@ async function run(client, model, port, task, rep, sampler) {
         for (const [file, value] of Object.entries({ "input.txt": "CEDAR-731", "left.txt": "LIME-19", "right.txt": "PINE-84", "sum.go": "package demo\nfunc sum(a, b int) int { return a - b }\n" }))
             await writeFile(join(dir, file), value);
         const args = [...initial, "--agent-dir", profile, "--offline", "--provider", "bench", "--model", model,
-            "--mode", "json", "--no-session", ...(task.id === "batch" ? [] : ["--no-extensions"]), "--no-skills", "--no-prompt-templates",
+            "--mode", "json", "--no-session", ...(batch ? [] : ["--no-extensions"]), "--no-skills", "--no-prompt-templates",
             "--no-context-files", "--no-themes", "--no-approve", "--no-mcp",
-            "--system-prompt", task.id === "batch" ? "Use the codemode tool as instructed. No markdown." : "Follow the user exactly. If asked to read files, call the read tool. Never invent file contents. After reading, answer with only the requested text.",
-            ...(task.id === "batch" ? ["--tools", "read,codemode"] : task.paths ? ["--tools", "read"] : ["--no-tools"]), "-p", task.prompt];
+            "--system-prompt", batch ? "Use the codemode tool as instructed. No markdown." : "Follow the user exactly. If asked to read files, call the read tool. Never invent file contents. After reading, answer with only the requested text.",
+            ...(batch ? ["--tools", "read,codemode"] : task.paths ? ["--tools", "read"] : ["--no-tools"]), "-p", task.prompt];
         const env = { HOME: dir, USERPROFILE: dir, NO_PROXY: "127.0.0.1" };
         for (const key of ["PATH", "SystemRoot", "ComSpec", "TEMP", "TMP", "TMPDIR", "PATHEXT", "WINDIR", "SystemDrive"])
             if (process.env[key]) env[key] = process.env[key];
@@ -194,11 +197,11 @@ async function run(client, model, port, task, rep, sampler) {
         assert(trial.requests > 0, "CLI made no requests: " + errors.slice(-500));
         if (process.env.PI_BENCH_DEBUG) console.error({ label, code, signal, answer: trial.answer, tools: trial.tools, calls: trial.calls, error: errors.slice(-250) });
         const expected = task.paths ?? [];
-        const matched = task.id === "batch"
+        const matched = batch
             ? Number(Boolean(trial.tools[0]?.batch && trial.tools[0]?.ok && trial.tools[0].name === "codemode"))
             : trial.tools.filter((tool, i) => tool.ok && tool.name === "read" && expected[i] &&
                 typeof tool.path === "string" && resolve(dir, tool.path) === resolve(dir, expected[i])).length;
-        const compared = Math.max(trial.tools.length, task.id === "batch" ? 1 : expected.length);
+        const compared = Math.max(trial.tools.length, batch ? 1 : expected.length);
         const exact = trial.answer === task.answer;
         const includesAnswer = trial.answer?.includes(task.answer) ?? false;
         const passed = code === 0 && exact && matched === compared;
@@ -219,15 +222,19 @@ async function run(client, model, port, task, rep, sampler) {
 assert(!filter || tasks.some(t => t.id === filter), "unknown case");
 await writeFile(output, "", { flag: "wx" });
 const sampler = await monitor();
-const root = await mkdtemp(join(tmpdir(), "pi-live-"));
+const roots = [];
 try {
     for (let rep = 1; rep <= +rounds; rep++) {
+        // All clients see the same path per round. Vary it between rounds
+        // because the working directory is part of the actual system prompt.
+        const root = await mkdtemp(join(tmpdir(), "pi-live-"));
+        roots.push(root);
         for (const [model, port] of models) {
             for (const task of tasks) {
                 if (filter && filter !== task.id) continue;
                 for (let i = 0; i < clients.length; i++) {
                     const client = clients[(i + rep - 1) % clients.length];
-                    const row = await run(client, model, port, task, rep, sampler);
+                    const row = await run(client, model, port, task, rep, sampler, root);
                     await appendFile(output, JSON.stringify(row) + "\n", "utf8");
                     console.log(model, client[0], task.id, rep, row.passed, row.e2eMs);
                 }
@@ -236,5 +243,5 @@ try {
     }
 } finally {
     sampler.close();
-    await rm(root, { recursive: true, force: true, maxRetries: 3 });
+    for (const root of roots) await rm(root, { recursive: true, force: true, maxRetries: 3 });
 }

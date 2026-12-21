@@ -49,7 +49,7 @@ func TestWritePrefixAgainstPi(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	runner := filepath.Join("..", "..", "..", "benchmarks", "write-stream.mjs")
+	runner := filepath.Join("testdata", "write-stream.mjs")
 	cmd := exec.CommandContext(t.Context(), "node", runner, root)
 	cmd.Stdin = bytes.NewReader(input)
 	out, err := cmd.CombinedOutput()

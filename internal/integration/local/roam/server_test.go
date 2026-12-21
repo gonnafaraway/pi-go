@@ -44,7 +44,7 @@ func channelTest(t *testing.T, dir, mode string) *exec.Cmd {
 	if root == "" {
 		t.Skip("set PI_TEST_PI_SOURCE to original Pi checkout")
 	}
-	script := filepath.Join("..", "..", "..", "..", "benchmarks", "roam-channel.mjs")
+	script := filepath.Join("testdata", "roam-channel.mjs")
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	t.Cleanup(cancel)
 	return exec.CommandContext(ctx, "node", "--no-warnings", "--experimental-strip-types", script, root, dir, mode)

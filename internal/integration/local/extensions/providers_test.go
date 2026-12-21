@@ -46,7 +46,7 @@ func TestCatalogRestoredAfterRestart(t *testing.T) {
 	check(true, "online")
 	check(false, "online")
 	if root := os.Getenv("PI_TEST_PI_NPM"); root != "" {
-		script := filepath.Join("..", "..", "..", "..", "benchmarks", "model-store.mjs")
+		script := filepath.Join("testdata", "model-store.mjs")
 		cmd := exec.CommandContext(t.Context(), "node", script, root, filepath.Join(dir, "models-store.json"))
 		if output, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("Pi model fixture: %v %s", err, output)

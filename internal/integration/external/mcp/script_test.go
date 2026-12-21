@@ -111,7 +111,7 @@ func TestMCPStructuredScriptOutput(t *testing.T) {
 		{`return (await tools.list_mcp_resources({})).resources[0].server`, "live"},
 	} {
 		got, err := run(tc.code)
-		if err != nil || !strings.HasSuffix(got, "\n"+tc.want) {
+		if err != nil || got != tc.want {
 			t.Fatalf("%s: %.150s %v", tc.code, got, err)
 		}
 	}

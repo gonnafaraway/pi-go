@@ -26,7 +26,7 @@ if (process.argv[2] === "--mode") {
     const args = process.argv.slice(2);
     const original = process.env.PI_TEST_NPM_CLI;
     if (original) args.unshift(original);
-    else env.PI_PACKAGE_DIR = fileURLToPath(new URL("../", import.meta.url));
+    else env.PI_PACKAGE_DIR = fileURLToPath(new URL("../../../", import.meta.url));
     const child = spawn(original ? process.execPath : process.env.PI_TEST_BINARY, args, {
         env, windowsHide: true,
         stdio: ["pipe", "pipe", "inherit"],
@@ -346,7 +346,7 @@ async function check(npmCLI) {
         model: "chat-a",
         args: [
             "--agent-dir", dir, "--session-dir", dir,
-            "--no-extensions", "--no-mcp", "-e", fileURLToPath(new URL("../examples/extensions/notes.ts", import.meta.url)),
+            "--no-extensions", "--no-mcp", "-e", fileURLToPath(new URL("../../../examples/extensions/notes.ts", import.meta.url)),
             "--no-context-files", "--no-approve", "--tools", toolNames.join(","), "--offline",
         ],
     };
@@ -390,11 +390,13 @@ async function check(npmCLI) {
         assert(system.sections.rules.includes("Be concise"));
         const docs = system.sections.docs;
         assert.match(docs, /^<docs>\nPi documentation \(read only when/);
-        for (const [label, suffix] of [["Main documentation", "README.md"], ["Additional docs", "docs"], ["Examples", "examples"]]) {
+        const locations = [["Main documentation", "README.md"], ["Examples", "examples"]];
+        if (npmCLI) locations.push(["Additional docs", "docs"]);
+        for (const [label, suffix] of locations) {
             const line = docs.split("\n").find(row => row.startsWith("- " + label + ": "));
             assert(line && line.replaceAll("\\", "/").includes("/" + suffix), label);
         }
-        if (!npmCLI) assert(docs.includes("examples/extensions/notes.ts") && docs.includes("docs/guide.md"));
+        if (!npmCLI) assert(docs.includes("examples/extensions/notes.ts") && !docs.includes("docs/guide.md"));
         assert.equal(system.sections.model, "<model>\nYou are powered by the model chat-a (provider: fixture).\n</model>");
         assert.match(system.sections.cwd, /^<cwd>\n.+\n<\/cwd>$/);
         assert.equal(entries.filter(e => e.message?.role === "system").length, 1);

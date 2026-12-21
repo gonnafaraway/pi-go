@@ -73,7 +73,7 @@ func TestInterruptedSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	if root := os.Getenv("PI_TEST_PI_NPM"); root != "" {
-		script := filepath.Join("..", "..", "..", "benchmarks", "session-interop.mjs")
+		script := filepath.Join("testdata", "session-interop.mjs")
 		cmd := exec.CommandContext(t.Context(), "node", script, root, "recover", path)
 		out, err := cmd.CombinedOutput()
 		if err != nil {

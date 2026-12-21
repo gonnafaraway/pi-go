@@ -62,7 +62,7 @@ jobs:
       - run: go build ./...
       - run: go run ./cmd/pi --offline --version
       - name: Verify the offline README examples
-        run: node benchmarks/cli.mjs --demo
+        run: node internal/acceptance/testdata/cli.mjs --demo
 
   build:
     name: Package six targets

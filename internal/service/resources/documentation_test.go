@@ -15,7 +15,7 @@ func TestDocumentationPaths(t *testing.T) {
 	t.Setenv("PI_PACKAGE_DIR", root)
 	t.Chdir(t.TempDir())
 	actual := Documentation()
-	for _, target := range []string{"README.md", "docs", "examples"} {
+	for _, target := range []string{"README.md", "examples"} {
 		if !strings.Contains(actual, filepath.Join(root, target)) {
 			t.Error(actual)
 		}

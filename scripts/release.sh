@@ -26,12 +26,9 @@ for os in linux windows darwin; do
         if [[ $os == windows ]]; then ext=.exe; fi
         go build -mod=readonly -trimpath -buildvcs=false -ldflags "$flags" -o "$dir/pi$ext" ./cmd/pi
         cp LICENSE README.md CONTRIBUTING.md "$dir/"
-        mkdir -p "$dir/examples/extensions" "$dir/docs/assets" "$dir/benchmarks" "$dir/internal/usecase/evals/testdata"
+        mkdir -p "$dir/examples/extensions" "$dir/.github"
         cp examples/extensions/notes.ts "$dir/examples/extensions/"
-        cp internal/usecase/evals/testdata/report.txt "$dir/internal/usecase/evals/testdata/"
-        cp docs/{guide,parity-ru,port,verification}.md "$dir/docs/"
-        cp docs/assets/hero.svg "$dir/docs/assets/"
-        cp benchmarks/README.md benchmarks/live-results.md benchmarks/live-0.6.1.jsonl benchmarks/live-batch-0.6.1.jsonl benchmarks/*.mjs "$dir/benchmarks/"
+        cp .github/hero.svg "$dir/.github/"
         if [[ $os == windows ]]; then
             python3 -m zipfile -c "$out/$name.zip" "$dir"
         else

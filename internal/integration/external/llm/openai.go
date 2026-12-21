@@ -1,11 +1,23 @@
 package llm
 
 import (
+	"regexp"
 	"strings"
 
 	"github.com/gonnafaraway/pi-go/internal/domain/agent"
 	"github.com/gonnafaraway/pi-go/internal/domain/catalog"
 )
+
+// Standard Qwen3 chat templates need tagged calls. Plain JSON in a text
+// delta is still user-visible text and must never be dispatched as a tool.
+const qwen3ToolProtocol = "Use the native tool protocol. When asked to use a tool, start with <tool_call>, emit one JSON object and close with </tool_call>. Never simulate results. Follow the user's final answer format exactly. For output-only requests, return only the requested value or code fragment, with no labels, explanation, or Markdown."
+
+// Coder and later Qwen families can use different tool formats.
+var qwen3ChatModel = regexp.MustCompile(`(?i)^(?:qwen/)?qwen3(?:$|[-:][0-9]+(?:\.[0-9]+)?b(?:$|[-:._]))`)
+
+func (c Client) usesQwen3Tools() bool {
+	return c.API == "openai-completions" && c.Instructions.Preamble != "" && qwen3ChatModel.MatchString(c.Model)
+}
 
 func (c Client) completions(history []agent.Message, meta catalog.Model) (string, object) {
 	messages := []object{{"role": "system", "content": c.System}}

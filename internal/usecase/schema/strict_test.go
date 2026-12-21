@@ -105,7 +105,7 @@ func TestStrictSchemaParity(t *testing.T) {
 	cmd := exec.CommandContext(
 		t.Context(),
 		"node",
-		filepath.Join("..", "..", "..", "benchmarks", "strict-schema.mjs"),
+		filepath.Join("testdata", "strict-schema.mjs"),
 	)
 	cmd.Stdin = bytes.NewReader(input)
 	out, err := cmd.CombinedOutput()

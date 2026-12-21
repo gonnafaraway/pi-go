@@ -55,11 +55,16 @@ func (s *Set) Definitions() []agent.Tool {
 		s.base.Definitions(),
 		agent.Tool{
 			Name:        "codemode",
-			Description: "Run an async JavaScript body. Use await tools.name(args), ALL_TOOLS, text(value), image(dataURL), store(key,value), load(key) and return. Read-only example: await batch([{id:'a',name:'ls',args:{path:'.'}},{id:'b',name:'read',args:{path:'go.mod'},after:['a']}]).",
+			Description: "Run JavaScript in an async function. Use await tools.name(args) or await batch([{id,name,args,after}]) for read-only calls. Use return, text(value) or image(dataURL) for output. Use ALL_TOOLS, store and load for discovery and state.",
 			Parameters: map[string]any{
-				"type":       "object",
-				"properties": map[string]any{"code": map[string]string{"type": "string"}},
-				"required":   []string{"code"},
+				"type": "object",
+				"properties": map[string]any{
+					"code": map[string]string{
+						"type":        "string",
+						"description": "Valid JavaScript function body only, without surrounding prose. Do not copy a sentence-ending period into the code.",
+					},
+				},
+				"required": []string{"code"},
 			},
 		},
 	)
@@ -137,6 +142,10 @@ func (s *Set) run(parent context.Context, code string) (output []agent.Block, er
 	if strings.TrimSpace(code) == "" || options.Timeout < 1 || options.Timeout > 3600000 || options.Tokens < 1 ||
 		options.Tokens > 4000000 {
 		return nil, errors.New("invalid script or options")
+	}
+	// Fences can parse as tagged template literals, including substitutions.
+	if strings.HasPrefix(strings.TrimSpace(code), "```") {
+		return nil, errors.New("remove Markdown fences from the JavaScript body before execution")
 	}
 	for line := range strings.Lines(code) {
 		if strings.HasPrefix(strings.TrimSpace(line), "// @options:") {
@@ -271,7 +280,9 @@ func (s *Set) run(parent context.Context, code string) (output []agent.Block, er
 			return nil, err
 		}
 	}
-	output = agent.Text("Script completed")
+	if len(res.Output) == 0 {
+		return agent.Text("Script completed"), nil
+	}
 	remaining := options.Tokens * 4
 	for _, item := range res.Output {
 		if item.Type == "text" && len(item.Text) > remaining {

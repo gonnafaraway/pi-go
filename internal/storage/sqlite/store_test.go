@@ -95,7 +95,7 @@ func TestPiStoreInteroperability(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "store.sqlite")
 			pi := func(mode string) {
 				t.Helper()
-				script := filepath.Join("..", "..", "..", "benchmarks", "chord-store.mjs")
+				script := filepath.Join("testdata", "chord-store.mjs")
 				cmd := exec.CommandContext(t.Context(), "node", "--experimental-strip-types", script, root, path, mode)
 				if out, err := cmd.CombinedOutput(); err != nil {
 					t.Fatal(err, string(out))

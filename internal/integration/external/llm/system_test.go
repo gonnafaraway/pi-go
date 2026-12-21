@@ -9,6 +9,71 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/domain/catalog"
 )
 
+func TestQwen3ToolProtocol(t *testing.T) {
+	tools := []agent.Tool{{Name: "lookup", Parameters: map[string]any{"type": "object"}}}
+	for _, tt := range []struct {
+		model string
+		want  bool
+	}{
+		{"Qwen/Qwen3-8B", true},
+		{"qwen3:4b", true},
+		{"qwen3-1.7b-q8_0", true},
+		{"qwen3-coder-30b", false},
+		{"qwen3.5-9b", false},
+		{"other", false},
+	} {
+		t.Run(tt.model, func(t *testing.T) {
+			client := Client{API: "openai-completions", Model: tt.model, System: "original"}
+			check := func(tools []agent.Tool, want bool) {
+				t.Helper()
+				_, raw, err := client.payload(nil, tools, catalog.Model{})
+				if err != nil {
+					t.Fatal(err)
+				}
+				var request struct {
+					Messages     []struct{ Content string }
+					Instructions string
+				}
+				if err := json.Unmarshal(raw, &request); err != nil {
+					t.Fatal(err)
+				}
+				got := request.Instructions
+				if len(request.Messages) > 0 {
+					got = request.Messages[0].Content
+				}
+				expected := "original"
+				if want {
+					expected += "\n\n" + qwen3ToolProtocol
+				}
+				if got != expected || client.System != "original" {
+					t.Fatalf("unexpected system prompt %q", got)
+				}
+			}
+			check(tools, false)
+			client.Instructions.Preamble = client.System
+			check(nil, false)
+			check(tools, tt.want)
+			check(tools, tt.want)
+			client.API = "openai-responses"
+			check(tools, false)
+		})
+	}
+}
+
+func TestToolShapedTextIsNotExecutable(t *testing.T) {
+	const input = `{"name":"lookup","arguments":{"path":"example"}}`
+	encoded, err := json.Marshal(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stream := `data: {"choices":[{"delta":{"content":` + string(encoded) + `}}]}` + "\n" + "data: [DONE]\n"
+	client := Client{API: "openai-completions", Model: "qwen3-8b"}
+	blocks, err := client.decode(strings.NewReader(stream), func(string) {}, &agent.Message{}, catalog.Model{})
+	if err != nil || len(blocks) != 1 || blocks[0].Type != "text" || blocks[0].Text != input {
+		t.Fatalf("got %+v, %v", blocks, err)
+	}
+}
+
 func TestReplayedPromptIsNotDuplicated(t *testing.T) {
 	c := Client{System: "current"}
 	system := agent.Message{Role: "system", SystemFields: &agent.SystemFields{

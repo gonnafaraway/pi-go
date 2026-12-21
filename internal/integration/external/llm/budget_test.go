@@ -104,7 +104,7 @@ func TestBudgetAgainstPi(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	script := filepath.Join("..", "..", "..", "..", "benchmarks", "thinking-budgets.mjs")
+	script := filepath.Join("testdata", "thinking-budgets.mjs")
 	cmd := exec.CommandContext(t.Context(), "node", script)
 	cmd.Stdin = bytes.NewReader(raw)
 	out, err := cmd.CombinedOutput()

@@ -124,7 +124,7 @@ func TestUploadAgainstPi(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	script := filepath.Join("..", "..", "..", "benchmarks", "chord-upload.mjs")
+	script := filepath.Join("testdata", "chord-upload.mjs")
 	cmd := exec.CommandContext(ctx, "node", "--no-warnings", "--experimental-strip-types", script, checkout)
 	cmd.Stdin = bytes.NewReader(input)
 	raw, err := cmd.CombinedOutput()

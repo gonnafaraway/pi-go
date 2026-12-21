@@ -1,4 +1,4 @@
-// Run from the Go module. See benchmarks/README.md for the pinned dependencies.
+// Run from the Go module with the pinned npm prefix and Pi source checkout.
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";

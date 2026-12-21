@@ -117,7 +117,7 @@ func TestModelContentAgainstPi(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	runner := filepath.Join("..", "..", "..", "..", "benchmarks", "mcp-output.mjs")
+	runner := filepath.Join("testdata", "mcp-output.mjs")
 	cmd := exec.CommandContext(t.Context(), "node", "--experimental-strip-types", runner, root)
 	cmd.Stdin = bytes.NewReader(raw)
 	cmd.Stderr = os.Stderr

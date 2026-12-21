@@ -19,7 +19,7 @@ func TestPiSessionInterop(t *testing.T) {
 	}
 	run := func(action, file string) string {
 		t.Helper()
-		script := filepath.Join("..", "..", "..", "benchmarks", "session-interop.mjs")
+		script := filepath.Join("testdata", "session-interop.mjs")
 		cmd := exec.CommandContext(t.Context(), "node", script, root, action, file)
 		var stderr strings.Builder
 		cmd.Stderr = &stderr

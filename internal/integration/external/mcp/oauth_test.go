@@ -221,7 +221,7 @@ func TestOAuthSignInRefreshAndLogout(t *testing.T) {
 		t.Fatal("invalid rotated state", err)
 	}
 	if root := os.Getenv("PI_TEST_PI_NPM"); root != "" {
-		runner := filepath.Join("..", "..", "..", "..", "benchmarks", "mcp-store.mjs")
+		runner := filepath.Join("testdata", "mcp-store.mjs")
 		cmd := exec.CommandContext(ctx, "node", runner, root, authPath, serverURL)
 		if output, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("Pi credential fixture: %v %s", err, output)

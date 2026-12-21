@@ -23,7 +23,7 @@ import (
 func TestReconnectMCPServerBetweenTurns(t *testing.T) {
 	var ready atomic.Bool
 	var fixed, denied, requests, second atomic.Int32
-	script, err := filepath.Abs("../../../benchmarks/mcp-store.mjs")
+	script, err := filepath.Abs("../../integration/external/mcp/testdata/mcp-store.mjs")
 	if err != nil {
 		t.Fatal(err)
 	}

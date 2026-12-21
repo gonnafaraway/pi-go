@@ -66,7 +66,7 @@ func TestRegistrationValidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	runner := filepath.Join("..", "..", "..", "..", "benchmarks", "mcp-config.mjs")
+	runner := filepath.Join("testdata", "mcp-config.mjs")
 	cmd := exec.CommandContext(t.Context(), "node", runner, root)
 	cmd.Stdin = bytes.NewReader(raw)
 	output, err := cmd.CombinedOutput()

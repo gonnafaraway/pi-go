@@ -129,7 +129,7 @@ func TestDirectoryAgainstPi(t *testing.T) {
 	d, root := testDirectory(t)
 	storeFixture(t, d, "from-go")
 	publishSnapshot(t, d, "from-go")
-	script := filepath.Join("..", "..", "..", "benchmarks", "chord-directory.mjs")
+	script := filepath.Join("testdata", "chord-directory.mjs")
 	ctx := t.Context()
 	local, stateDir := testDirectory(t)
 	if err := local.SaveState(ctx, "from-go", chord.SyncState{SyncedHead: 3, SyncedHash: "sample"}); err != nil {

@@ -210,6 +210,9 @@ func (c *Client) replaySystem(history []agent.Message) []agent.Message {
 }
 
 func (c Client) payload(history []agent.Message, tools []agent.Tool, meta catalog.Model) (string, []byte, error) {
+	if len(tools) > 0 && c.usesQwen3Tools() {
+		c.System += "\n\n" + qwen3ToolProtocol
+	}
 	switch c.API {
 	case "anthropic-messages", "openai-completions", bedrock.API:
 		if meta.MaxTokens > 0 && meta.ContextWindow > 0 {

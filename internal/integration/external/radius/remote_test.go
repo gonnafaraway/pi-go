@@ -215,7 +215,7 @@ func TestRadiusWire(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	script := filepath.Join("..", "..", "..", "..", "benchmarks", "chord-radius.mjs")
+	script := filepath.Join("testdata", "chord-radius.mjs")
 	cmd := exec.CommandContext(
 		t.Context(),
 		"node",
