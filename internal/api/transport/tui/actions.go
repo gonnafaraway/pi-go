@@ -19,22 +19,17 @@ func (s *screen) handleKey(v tea.KeyPressMsg) (tea.Cmd, bool) {
 		s.pendingImport = ""
 		s.status = "Import cancelled"
 		if strings.EqualFold(v.String(), "y") {
-			if err := s.navigate("/import", path); err != nil {
-				s.status = safe(err.Error())
-			}
+			return s.navigate("/import", path), true
 		}
 		return nil, true
 	}
 	if s.picker != nil {
 		cmd := s.treeKey(v)
-		if s.options.Resume && s.picker == nil {
+		if s.options.Resume && s.picker == nil && s.hookCancel == nil && cmd == nil {
 			if s.log.Path == "" {
 				return tea.Quit, true
 			}
-			s.options.Resume = false
-			if s.options.Prompt != "" {
-				return s.submit(s.options.Prompt, false), true
-			}
+			return s.afterResume(), true
 		}
 		return cmd, true
 	}

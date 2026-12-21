@@ -75,6 +75,10 @@ func (c *Chat) BeforeSwitch(ctx context.Context, reason, target string) bool {
 }
 
 func (c *Chat) BeforeFork(ctx context.Context, entryID string, clone bool, leaf *string) bool {
+	return c.SessionEvent(ctx, ForkEvent(entryID, clone, leaf)).Cancel
+}
+
+func ForkEvent(entryID string, clone bool, leaf *string) SessionEvent {
 	position := "before"
 	if clone {
 		position = "at"
@@ -82,9 +86,7 @@ func (c *Chat) BeforeFork(ctx context.Context, entryID string, clone bool, leaf 
 			entryID = *leaf
 		}
 	}
-	return c.SessionEvent(ctx, SessionEvent{
-		Type: "session_before_fork", EntryID: entryID, Position: position,
-	}).Cancel
+	return SessionEvent{Type: "session_before_fork", EntryID: entryID, Position: position}
 }
 
 func (c *Chat) ShutdownSession(ctx context.Context, reason, target string) {

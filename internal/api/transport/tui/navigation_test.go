@@ -72,11 +72,9 @@ func TestTreeNavigationExtension(t *testing.T) {
 		})
 		s := newScreen(t.Context(), env.Options{AgentDir: dir}, c, log, nil)
 		s.editor.SetValue("pending")
-		if err := s.navigateTree(
-			id,
-		); err != nil || *log.Leaf() != entries[2].ID || s.editor.Value() != "pending" ||
+		if cmd := s.navigateTree(id); cmd != nil || *log.Leaf() != entries[2].ID || s.editor.Value() != "pending" ||
 			len(notes) != 0 {
-			t.Fatal("cancellation", err, notes)
+			t.Fatal("cancellation", s.status, notes)
 		}
 		want := "without summary"
 		if summarize {
@@ -88,8 +86,8 @@ func TestTreeNavigationExtension(t *testing.T) {
 			if log.Stats().Tokens.Input != 37 || len(c.History()) != 2 || session.Text(c.History()[1]) != "custom" {
 				t.Fatal(log.Stats(), c.History(), notes)
 			}
-		} else if err = s.navigateTree(id); err != nil || len(c.History()) != 1 || log.Labels()[id] != "project" {
-			t.Fatal(err, log.Labels(), c.History(), notes)
+		} else if cmd := s.navigateTree(id); cmd != nil || len(c.History()) != 1 || log.Labels()[id] != "project" {
+			t.Fatal(s.status, log.Labels(), c.History(), notes)
 		}
 		if strings.Join(notes, "/") != want || s.editor.Value() != "draft" ||
 			session.Text(*log.FindEntry(id).Message) != "draft" ||

@@ -94,9 +94,7 @@ func (s *screen) branchKey(key tea.KeyPressMsg) tea.Cmd {
 		switch p.visible[p.cursor].id {
 		case "skip":
 			s.picker = nil
-			if err := s.navigate("/tree", b.target); err != nil {
-				s.status = safe(err.Error())
-			}
+			return s.navigateTree(b.target)
 		case "summarize":
 			return s.startBranchSummary(p)
 		case "custom":
@@ -111,63 +109,74 @@ func (s *screen) branchKey(key tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
-func (s *screen) beforeTree(move *session.BranchMove, summarize bool, instructions string) chat.SessionDecision {
-	return s.chat.SessionEvent(s.ctx, chat.SessionEvent{
-		Type: "session_before_tree",
-		Preparation: &chat.TreePreparation{
-			TargetID: move.TargetID, OldLeafID: s.log.Leaf(), CommonAncestorID: move.CommonAncestorID,
-			EntriesToSummarize: move.Entries, UserWantsSummary: summarize, CustomInstructions: instructions,
-		},
-	})
-}
-
-func (s *screen) navigateTree(id string) error {
+func (s *screen) navigateTree(id string) tea.Cmd {
 	if !s.chat.HasSessionHandler() {
 		draft, err := s.log.Navigate(id)
 		if err != nil {
-			return err
+			s.status = safe(err.Error())
+			return nil
 		}
 		s.selectLog(s.log)
 		s.editor.SetValue(draft)
 		return nil
 	}
-	move, err := s.log.PlanMove(id)
-	if err != nil || move.SameLeaf() {
-		return err
-	}
-	decision := s.beforeTree(move, false, "")
-	if decision.Cancel {
-		s.status = "Tree navigation cancelled"
-		return nil
-	}
-	// A handler cannot opt a user into summarization.
-	return s.applyBranch(move, decision.Label, nil, nil)
+	return s.planBranch(id, nil)
 }
 
 func (s *screen) startBranchSummary(p *treePicker) tea.Cmd {
-	b := p.branch
-	move, err := s.log.PlanMove(b.target)
+	return s.planBranch(p.branch.target, p)
+}
+
+func (s *screen) branchNotice(message string) tea.Cmd {
+	if s.picker != nil {
+		s.picker.hint = safe(message)
+	} else {
+		s.status = safe(message)
+	}
+	return nil
+}
+
+// A summary picker is present only after the user requested summarization.
+func (s *screen) planBranch(id string, p *treePicker) tea.Cmd {
+	move, err := s.log.PlanMove(id)
 	if err != nil {
-		p.hint = safe(err.Error())
-		return nil
+		return s.branchNotice(err.Error())
 	}
 	if move.SameLeaf() {
 		s.picker = nil
 		return nil
 	}
-	instructions := strings.TrimSpace(b.instructions)
-	decision := s.beforeTree(move, true, instructions)
-	if decision.Cancel {
-		s.picker = b.previous
-		s.picker.hint = "Tree navigation cancelled"
-		return nil
+	var instructions string
+	if p != nil {
+		instructions = strings.TrimSpace(p.branch.instructions)
 	}
-	if decision.Summary != nil || len(move.Messages()) == 0 {
-		if err := s.applyBranch(move, decision.Label, nil, decision.Summary); err != nil {
-			p.hint = safe(err.Error())
+	event := chat.SessionEvent{Type: "session_before_tree", Preparation: &chat.TreePreparation{
+		TargetID: move.TargetID, OldLeafID: s.log.Leaf(), CommonAncestorID: move.CommonAncestorID,
+		EntriesToSummarize: move.Entries, UserWantsSummary: p != nil, CustomInstructions: instructions,
+	}}
+	return s.sessionHook(event, func(d chat.SessionDecision) tea.Cmd {
+		if d.Cancel {
+			if p != nil {
+				s.picker = p.branch.previous
+			}
+			return s.branchNotice("Tree navigation cancelled")
 		}
-		return nil
-	}
+		if p == nil {
+			return s.applyBranch(move, d.Label, nil, nil)
+		}
+		if d.Summary != nil || len(move.Messages()) == 0 {
+			return s.applyBranch(move, d.Label, nil, d.Summary)
+		}
+		return s.summarizeMove(p, move, instructions, d)
+	})
+}
+
+func (s *screen) summarizeMove(
+	p *treePicker,
+	move *session.BranchMove,
+	instructions string,
+	decision chat.SessionDecision,
+) tea.Cmd {
 	if decision.CustomInstructions != nil {
 		instructions = *decision.CustomInstructions
 	}
@@ -193,23 +202,20 @@ func (s *screen) startBranchSummary(p *treePicker) tea.Cmd {
 	}
 }
 
-func (s *screen) completeBranch(result branchResult) {
+func (s *screen) completeBranch(result branchResult) tea.Cmd {
 	if s.picker != result.picker {
-		return
+		return nil
 	}
 	b := result.picker.branch
 	result.picker.cancel()
 	s.picker = b.previous
 	if b.cancelled || errors.Is(result.err, context.Canceled) {
-		s.picker.hint = "Summary cancelled. The active branch is unchanged."
-		return
-	}
-	if result.err == nil {
-		result.err = s.applyBranch(result.move, result.decision.Label, &result.summary, nil)
+		return s.branchNotice("Summary cancelled. The active branch is unchanged.")
 	}
 	if result.err != nil {
-		s.picker.hint = safe(result.err.Error())
+		return s.branchNotice(result.err.Error())
 	}
+	return s.applyBranch(result.move, result.decision.Label, &result.summary, nil)
 }
 
 func (s *screen) applyBranch(
@@ -217,7 +223,7 @@ func (s *screen) applyBranch(
 	label string,
 	summary *chat.Summary,
 	custom *chat.ExtensionSummary,
-) error {
+) tea.Cmd {
 	change := &chat.TreeChange{OldLeafID: s.log.Leaf()}
 	var err error
 	switch {
@@ -229,7 +235,7 @@ func (s *screen) applyBranch(
 		err = move.Select()
 	}
 	if err != nil {
-		return err
+		return s.branchNotice(err.Error())
 	}
 	labelID := move.TargetID
 	if summary != nil || custom != nil {
@@ -244,11 +250,13 @@ func (s *screen) applyBranch(
 	s.selectLog(s.log)
 	s.editor.SetValue(move.Draft)
 	change.NewLeafID = s.log.Leaf()
-	s.chat.SessionEvent(s.ctx, chat.SessionEvent{Type: "session_tree", Tree: change})
 	if err != nil {
 		s.status = "Branch changed, label failed: " + safe(err.Error())
 	} else if change.SummaryEntry != nil {
 		s.status = "Branch summary saved"
 	}
-	return nil
+	return s.sessionHook(
+		chat.SessionEvent{Type: "session_tree", Tree: change},
+		func(chat.SessionDecision) tea.Cmd { return nil },
+	)
 }

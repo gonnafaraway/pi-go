@@ -217,7 +217,12 @@ func (r *sessionRuntime) run(in *os.File, out io.Writer, fullscreen bool) error 
 	control.explicitAccess = o.ExplicitAccess
 	control.fixedEndpoint = o.FixedEndpoint
 	control.SetCycleChoices(o.Scope)
-	r.bind(c, control)
+	if fullscreen || o.Mode == "rpc" {
+		// These transports deliver session_start once their dialog reader is ready.
+		r.bindSession(c, control, "")
+	} else {
+		r.bind(c, control)
+	}
 	choice := chat.RestoreSelection(
 		control,
 		log.Selection(),

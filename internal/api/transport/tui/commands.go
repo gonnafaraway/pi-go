@@ -131,7 +131,7 @@ func (s *screen) command(text string) (tea.Cmd, bool) {
 			s.openTree(cmd)
 			break
 		}
-		err = s.navigate(cmd, arg)
+		return s.navigate(cmd, arg), true
 	case "/export":
 		s.status, err = s.log.ExportBranch(strings.Trim(arg, `"`))
 	case "/import":
@@ -203,56 +203,6 @@ func (s *screen) command(text string) (tea.Cmd, bool) {
 func (s *screen) note(text string) {
 	s.transcript.WriteString("\n" + safe(text) + "\n")
 	s.refresh(true)
-}
-
-func (s *screen) navigate(cmd, arg string) error {
-	if cmd == "/tree" {
-		return s.navigateTree(arg)
-	}
-	previous := s.log.Path
-	var log *session.Log
-	var err error
-	var reason string
-	switch cmd {
-	case "/import", "/resume":
-		reason = "resume"
-		if s.chat.BeforeSwitch(s.ctx, reason, arg) {
-			s.status = "Session switch cancelled"
-			return nil
-		}
-		if cmd == "/import" {
-			log, err = session.Import(s.ctx, s.options.Dir, arg, s.options.NoSession)
-		} else {
-			log, err = session.Load(arg)
-		}
-	case "/new":
-		reason = "new"
-		if s.chat.BeforeSwitch(s.ctx, reason, "") {
-			s.status = "Session switch cancelled"
-			return nil
-		}
-		log, err = s.log.New("")
-	case "/fork", "/clone":
-		reason = "fork"
-		if s.chat.BeforeFork(s.ctx, arg, cmd == "/clone", s.log.Leaf()) {
-			s.status = "Session fork cancelled"
-			return nil
-		}
-		var draft string
-		log, draft, err = s.log.Fork(arg, cmd == "/clone")
-		if err == nil {
-			s.editor.SetValue(draft)
-		}
-	default:
-		return fmt.Errorf("unknown session command %q", cmd)
-	}
-	if err != nil {
-		return err
-	}
-	s.chat.ShutdownSession(s.ctx, reason, log.Path)
-	s.selectLog(log)
-	s.chat.StartSession(s.ctx, reason, previous)
-	return nil
 }
 
 func (s *screen) selectLog(log *session.Log) {

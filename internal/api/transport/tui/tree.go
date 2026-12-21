@@ -198,13 +198,7 @@ func (s *screen) treeKey(key tea.KeyPressMsg) tea.Cmd {
 			cmd, _ := s.command(p.command + " " + id)
 			return cmd
 		}
-		if err := s.navigate(p.command, id); err != nil {
-			s.status = safe(err.Error())
-			if s.options.Resume {
-				s.startupErr = err
-			}
-		}
-		return nil
+		return s.navigate(p.command, id)
 	case "up", "down", "pgup", "pgdown", "home", "end":
 		step := map[string]int{
 			"up":     -1,

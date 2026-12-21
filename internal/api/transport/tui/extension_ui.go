@@ -34,7 +34,7 @@ func (r *extensionRequest) list(key string) []string {
 	return out
 }
 
-// Only the prompt worker waits for replies. The screen owns all inputs and
+// Only extension workers wait for replies. The screen owns all inputs and
 // mutations. A buffered reply also lets a late keystroke race with timeout.
 func (s *screen) extensionUI(ctx context.Context, method string, fields map[string]any) any {
 	if ctx.Err() != nil || s.send == nil {

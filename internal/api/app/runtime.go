@@ -147,8 +147,7 @@ func (r *sessionRuntime) bindSession(c *chat.Chat, control *controller, reason s
 			}
 			return decision
 		})
-		// RPC binds its dialog reader before delivering the initial session event.
-		if reason != "startup" || r.current.options.Mode != "rpc" {
+		if reason != "" {
 			c.StartSession(r.ctx, reason, "")
 		}
 	}

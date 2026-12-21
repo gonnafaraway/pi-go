@@ -40,7 +40,7 @@ func (s *screen) changeTheme(selection string) {
 	s.options.Theme = selection
 	s.applyPalette(colors)
 	s.monitorTheme()
-	if s.cancel == nil {
+	if s.cancel == nil && s.hookCancel == nil {
 		s.restore()
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -36,6 +37,8 @@ type finished struct {
 }
 
 type screen struct {
+	hookMu                  sync.Mutex
+	hookCancel              context.CancelFunc
 	prompts                 []int
 	pasteID                 uint64
 	pasted                  []pastedImage
@@ -109,6 +112,11 @@ func Run(
 	s.send = p.Send
 	s.monitorTheme()
 	_, err := p.Run()
+	// The application can unload the JS runtime as soon as Run returns.
+	// Dismiss a pending dialog and join its callback before that happens.
+	cancel()
+	s.hookMu.Lock()
+	defer s.hookMu.Unlock()
 	return errors.Join(err, s.startupErr)
 }
 
@@ -172,13 +180,18 @@ func (s *screen) Init() tea.Cmd {
 	if strings.Contains(s.options.Theme, "/") {
 		focus = tea.Batch(focus, tea.RequestBackgroundColor)
 	}
-	if s.options.Resume {
-		return tea.Batch(focus, s.openSessions())
-	}
-	if s.options.Prompt != "" {
-		return tea.Batch(focus, s.submit(s.options.Prompt, false))
-	}
-	return focus
+	return tea.Batch(
+		focus,
+		s.sessionHook(chat.SessionEvent{Type: "session_start", Reason: "startup"}, func(chat.SessionDecision) tea.Cmd {
+			if s.options.Resume {
+				return s.openSessions()
+			}
+			if s.options.Prompt != "" {
+				return s.submit(s.options.Prompt, false)
+			}
+			return nil
+		}),
+	)
 }
 
 func (s *screen) resize(w, h int) {
@@ -311,7 +324,25 @@ func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return s, s.dialogInput(msg)
 		}
 	}
+	if s.hookCancel != nil {
+		switch v := msg.(type) {
+		case tea.KeyPressMsg:
+			if v.Code == tea.KeyEscape || v.String() == "ctrl+c" {
+				s.hookCancel()
+			}
+			return s, nil
+		case tea.PasteMsg, tea.MouseWheelMsg:
+			return s, nil
+		}
+	}
 	switch v := msg.(type) {
+	case hookReply:
+		s.hookCancel = nil
+		if s.paletteChanged {
+			s.paletteChanged = false
+			s.restore()
+		}
+		return s, v.apply(v.decision)
 	case *extensionRequest:
 		return s, s.receiveExtension(v)
 	case withdrawDialog:
@@ -322,7 +353,7 @@ func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case themeUpdate:
 		if v.source != nil && s.watcher == v.source {
 			s.applyPalette(v.colors)
-			if s.cancel == nil {
+			if s.cancel == nil && s.hookCancel == nil {
 				s.restore()
 			} else {
 				s.paletteChanged = true
@@ -330,8 +361,7 @@ func (s *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return s, nil
 	case branchResult:
-		s.completeBranch(v)
-		return s, nil
+		return s, s.completeBranch(v)
 	case shareResult:
 		s.shareDone(v)
 		return s, nil
@@ -448,7 +478,7 @@ func (s *screen) View() tea.View {
 		count++
 	}
 	name := ""
-	if s.cancel == nil {
+	if s.cancel == nil && s.hookCancel == nil {
 		name = s.log.Name
 	}
 	title := fmt.Sprintf(" π  %s / %s   ·   %d tokens   %s", s.options.Provider, s.options.Model, s.tokens, name)
