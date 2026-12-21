@@ -12,18 +12,18 @@ node --experimental-transform-types benchmarks/upstream.mjs ../pi-bench ../pi-re
 
 ## Current CLI comparison
 
-The README uses `29b8f0e` against Pi 1.10.0, Node.js 22.23.2 and Go 1.26.12 on a Ryzen 9 7900X. The [file read](#cli-file-read) and [project repair](#cli-project-repair) runners alternate execution order and use one warm-up followed by 11 processes for each CLI. For [Ubuntu under WSL](#ubuntu-cli-measurements), the executables and fixtures live on the Linux filesystem. The repair task runs `go test` before and after the edit. The measurements include local inference fixtures, shell startup and the compiler when used. They exclude hosted inference time.
+The README uses `5f51bce` against Pi 1.10.0, Node.js 22.23.2 and Go 1.26.12 on a Ryzen 9 7900X. The [file read](#cli-file-read) and [project repair](#cli-project-repair) runners alternate execution order and use one warm-up followed by 11 processes for each CLI. For [Ubuntu under WSL](#ubuntu-cli-measurements), the executables and fixtures live on the Linux filesystem. The repair task runs `go test` before and after the edit. The measurements include local inference fixtures, shell startup and the compiler when used. They exclude hosted inference time.
 
 | System | Task | CLI | Median (ms) | All samples (ms) |
 |---|---|---|---:|---|
-| Windows | Read | Pi 1.10.0 | 438.86 | 426.28, 430.73, 431.60, 432.39, 434.19, 438.86, 444.11, 446.74, 458.10, 460.91, 461.70 |
-| Windows | Read | pi-go | 51.84 | 48.89, 49.45, 50.25, 51.40, 51.51, 51.84, 52.17, 52.28, 52.52, 52.63, 52.82 |
-| Windows | Repair | Pi 1.10.0 | 2849.59 | 2791.20, 2800.91, 2818.11, 2826.61, 2846.20, 2849.59, 2854.81, 2862.38, 2920.33, 2929.87, 2986.48 |
-| Windows | Repair | pi-go | 2456.58 | 2390.06, 2405.58, 2410.95, 2412.11, 2438.70, 2456.58, 2461.60, 2472.70, 2481.03, 2564.22, 2574.42 |
-| Ubuntu (WSL) | Read | Pi 1.10.0 | 310.71 | 293.28, 299.61, 301.74, 303.97, 307.04, 310.71, 310.88, 310.99, 311.54, 315.40, 320.93 |
-| Ubuntu (WSL) | Read | pi-go | 36.91 | 36.05, 36.15, 36.33, 36.57, 36.84, 36.91, 37.11, 37.41, 37.50, 38.52, 39.21 |
-| Ubuntu (WSL) | Repair | Pi 1.10.0 | 659.94 | 641.56, 644.95, 647.44, 649.76, 652.39, 659.94, 660.02, 664.43, 664.89, 668.71, 674.68 |
-| Ubuntu (WSL) | Repair | pi-go | 400.18 | 395.77, 396.31, 398.26, 398.30, 398.32, 400.18, 402.34, 408.50, 408.67, 414.00, 414.37 |
+| Windows | Read | Pi 1.10.0 | 369.97 | 361.43, 365.42, 365.45, 365.96, 367.35, 369.97, 371.29, 371.48, 374.10, 378.51, 379.24 |
+| Windows | Read | pi-go | 41.83 | 39.95, 41.20, 41.21, 41.45, 41.61, 41.83, 42.36, 42.56, 42.81, 42.89, 43.59 |
+| Windows | Repair | Pi 1.10.0 | 2375.46 | 2331.54, 2336.47, 2357.82, 2366.86, 2372.04, 2375.46, 2375.80, 2381.73, 2386.69, 2423.44, 2425.25 |
+| Windows | Repair | pi-go | 2017.42 | 1977.12, 2006.67, 2008.02, 2009.06, 2014.04, 2017.42, 2023.09, 2030.97, 2040.77, 2062.52, 2090.27 |
+| Ubuntu (WSL) | Read | Pi 1.10.0 | 254.64 | 252.88, 253.02, 253.53, 253.87, 254.34, 254.64, 254.93, 255.73, 256.65, 262.64, 265.21 |
+| Ubuntu (WSL) | Read | pi-go | 31.46 | 30.95, 31.17, 31.30, 31.33, 31.38, 31.46, 31.72, 32.58, 32.63, 32.81, 32.96 |
+| Ubuntu (WSL) | Repair | Pi 1.10.0 | 524.70 | 520.56, 521.55, 524.03, 524.22, 524.62, 524.70, 524.80, 525.76, 528.38, 530.44, 532.27 |
+| Ubuntu (WSL) | Repair | pi-go | 320.81 | 317.40, 317.99, 318.13, 318.75, 319.90, 320.81, 321.09, 321.77, 324.62, 325.03, 328.26 |
 
 ## Virtual model handoff
 
@@ -207,6 +207,19 @@ The main README uses the run on `7de2f38`. To run the Go commands against that r
 | Single in-memory turn | 2505, 2499, 2520 | 2505 | 1342, 1317, 1333 | 1333 |
 | Chord immutable replay | 74456, 72731, 75461 | 74456 | 10467, 10727, 11802 | 10727 |
 | Search chat catalog | — | — | 39538, 40413, 40040 | 40040 |
+
+### Previous run on `29b8f0e`
+
+| System | Task | CLI | Median (ms) | All samples (ms) |
+|---|---|---|---:|---|
+| Windows | Read | Pi 1.10.0 | 438.86 | 426.28, 430.73, 431.60, 432.39, 434.19, 438.86, 444.11, 446.74, 458.10, 460.91, 461.70 |
+| Windows | Read | pi-go | 51.84 | 48.89, 49.45, 50.25, 51.40, 51.51, 51.84, 52.17, 52.28, 52.52, 52.63, 52.82 |
+| Windows | Repair | Pi 1.10.0 | 2849.59 | 2791.20, 2800.91, 2818.11, 2826.61, 2846.20, 2849.59, 2854.81, 2862.38, 2920.33, 2929.87, 2986.48 |
+| Windows | Repair | pi-go | 2456.58 | 2390.06, 2405.58, 2410.95, 2412.11, 2438.70, 2456.58, 2461.60, 2472.70, 2481.03, 2564.22, 2574.42 |
+| Ubuntu (WSL) | Read | Pi 1.10.0 | 310.71 | 293.28, 299.61, 301.74, 303.97, 307.04, 310.71, 310.88, 310.99, 311.54, 315.40, 320.93 |
+| Ubuntu (WSL) | Read | pi-go | 36.91 | 36.05, 36.15, 36.33, 36.57, 36.84, 36.91, 37.11, 37.41, 37.50, 38.52, 39.21 |
+| Ubuntu (WSL) | Repair | Pi 1.10.0 | 659.94 | 641.56, 644.95, 647.44, 649.76, 652.39, 659.94, 660.02, 664.43, 664.89, 668.71, 674.68 |
+| Ubuntu (WSL) | Repair | pi-go | 400.18 | 395.77, 396.31, 398.26, 398.30, 398.32, 400.18, 402.34, 408.50, 408.67, 414.00, 414.37 |
 
 ### Previous run on `c77073c`
 
