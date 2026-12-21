@@ -18,7 +18,7 @@ func (l Loader) VirtualModels(paths []string) []catalog.Model {
 }
 
 // BindModels publishes changes only after the current JS call has settled.
-func (s *Set) BindModels(lookup func(string, string) (catalog.Model, bool), publish func([]catalog.Model) error) {
+func (s *Set) BindModels(registry ModelRegistry, publish func([]catalog.Model) error) {
 	changed := func() error {
 		var models []catalog.Model
 		for _, rt := range s.modules {
@@ -27,7 +27,7 @@ func (s *Set) BindModels(lookup func(string, string) (catalog.Model, bool), publ
 		return publish(models)
 	}
 	for _, rt := range s.modules {
-		rt.findModel, rt.modelChanged = lookup, changed
+		rt.models, rt.modelChanged = registry, changed
 	}
 }
 

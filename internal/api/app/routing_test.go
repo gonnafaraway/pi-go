@@ -202,7 +202,7 @@ func TestVirtualModelRetryAndDirect(t *testing.T) {
 	}
 	model.SetJournal(log)
 	hooks.SetJournal(log)
-	hooks.BindModels(control.lookup, control.publishVirtualModels)
+	hooks.BindModels(control, control.publishVirtualModels)
 	runtime.sessionEvent(ctx, chat.SessionEvent{Type: "session_start", Reason: "startup"})
 	history := []agent.Message{{Role: "user", Content: agent.Text("go")}}
 	model.BeginTurn()

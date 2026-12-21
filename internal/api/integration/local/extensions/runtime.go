@@ -30,7 +30,8 @@ var bridge string
 type runtime struct {
 	virtuals     []catalog.Model
 	modelChanged func() error
-	findModel    func(string, string) (catalog.Model, bool)
+	models       ModelRegistry
+	waitForIO    func(func(context.Context) (any, error)) (any, error)
 	mcpEvents    *mcpEvents
 	servers      *agent.MCPRegistry
 	file         string

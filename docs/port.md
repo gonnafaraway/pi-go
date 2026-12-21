@@ -33,7 +33,7 @@ The interactive CLI and `--list-models` check pi.dev for configured built-in pro
 
 ## Virtual model routing
 
-`pi.registerVirtualModel` and `pi.unregisterVirtualModel` overlay chat entries at startup, during session hooks and after a reload. The extension sees the virtual selection while physical responses carry their own provider, model, limits and thinking level. [The two-way check](../benchmarks/virtual-models.mjs) opens a session written by each CLI in the other CLI. The focused Go tests cover retry context, direct summaries, stale state after navigation, invalid targets, provider access and usage omitted by a gateway. Classifier-backed routing through the extension SDK and asynchronous Node networking remain incomplete.
+`pi.registerVirtualModel` and `pi.unregisterVirtualModel` overlay chat entries at startup, during session hooks and after a reload. The extension sees the virtual selection while physical responses carry their own provider, model, limits and thinking level. [The two-way check](../benchmarks/virtual-models.mjs) opens a session written by each CLI in the other CLI. The focused Go tests cover retry context, direct summaries, stale state after navigation, invalid targets, provider access and usage omitted by a gateway. The original `jev-router.ts` runs against a local System One fixture. Structured classification, image generation, typed catalog queries and fallback on provider errors are covered. General asynchronous Node networking and extension-managed credential callbacks remain incomplete.
 
 ## Coding workflow check
 

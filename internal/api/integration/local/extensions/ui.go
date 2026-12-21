@@ -20,23 +20,34 @@ func (r *runtime) dispatchEvent(ctx context.Context, raw []byte) (goja.Value, er
 	defer func() {
 		stop()
 		r.ui = nil
+		r.waitForIO = nil
 	}()
+	r.waitForIO = func(call func(context.Context) (any, error)) (any, error) {
+		stop()
+		remaining -= time.Since(start)
+		defer func() {
+			start = time.Now()
+			stop = r.interruptAfter(ctx, remaining)
+			if remaining <= 0 {
+				r.vm.Interrupt(context.DeadlineExceeded)
+			}
+		}()
+		if remaining <= 0 {
+			return nil, context.DeadlineExceeded
+		}
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		return call(ctx)
+	}
 	if host != nil {
 		r.ui = func(method string, fields object) any {
 			switch method {
 			case "input", "editor", "confirm", "select":
-				stop()
-				remaining -= time.Since(start)
-				defer func() {
-					start = time.Now()
-					stop = r.interruptAfter(ctx, remaining)
-					if remaining <= 0 {
-						r.vm.Interrupt(context.DeadlineExceeded)
-					}
-				}()
-				if remaining <= 0 || ctx.Err() != nil {
-					return nil
-				}
+				result, _ := r.waitForIO(
+					func(ctx context.Context) (any, error) { return host(ctx, method, fields), nil },
+				)
+				return result
 			}
 			return host(ctx, method, fields)
 		}

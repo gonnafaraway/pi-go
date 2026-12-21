@@ -217,11 +217,37 @@
     if (!ctx.hasUI) return undefined;
     return JSON.parse(sendUI(method, JSON.stringify(fields))) ?? undefined;
   }
+  const models = (action, kind, provider, id, fields) =>
+    session("models", { data: { action, kind, provider, id, ...fields } }) ?? undefined;
+  const findOfType = (kind, provider, id) => models("find", kind, provider, id);
+  async function infer(kind, model, input, options = {}) {
+    const { provider, id } = model;
+    try {
+      if (options.signal?.aborted) throw Error("Request aborted");
+      return models("request", kind, provider, id, { input, options: {
+        sessionId: options.sessionId, size: options.size, aspectRatio: options.aspectRatio, metadata: options.metadata
+      }});
+    } catch (error) {
+      return { provider, model: id, api: model.api, timestamp: Date.now(),
+        stopReason: options.signal?.aborted ? "aborted" : "error", errorMessage: String(error),
+        ...(kind === "image" ? { output: [] } : { answers: {} }) };
+    }
+  }
   const ctx = {
     hasUI: false,
     sessionManager,
+    get model() { return models("current"); },
     modelRegistry: {
-      find: (provider, id) => session("findModel", { name: provider, id }) ?? undefined,
+      find: (provider, id) => findOfType("chat", provider, id),
+      findOfType,
+      getModelOfType: findOfType,
+      getModelsOfType: (kind, provider) => models("list", kind, provider) ?? [],
+      getAvailableOfType: async (kind, provider) => models("available", kind, provider) ?? [],
+      getAll: () => models("list", "chat") ?? [],
+      getAvailable: () => models("available", "chat") ?? [],
+      hasConfiguredAuth: (model) => !!models("configured", model.type, model.provider),
+      classify: (model, input, options) => infer("classifier", model, input, options),
+      generateImages: (model, input, options) => infer("image", model, input, options),
     },
     ui: {
       notify(message, notifyType = "info") {

@@ -83,6 +83,9 @@ func (r Registry) Authenticated(provider string) bool {
 		return true
 	}
 	p := providerPresets[provider]
+	if provider == "typesafe" && r.BuiltinEndpoint(provider) && os.Getenv("TYPESAFE_API_KEY") != "" {
+		return true
+	}
 	if provider == "openrouter" && r.BuiltinEndpoint(provider) {
 		return r.routerKey() != ""
 	}
@@ -180,10 +183,6 @@ func (r Registry) Resolve(provider, id, explicit string) (Endpoint, error) {
 		}
 		e.API, e.URL = api, base
 	}
-	parsed, err := url.Parse(e.URL)
-	if err != nil || parsed.Host == "" || parsed.User != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") {
-		return Endpoint{}, fmt.Errorf("unknown provider or invalid endpoint for %q", provider)
-	}
 	if custom.API != "" {
 		e.API = custom.API
 	}
@@ -192,6 +191,15 @@ func (r Registry) Resolve(provider, id, explicit string) (Endpoint, error) {
 		if m.API != "" {
 			e.API = m.API
 		}
+	}
+	return r.withAccess(provider, explicit, e)
+}
+
+func (r Registry) withAccess(provider, explicit string, e Endpoint) (Endpoint, error) {
+	custom := r.Custom[provider]
+	parsed, err := url.Parse(e.URL)
+	if err != nil || parsed.Host == "" || parsed.User != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") {
+		return Endpoint{}, fmt.Errorf("unknown provider or invalid endpoint for %q", provider)
 	}
 	headers := custom.Headers
 	if modelHeaders := custom.modelHeaders[e.Model]; len(modelHeaders) > 0 {
@@ -229,7 +237,10 @@ func (r Registry) Resolve(provider, id, explicit string) (Endpoint, error) {
 	case custom.APIKey != "":
 		e.Key, err = expandValue(custom.APIKey)
 	case r.BuiltinEndpoint(provider):
-		e.Key = preset.envKey()
+		e.Key = providerPresets[provider].envKey()
+		if provider == "typesafe" {
+			e.Key = os.Getenv("TYPESAFE_API_KEY")
+		}
 	}
 	if err != nil {
 		return Endpoint{}, err

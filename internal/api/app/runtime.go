@@ -115,7 +115,7 @@ func (r *sessionRuntime) bind(c *chat.Chat, control *controller) {
 
 func (r *sessionRuntime) bindSession(c *chat.Chat, control *controller) {
 	if hooks := r.current.hooks; hooks != nil {
-		hooks.BindModels(control.lookup, control.publishVirtualModels)
+		hooks.BindModels(control, control.publishVirtualModels)
 	}
 	control.mcpControl = mcpControl{session: r.current.mcpSession, refresh: func() {
 		r.current.refreshTools()
