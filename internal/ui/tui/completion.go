@@ -83,6 +83,9 @@ func (s *screen) suggest() tea.Cmd {
 		}
 		seen := map[string]bool{}
 		for _, name := range names {
+			if s.options.HideSkillCommands && strings.HasPrefix(name, "skill:") {
+				continue
+			}
 			if !seen[name] && strings.HasPrefix(strings.ToLower(name), strings.ToLower(token[1:])) &&
 				!strings.ContainsFunc(name, unicode.IsControl) {
 				c.items = append(c.items, suggestion{text: "/" + name})

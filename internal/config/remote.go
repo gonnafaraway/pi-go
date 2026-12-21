@@ -11,15 +11,16 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/domain/catalog"
 	"github.com/gonnafaraway/pi-go/internal/integration/external/modelstore"
 	"github.com/gonnafaraway/pi-go/internal/integration/external/oauth"
+	"github.com/gonnafaraway/pi-go/internal/usecase/model"
 )
 
 // RefreshModels checks public metadata and the configured account catalogs.
 func (r Registry) RefreshModels(ctx context.Context) error {
-	return r.refreshModels(ctx, providerPriority[:], false)
+	return r.refreshModels(ctx, model.Priority(), false)
 }
 
 func (r Registry) RefreshModelsNow(ctx context.Context) error {
-	return r.refreshModels(ctx, providerPriority[:], true)
+	return r.refreshModels(ctx, model.Priority(), true)
 }
 
 // DiscoverRadius runs before automatic selection, when an authenticated
@@ -31,11 +32,11 @@ func (o *Options) DiscoverRadius(ctx context.Context) error {
 		return nil
 	}
 	if o.Provider == "" {
-		for _, p := range providerPriority {
+		for _, p := range model.Priority() {
 			if p == "radius" {
 				break
 			}
-			if r.Authenticated(p) && r.defaultChat(p) != "" {
+			if r.Authenticated(p) && r.DefaultChat(p) != "" {
 				return nil
 			}
 		}
@@ -48,7 +49,7 @@ func (o *Options) DiscoverRadius(ctx context.Context) error {
 
 // RefreshBackground skips the foreground request already made for this run.
 func (o Options) RefreshBackground(ctx context.Context) error {
-	providers := providerPriority[:]
+	providers := model.Priority()
 	if o.radiusDiscovered {
 		providers = slices.DeleteFunc(slices.Clone(providers), func(p string) bool { return p == "radius" })
 	}

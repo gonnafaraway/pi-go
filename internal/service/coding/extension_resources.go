@@ -39,7 +39,7 @@ func (r *Runtime) discoverResources(ctx context.Context, c *chat.Chat, reason st
 			continue
 		}
 		for _, path := range item.ThemePaths {
-			files, err := themeSources(path, true)
+			files, err := resources.ThemeSources(path, true)
 			if err != nil {
 				_, _ = fmt.Fprintf(r.stderr, "theme from %s: %v\n", item.Module, err)
 				continue
@@ -48,7 +48,7 @@ func (r *Runtime) discoverResources(ctx context.Context, c *chat.Chat, reason st
 		}
 	}
 	current.library = lib
-	current.themes = unique(themes)
+	current.themes = resources.UniquePaths(themes)
 	current.commands = append(current.hooks.Commands(), lib.Commands()...)
 	c.SetExpander(lib.Expand)
 	return true

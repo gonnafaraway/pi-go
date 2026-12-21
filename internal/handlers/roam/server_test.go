@@ -13,8 +13,13 @@ import (
 
 type blockedChat struct{ started, stopped chan struct{} }
 
-func (*blockedChat) History() []agent.Message { return nil }
-func (*blockedChat) Reset() error             { return nil }
+func (*blockedChat) Models(context.Context) ([]string, error) { return nil, nil }
+func (*blockedChat) Sessions(context.Context) (string, []agent.SessionSummary, error) {
+	return "", nil, nil
+}
+func (*blockedChat) Resume(context.Context, string) error { return nil }
+func (*blockedChat) History() []agent.Message             { return nil }
+func (*blockedChat) Reset() error                         { return nil }
 func (c *blockedChat) Prompt(ctx context.Context, _, _ string, _ bool, _ func(agent.Event)) error {
 	close(c.started)
 	<-ctx.Done()
@@ -60,10 +65,12 @@ func TestCancelActiveRequest(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("prompt did not start")
 	}
-	busy := send(ctx, "/api/new")
-	_ = busy.Body.Close()
-	if busy.StatusCode != 409 {
-		t.Fatalf("concurrent reset returned %d", busy.StatusCode)
+	for _, path := range []string{"/api/new", "/api/resume"} {
+		busy := send(ctx, path)
+		_ = busy.Body.Close()
+		if busy.StatusCode != 409 {
+			t.Fatalf("concurrent %s returned %d", path, busy.StatusCode)
+		}
 	}
 	stop()
 	_, _ = io.Copy(io.Discard, resp.Body)

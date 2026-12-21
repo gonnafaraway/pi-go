@@ -1,4 +1,4 @@
-package coding
+package resources
 
 import (
 	"fmt"
@@ -9,7 +9,7 @@ import (
 
 // Only use an explicitly configured or installed package. The project being
 // edited is not a trusted source of instructions about the agent itself.
-func documentation() string {
+func Documentation() string {
 	dir := os.Getenv("PI_PACKAGE_DIR")
 	if dir == "" {
 		if exe, err := os.Executable(); err == nil {

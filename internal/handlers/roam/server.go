@@ -18,6 +18,9 @@ import (
 )
 
 type Workspace interface {
+	Models(context.Context) ([]string, error)
+	Sessions(context.Context) (string, []agent.SessionSummary, error)
+	Resume(context.Context, string) error
 	History() []agent.Message
 	Reset() error
 	Prompt(context.Context, string, string, bool, func(agent.Event)) error
@@ -65,6 +68,9 @@ func Start(
 	mux.HandleFunc("GET "+s.prefix+"/signed-in", s.check)
 	mux.HandleFunc("POST "+s.prefix+"/sign-in/owner/{$}", s.redeem)
 	mux.HandleFunc("GET /api/history", s.authorized(s.history))
+	mux.HandleFunc("GET /api/models", s.authorized(s.models))
+	mux.HandleFunc("GET /api/sessions", s.authorized(s.sessions))
+	mux.HandleFunc("POST /api/resume", s.authorized(s.resume))
 	mux.HandleFunc("POST /api/new", s.authorized(s.reset))
 	mux.HandleFunc("POST /api/prompt", s.authorized(s.prompt))
 	mux.Handle("GET /", assets)

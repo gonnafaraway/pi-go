@@ -20,6 +20,7 @@ type BranchSummarySettings struct {
 }
 
 type settings struct {
+	EnableSkillCommands        *bool
 	ThinkingBudgets            map[string]int
 	HTTPIdleTimeoutMS          json.RawMessage
 	WebSocketConnectTimeoutMS  json.RawMessage
@@ -249,6 +250,7 @@ func (o *Options) configure(f *flag.FlagSet, trust *TrustPolicy) error {
 	}
 	o.HideThinkingBlock = cfg.HideThinkingBlock
 	o.CollapseChangelog = cfg.CollapseChangelog
+	o.HideSkillCommands = cfg.EnableSkillCommands != nil && !*cfg.EnableSkillCommands
 	o.Display = cfg.display()
 	o.BlockImages = cfg.Images.BlockImages
 	o.ImagePolicy = new(attachment.Policy)

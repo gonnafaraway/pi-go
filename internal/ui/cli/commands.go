@@ -39,7 +39,7 @@ func Dispatch(ctx context.Context, argv []string, in *os.File, out, stderr io.Wr
 func Inspect(ctx context.Context, o config.Options, out, stderr io.Writer, startup *coding.Startup) (bool, error) {
 	switch {
 	case o.Export != "":
-		return true, exportSession(o, out)
+		return true, exportSession(o.Export, o.Output, out)
 	case o.Version:
 		_, err := fmt.Fprintln(out, "pi-go", version.Current())
 		return true, err
@@ -51,12 +51,12 @@ func Inspect(ctx context.Context, o config.Options, out, stderr io.Writer, start
 	return false, nil
 }
 
-func exportSession(o config.Options, out io.Writer) error {
-	log, err := session.Load(o.Export)
+func exportSession(source, output string, out io.Writer) error {
+	log, err := session.Load(source)
 	if err != nil {
 		return err
 	}
-	path, err := log.ExportBranch(o.Output)
+	path, err := log.ExportBranch(output)
 	if err != nil {
 		return err
 	}

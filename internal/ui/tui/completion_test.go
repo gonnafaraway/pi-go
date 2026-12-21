@@ -23,6 +23,13 @@ func TestCompletion(t *testing.T) {
 	s := newScreen(t.Context(), config.Options{}, chat.New(echo{}, echo{}, log, nil), log, nil)
 	s.Init()
 	s.commandNames = func() []string { return []string{"skill:review", "skill:remote", "skill:review"} }
+	s.options.HideSkillCommands = true
+	s.editor.SetValue("/skill:r")
+	s.suggest()
+	if s.completion != nil {
+		t.Fatal("hidden skill still offered")
+	}
+	s.options.HideSkillCommands = false
 	s.editor.SetValue("/skill:r")
 	s.suggest()
 	if len(s.completion.items) != 2 {

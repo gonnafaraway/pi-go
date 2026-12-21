@@ -1,4 +1,4 @@
-package coding
+package resources
 
 import (
 	"os"
@@ -14,7 +14,7 @@ func TestDocumentationPaths(t *testing.T) {
 	}
 	t.Setenv("PI_PACKAGE_DIR", root)
 	t.Chdir(t.TempDir())
-	actual := documentation()
+	actual := Documentation()
 	for _, target := range []string{"README.md", "docs", "examples"} {
 		if !strings.Contains(actual, filepath.Join(root, target)) {
 			t.Error(actual)

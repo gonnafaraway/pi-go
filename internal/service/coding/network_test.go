@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/gonnafaraway/pi-go/internal/config"
+	"github.com/gonnafaraway/pi-go/internal/service/inference"
 )
 
 func TestNetworkSettings(t *testing.T) {
@@ -39,7 +40,7 @@ func TestNetworkSettings(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		client := NewClient(o)
+		client := inference.NewClient(o.Inference())
 		if client.HTTPIdleTimeout != tc.idle || client.HTTP.Timeout != tc.total {
 			t.Fatal(tc.config, client.HTTPIdleTimeout, client.HTTP.Timeout)
 		}

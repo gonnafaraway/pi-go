@@ -60,7 +60,7 @@ func loadPaths(prompts, skills []string, agentDir string) (*Index, error) {
 			if name == "" {
 				name = filepath.Base(base)
 			}
-			lib.add("skill:"+name, file, fmt.Sprintf("Skill directory: %s\n%s", base, text), meta, true)
+			lib.add("skill:"+name, file, text, meta, true)
 		}
 	}
 	return lib, nil
@@ -123,6 +123,38 @@ func arguments(line string) []string {
 	return result
 }
 
+// Expand reads skills at invocation time, including those registered by extensions.
+// Completion preferences do not disable explicit /skill:name calls.
+func (i *Index) Expand(input string) string {
+	if !strings.HasPrefix(input, "/skill:") {
+		return i.Library.Expand(input)
+	}
+	command, args, _ := strings.Cut(input, " ")
+	skill, ok := i.commands[strings.TrimPrefix(command, "/")]
+	if !ok || skill.Source != "skill" {
+		return input
+	}
+	path := skill.SourceInfo.Path
+	content, _, err := body(path)
+	if err != nil {
+		return input
+	}
+	name := strings.TrimPrefix(command, "/skill:")
+	block := fmt.Sprintf(
+		"<skill name=%q location=\"%s\">\nReferences are relative to %s.\n\n%s\n</skill>",
+		name,
+		path,
+		filepath.Dir(path),
+		content,
+	)
+	if args = strings.TrimSpace(args); args != "" {
+		block += "\n\n" + args
+	}
+	return block
+}
+
+var placeholder = regexp.MustCompile(`\$(ARGUMENTS|@|[0-9]+|\{(@|[0-9]+)(:-[^}]*|:[0-9]+(:[0-9]+)?)?\})`)
+
 func (l Library) Expand(input string) string {
 	name, line, _ := strings.Cut(input, " ")
 	template, ok := l[name]
@@ -133,8 +165,7 @@ func (l Library) Expand(input string) string {
 		return strings.TrimSpace(template + "\n" + line)
 	}
 	args := arguments(line)
-	re := regexp.MustCompile(`\$(ARGUMENTS|@|[0-9]+|\{(@|[0-9]+)(:-[^}]*|:[0-9]+(:[0-9]+)?)?\})`)
-	return re.ReplaceAllStringFunc(template, func(token string) string {
+	return placeholder.ReplaceAllStringFunc(template, func(token string) string {
 		expr := strings.Trim(token[1:], "{}")
 		key, fallback, _ := strings.Cut(expr, ":-")
 		if key == "ARGUMENTS" || key == "@" {

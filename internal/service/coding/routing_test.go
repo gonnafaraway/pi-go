@@ -16,6 +16,7 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/domain/catalog"
 	"github.com/gonnafaraway/pi-go/internal/integration/local/tools"
 	"github.com/gonnafaraway/pi-go/internal/repository/session"
+	"github.com/gonnafaraway/pi-go/internal/service/inference"
 	"github.com/gonnafaraway/pi-go/internal/usecase/chat"
 )
 
@@ -77,7 +78,7 @@ func TestVirtualModelRetryAndDirect(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	client := NewClient(o)
+	client := inference.NewClient(o.Inference())
 	defer client.Socket.Close()
 	control := newController(client)
 	control.registry = o.Registry

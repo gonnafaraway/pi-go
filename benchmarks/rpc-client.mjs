@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { appendFileSync } from "node:fs";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 import { createServer } from "node:http";
@@ -143,6 +143,26 @@ async function checkResources(RpcClient, config, source, npmCLI, baseUrl) {
         if (originalResources) assert.deepEqual(dynamic, originalResources);
         for (const command of dynamic) assert.equal(command.sourceInfo.baseDir, base);
         await checkReplay(client, config.cwd, npmCLI, baseUrl);
+    } finally {
+        await client.stop();
+    }
+}
+
+async function checkSkillExpansion(RpcClient, config) {
+    const base = join(config.cwd, "review");
+    const file = join(base, "SKILL.md");
+    const header = "---\nname: review\ndescription: Check a change\n---\n";
+    await mkdir(base);
+    await writeFile(file, header + "Old body");
+    const client = new RpcClient({ ...config, args: [...config.args, "--skill", file] });
+    try {
+        await client.start();
+        assert((await client.getCommands()).some(c => c.name === "skill:review"));
+        await writeFile(file, header + "Updated body\n");
+        await client.promptAndWait("/skill:review   check $1", undefined, 5000);
+        const prompt = (await client.getMessages()).find(m => m.role === "user");
+        assert.equal(prompt.content[0].text, '<skill name="review" location="' + file + '">\n'
+            + "References are relative to " + base + ".\n\nUpdated body\n</skill>\n\ncheck $1");
     } finally {
         await client.stop();
     }
@@ -393,6 +413,12 @@ async function check(npmCLI) {
         const cancelled = client.collectEvents(5000);
         await client.prompt("cancel");
         await waiting;
+        const live = await client.getEntries();
+        assert.equal(live.entries.at(-1).message.role, "user");
+        assert.equal((await client.getTree()).leafId, live.leafId);
+        assert.equal((await client.getForkMessages()).at(-1).text, "cancel");
+        assert.deepEqual((await client.getEntries(live.leafId)).entries, []);
+        await assert.rejects(client.getEntries("not-an-entry"), /Entry not found: not-an-entry/);
         await client.steer("first in queue");
         await client.followUp("second in queue");
         assert.deepEqual(await client.clearQueue(), { steering: ["first in queue"], followUp: ["second in queue"] });
@@ -426,6 +452,7 @@ async function check(npmCLI) {
         assert.deepEqual(await client.getMessages(), previousMessages);
         const savedNotes = (await client.getEntries()).entries.filter(e => e.customType === "example.session-note");
         assert.deepEqual(savedNotes.map(e => e.data.text), ["Проверить тесты"]);
+        await checkSkillExpansion(RpcClient, config);
         const typesPath = resolve(source, "packages/coding-agent/src/modes/rpc/rpc-types.ts");
         const types = (await readFile(typesPath, "utf8")).replaceAll("\r\n", "\n")
             .split("export type RpcCommand =")[1].split(";\n\n")[0];

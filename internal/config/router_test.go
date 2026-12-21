@@ -55,7 +55,7 @@ func TestAccountFiltersEveryChatSelector(t *testing.T) {
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	if r.recommended(provider) != "" {
+	if r.Recommended(provider) != "" {
 		t.Fatal("recommended a restricted model")
 	}
 	if _, ok := r.LookupChat(provider, all[1].ID); ok {
@@ -69,8 +69,8 @@ func TestAccountFiltersEveryChatSelector(t *testing.T) {
 	if len(rows) != 1 || rows[0].ID != id || rows[0].ContextWindow != 123 {
 		t.Fatal("wrong list", len(rows))
 	}
-	refs, err := r.modelPool(func(p string) bool { return p == provider })
-	if err != nil || len(refs) != 1 || refs[0].id != id {
+	refs, err := r.Candidates(func(p string) bool { return p == provider })
+	if err != nil || len(refs) != 1 || refs[0].ID != id {
 		t.Fatal("wrong picker", len(refs), err)
 	}
 	results, err := r.SearchChats("openrouter/")

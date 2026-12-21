@@ -40,3 +40,20 @@ func TestEntryEventsDoNotDuplicateMessages(t *testing.T) {
 		t.Fatal("duplicate journal events", change, err)
 	}
 }
+
+func TestSessionErrors(t *testing.T) {
+	srv := server{state: State{Log: new(session.Log)}}
+	for _, tc := range []struct {
+		req  request
+		want string
+	}{
+		{request{Type: "get_entries", Since: new("")}, "Entry not found: "},
+		{request{Type: "get_entries", Since: new("absent")}, "Entry not found: absent"},
+		{request{Type: "clone"}, "Cannot clone session: no current entry selected"},
+		{request{Type: "set_session_name", Name: "  "}, "Session name cannot be empty"},
+	} {
+		if _, err := srv.sessionCommand(t.Context(), tc.req); err == nil || err.Error() != tc.want {
+			t.Errorf("%s: got %v, want %s", tc.req.Type, err, tc.want)
+		}
+	}
+}

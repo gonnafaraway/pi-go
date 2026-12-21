@@ -141,7 +141,7 @@ func (r *Registry) registerProvider(entry catalog.Registration) error {
 }
 
 // A provider hint never makes an unknown or account-filtered model eligible.
-func (r Registry) recommended(provider string) string {
+func (r Registry) Recommended(provider string) string {
 	id := r.recommendations[provider]
 	if id == "" && provider == "radius" && r.BuiltinEndpoint(provider) {
 		if origin, err := oauth.RadiusOrigin(); err == nil {

@@ -55,6 +55,7 @@ func (s *screen) openSettings() {
 	}
 	add("sessionShareDestination", "Share destination", destination)
 	toggle("hideThinkingBlock", "Show thinking", s.showThinking)
+	toggle("enableSkillCommands", "Suggest skill commands", !s.options.HideSkillCommands)
 	toggle("collapseChangelog", "Collapse changelog", s.options.CollapseChangelog)
 	add("steeringMode", "Steering", steer)
 	add("followUpMode", "Follow-up", follow)
@@ -139,6 +140,10 @@ func (s *screen) updateSetting(key string) {
 		next := cycle(current, "auto", "gist", "radius")
 		value = next
 		apply = func() { s.options.SessionShareDestination = next }
+	case "enableSkillCommands":
+		enabled := s.options.HideSkillCommands
+		value = enabled
+		apply = func() { s.options.HideSkillCommands = !enabled }
 	case "collapseChangelog":
 		next := !s.options.CollapseChangelog
 		value = next

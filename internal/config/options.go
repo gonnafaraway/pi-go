@@ -30,6 +30,7 @@ type Options struct {
 	Transport               string
 	TreeFilterMode          string
 	CollapseChangelog       bool
+	HideSkillCommands       bool
 	ExtensionPackages       []packages.ExtensionPackage
 	BranchSummary           BranchSummarySettings
 	SessionShareDestination string

@@ -73,19 +73,37 @@ type Node struct {
 
 func (l *Log) Leaf() *string { return l.parent }
 
+// View fixes the leaf and the immutable journal prefix at a publication boundary.
+// Only the writer creates views. Later appends never mutate published entries.
+type View struct {
+	entries []Entry
+	Leaf    *string
+}
+
+func (l *Log) View() View { return View{entries: slices.Clip(l.entries), Leaf: l.parent} }
+
 func (l *Log) Entries(since string) ([]Entry, error) {
+	if since == "" {
+		return l.View().Entries(nil)
+	}
+	return l.View().Entries(&since)
+}
+
+func (l View) Entries(since *string) ([]Entry, error) {
 	start := 0
-	if since != "" {
-		index := slices.IndexFunc(l.entries, func(e Entry) bool { return e.ID == since })
+	if since != nil {
+		index := slices.IndexFunc(l.entries, func(e Entry) bool { return e.ID == *since })
 		if index < 0 {
-			return nil, fmt.Errorf("entry not found: %s", since)
+			return nil, fmt.Errorf("entry not found: %s", *since)
 		}
 		start = index + 1
 	}
 	return append([]Entry{}, l.entries[start:]...), nil
 }
 
-func (l *Log) Tree() []*Node {
+func (l *Log) Tree() []*Node { return l.View().Tree() }
+
+func (l View) Tree() []*Node {
 	roots := []*Node{}
 	nodes := map[string]*Node{}
 	for _, e := range l.entries {
@@ -322,8 +340,12 @@ func (l *Log) New(parent string) (*Log, error) {
 }
 
 func Load(file string) (*Log, error) {
+	return LoadContext(context.Background(), file)
+}
+
+func LoadContext(ctx context.Context, file string) (*Log, error) {
 	l := &Log{Path: file}
-	if err := l.readEntries(context.Background(), nil); err != nil {
+	if err := l.readEntries(ctx, nil); err != nil {
 		return nil, err
 	}
 	return l, nil

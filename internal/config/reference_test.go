@@ -8,50 +8,6 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/domain/catalog"
 )
 
-func TestModelReferenceSelection(t *testing.T) {
-	pool := modelPool{
-		reference("direct", "sonnet-4-5", "Claude Sonnet", 0),
-		reference("direct", "sonnet-4-5-20250929", "", 0),
-		reference("direct", "exact", "", 0),
-		reference("gateway", "direct/exact", "", 0),
-		reference("gateway", "direct/future", "", 0),
-		reference("gateway", "shared", "", 0),
-		reference("other", "shared", "", 0),
-		reference("other", "other/free", "", 0),
-		reference("other", "zz:free", "", 0),
-		reference("local=http://host:111", "team/Q4:BF16", "", 0),
-		reference("local", "preset-27b", "", 0),
-		reference("local", "zz-draft-27b", "", 3),
-	}
-	for _, tc := range []struct {
-		text   string
-		usable []string
-		want   []string
-	}{
-		{"SONNET", nil, []string{"direct/sonnet-4-5"}},
-		{"direct/claude", nil, []string{"direct/sonnet-4-5"}},
-		{"direct/exact", []string{"direct", "gateway"}, []string{"direct/exact"}},
-		{"direct/exact", []string{"gateway"}, []string{"gateway/direct/exact"}},
-		{"direct/exact", nil, []string{"direct/exact"}},
-		{"direct/future", []string{"gateway"}, []string{"gateway/direct/future"}},
-		{"shared", nil, []string{"gateway/shared", "other/shared"}},
-		{"shared", []string{"other"}, []string{"other/shared"}},
-		{"other/free", nil, []string{"other/other/free"}},
-		{"local=http://host:111/team/Q4:BF16", nil, []string{"local=http://host:111/team/Q4:BF16"}},
-		{"local/27b", nil, []string{"local/preset-27b"}},
-		{"shared:unknown", nil, nil},
-	} {
-		matches := pool.lookup(tc.text, true, func(p string) bool { return slices.Contains(tc.usable, p) })
-		var got []string
-		for _, m := range matches {
-			got = append(got, m.provider+"/"+m.id)
-		}
-		if !slices.Equal(got, tc.want) {
-			t.Errorf("%q with %v: got %v, want %v", tc.text, tc.usable, got, tc.want)
-		}
-	}
-}
-
 func TestModelPatterns(t *testing.T) {
 	reg := Registry{Custom: map[string]CustomProvider{
 		"lab": {
@@ -127,6 +83,22 @@ func TestRequestedModel(t *testing.T) {
 		got := catalog.Selection{Provider: o.Provider, ID: o.Model, Thinking: level}
 		if err != nil || got != tc.want {
 			t.Errorf("%q: got %v, %v, want %v", tc.text, got, err, tc.want)
+		}
+	}
+}
+
+func TestDirectEndpointUsesLongestProviderName(t *testing.T) {
+	r := Registry{Custom: map[string]CustomProvider{"local": {}, "local/team": {}}}
+	for _, tc := range []struct{ input, provider, id, level string }{
+		{" local/team/model:high ", "local/team", "model", "high"},
+		{"local/team/sub/model:free", "local/team", "sub/model:free", ""},
+		{"local/other", "local", "other", ""},
+		{"unknown/team/model", "", "unknown/team/model", ""},
+	} {
+		o := Options{Registry: r, Model: tc.input, BaseURL: "https://private.invalid/v1", Key: "direct"}
+		level, err := o.resolveRequested()
+		if err != nil || level != tc.level || o.Provider != tc.provider || o.Model != tc.id {
+			t.Errorf("%q => %q/%q (%q), %v", tc.input, o.Provider, o.Model, level, err)
 		}
 	}
 }

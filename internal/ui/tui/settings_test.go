@@ -80,13 +80,17 @@ func TestSettingsRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.AutoCompact || !cfg.HideThinkingBlock || !cfg.NoRetry || cfg.Steering != "all" || cfg.FollowUp != "all" ||
+	if !cfg.HideSkillCommands || !cfg.HideThinkingBlock || !cfg.HideImages || !cfg.BlockImages {
+		t.Fatal("display and skill settings did not round-trip")
+	}
+	if cfg.AutoCompact || !cfg.NoRetry || cfg.Steering != "all" || cfg.FollowUp != "all" ||
 		cfg.DoubleEscapeAction != "fork" ||
-		cfg.AutocompleteMaxVisible != 7 || !cfg.HideImages || cfg.ImageWidthCells != 80 ||
-		!cfg.BlockImages || cfg.ImagePolicy.AutoResize() ||
+		cfg.AutocompleteMaxVisible != 7 || cfg.ImageWidthCells != 80 ||
+		cfg.ImagePolicy.AutoResize() ||
 		!cfg.Display.HardwareCursor || cfg.Display.EditorPadding != 1 || cfg.Display.OutputPadding != 1 ||
 		cfg.Display.WheelLines != 1 || !cfg.Display.ShowLinkURLs ||
-		cfg.Theme != "dark" || cfg.TreeFilterMode != "no-tools" {
+		cfg.Theme != "dark" ||
+		cfg.TreeFilterMode != "no-tools" {
 		t.Error("profile did not round-trip")
 	}
 }

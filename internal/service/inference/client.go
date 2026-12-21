@@ -1,4 +1,5 @@
-package coding
+// Package inference assembles provider clients and retry policies.
+package inference
 
 import (
 	"time"
@@ -8,11 +9,11 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/transport/httpclient"
 )
 
-func NewClient(o config.Options) *llm.Client {
+func NewClient(o config.InferenceSettings) *llm.Client {
 	return &llm.Client{
 		Socket: new(llm.CodexSession), Transport: o.Transport,
 		HTTPIdleTimeout: o.HTTPIdleTimeout, WebSocketConnectTimeout: o.WebSocketConnectTimeout,
-		Lookup:  o.Registry.LookupChat,
+		Lookup:  o.Lookup,
 		Bedrock: o.Bedrock,
 		Token:   o.Token,
 		Headers: o.Headers,

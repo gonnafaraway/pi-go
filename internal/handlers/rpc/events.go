@@ -9,7 +9,9 @@ func (s *server) publishQueue() {
 
 func (s *server) resetEntryOffset() {
 	s.publishedEntries = 0
+	s.journal = session.View{}
 	if log := s.state.Log; log != nil {
+		s.journal = log.View()
 		s.publishedEntries = log.EntryCount()
 		s.publishedName = log.Name
 	}
@@ -19,6 +21,7 @@ func (s *server) resetEntryOffset() {
 // never walk the log while a background turn is appending to it.
 func (s *server) publishEntries() {
 	if log := s.state.Log; log != nil {
+		s.journal = log.View()
 		s.publishedEntries = log.WalkFrom(s.publishedEntries, func(entry *session.Entry) {
 			// Ordinary messages and session changes have their own events.
 			// Pi reserves entry_appended for extension and accounting entries.

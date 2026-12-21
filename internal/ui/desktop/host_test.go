@@ -14,6 +14,9 @@ import (
 	"time"
 
 	"github.com/gonnafaraway/pi-go/internal/integration/local/roam"
+	"github.com/gonnafaraway/pi-go/internal/repository/session"
+	"github.com/gonnafaraway/pi-go/internal/service/coding"
+	"github.com/gonnafaraway/pi-go/internal/service/inference"
 )
 
 type browser struct {
@@ -45,7 +48,7 @@ func (b browser) request(t *testing.T, method, path, body string, want int) stri
 
 func connectWindow(t *testing.T, dir string, legacy bool) browser {
 	t.Helper()
-	server, closeHost, err := embeddedHost(t.Context(), dir, "example", legacy)
+	server, closeHost, err := embeddedHost(t.Context(), dir, "example", legacy, testFactory())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,6 +68,9 @@ func connectWindow(t *testing.T, dir string, legacy bool) browser {
 	}
 	b.request(t, "GET", prefix+"/signed-in", "", 401)
 	b.request(t, "GET", "/api/history", "", 401)
+	b.request(t, "GET", "/api/sessions", "", 401)
+	b.request(t, "GET", "/api/models", "", 401)
+	b.request(t, "POST", "/api/resume", "{}", 401)
 	b.request(t, "POST", "/api/prompt", `{"prompt":"denied"}`, 401)
 	link, err := server.OwnerLink(t.Context())
 	if err != nil {
@@ -122,12 +128,17 @@ func TestEmbeddedWorkspace(t *testing.T) {
 	dir := t.TempDir()
 	t.Run("first", func(t *testing.T) {
 		b := connectWindow(t, dir, false)
-		if _, stop, err := embeddedHost(t.Context(), dir, "example", false); err == nil {
+		if _, stop, err := embeddedHost(t.Context(), dir, "example", false, testFactory()); err == nil {
 			_ = stop()
 			t.Fatal("two windows writing the same log")
 		}
 		if html := b.request(t, "GET", "/", "", 200); !strings.Contains(html, "Pi · Workspace") {
 			t.Fatal("missing UI")
+		}
+		models := b.request(t, "GET", "/api/models", "", 200)
+		if !strings.Contains(models, "fixture/demo") || strings.Contains(models, "test-key") ||
+			strings.Contains(models, fixture.URL) {
+			t.Fatal("unexpected catalog or credential exposure")
 		}
 		b.request(t, "GET", "/desktop.js", "", 200)
 		b.request(t, "GET", "/desktop.css", "", 200)
@@ -149,6 +160,33 @@ func TestEmbeddedWorkspace(t *testing.T) {
 		b.request(t, "POST", "/api/new", "{}", 204)
 		if strings.Contains(b.request(t, "GET", "/api/history", "", 200), "Hello") {
 			t.Fatal("old session still visible")
+		}
+		var index struct {
+			Active   string
+			Sessions []struct {
+				ID, Title string
+				Count     int
+			}
+		}
+		raw := b.request(t, "GET", "/api/sessions", "", 200)
+		if json.Unmarshal([]byte(raw), &index) != nil || len(index.Sessions) != 1 || strings.Contains(raw, ".jsonl") {
+			t.Fatal(raw)
+		}
+		first := index.Sessions[0]
+		if first.ID == index.Active || first.Title != "first message" || first.Count != 4 {
+			t.Fatal(index)
+		}
+		b.request(t, "POST", "/api/resume", `{"path":"other.jsonl"}`, 400)
+		b.request(t, "POST", "/api/resume", `{"id":""}`, 400)
+		for _, bad := range []string{"../other.jsonl", first.ID[:8], "missing"} {
+			b.request(t, "POST", "/api/resume", fmt.Sprintf(`{"id":%q}`, bad), 404)
+		}
+		if strings.Contains(b.request(t, "GET", "/api/history", "", 200), "Hello") {
+			t.Fatal("failed selection mutated current chat")
+		}
+		b.request(t, "POST", "/api/resume", fmt.Sprintf(`{"id":%q}`, first.ID), 204)
+		if strings.Count(b.request(t, "GET", "/api/history", "", 200), "Hello") != 2 {
+			t.Fatal("did not restore both turns")
 		}
 	})
 }
@@ -185,7 +223,7 @@ func TestLocalServerLifecycle(t *testing.T) {
 	c := roam.Client{Dir: t.TempDir()}
 	for range 2 {
 		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-		host, closeHost, err := openHost(ctx, c, "test")
+		host, closeHost, err := openHost(ctx, c, "test", testFactory())
 		if err != nil {
 			cancel()
 			t.Fatal(err)
@@ -238,7 +276,7 @@ func TestRunningRoamKeepsControl(t *testing.T) {
 		case <-time.After(15 * time.Millisecond):
 		}
 	}
-	host, closeHost, err := openHost(ctx, c, "unused")
+	host, closeHost, err := openHost(ctx, c, "unused", testFactory())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -253,4 +291,8 @@ func TestRunningRoamKeepsControl(t *testing.T) {
 	}
 	cancel()
 	<-done
+}
+
+func testFactory() coding.Factory {
+	return coding.Factory{NewClient: inference.NewClient, OpenLog: session.OpenSelected}
 }

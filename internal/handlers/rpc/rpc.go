@@ -30,16 +30,17 @@ type State struct {
 	Log                                 *session.Log
 }
 type request struct {
-	Confirmed, Cancelled                                         bool
-	Value                                                        *string
-	Command                                                      string
-	ExcludeFromContext                                           bool
-	ModelID, Provider, Level                                     string
-	CustomInstructions                                           string
-	Enabled                                                      bool
-	ID, Type, Message, Mode, StreamingBehavior                   string
-	Name, SessionPath, ParentSession, EntryID, Since, OutputPath string
-	Images                                                       []agent.Block
+	Confirmed, Cancelled                                  bool
+	Value                                                 *string
+	Command                                               string
+	ExcludeFromContext                                    bool
+	ModelID, Provider, Level                              string
+	CustomInstructions                                    string
+	Enabled                                               bool
+	ID, Type, Message, Mode, StreamingBehavior            string
+	Since                                                 *string
+	Name, SessionPath, ParentSession, EntryID, OutputPath string
+	Images                                                []agent.Block
 }
 type object = map[string]any
 
@@ -50,6 +51,7 @@ type server struct {
 	dialogs          map[string]chan request
 	inputDone        chan struct{}
 	publishedEntries int
+	journal          session.View
 	publishedName    string
 	usage            *chat.ContextUsage
 	compacting       bool

@@ -8,6 +8,7 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/config"
 	"github.com/gonnafaraway/pi-go/internal/domain/agent"
 	"github.com/gonnafaraway/pi-go/internal/domain/catalog"
+	"github.com/gonnafaraway/pi-go/internal/service/resources"
 )
 
 func section(name, body string) string {
@@ -78,7 +79,7 @@ func buildPrompt(
 		}
 		p.Tools = section("tools", strings.Join(listed, "\n")+"\n\nAdditional tools may be available.")
 		p.Rules = section("rules", promptRules(tools, has))
-		p.Docs = section("docs", documentation())
+		p.Docs = section("docs", resources.Documentation())
 	}
 	addendum := o.Append
 	if discovery != "" {

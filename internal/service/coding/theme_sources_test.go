@@ -30,7 +30,12 @@ func TestThemeSources(t *testing.T) {
 		Offline:      true,
 		ThemePaths:   []string{second},
 	}
-	if err := loadPackages(t.Context(), &o, io.Discard); err != nil || !slices.Equal(o.ThemeFiles, []string{second}) {
+	if err := loadPackages(
+		t.Context(),
+		&o,
+		io.Discard,
+	); err != nil ||
+		!slices.Equal(o.ThemeFiles, []string{second}) {
 		t.Fatal(o.ThemeFiles, err)
 	}
 	o.ThemePaths = []string{themes}

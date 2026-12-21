@@ -96,7 +96,7 @@ func TestRadiusRecommendation(t *testing.T) {
 	if err := live.Registry.refreshModels(t.Context(), []string{"radius"}, true); err == nil {
 		t.Fatal("accepted denied refresh")
 	}
-	if got := live.Registry.recommended("radius"); got != "" {
+	if got := live.Registry.Recommended("radius"); got != "" {
 		t.Fatal("stale recommendation", got)
 	}
 	if rows, ok := live.Registry.radiusModels(); !ok || len(rows) != 2 {
@@ -107,7 +107,7 @@ func TestRadiusRecommendation(t *testing.T) {
 		if err := live.Registry.refreshModels(t.Context(), []string{"radius"}, true); err != nil {
 			t.Fatal(err)
 		}
-		if got := live.Registry.recommended("radius"); got != "" {
+		if got := live.Registry.Recommended("radius"); got != "" {
 			t.Fatal(key, got)
 		}
 	}

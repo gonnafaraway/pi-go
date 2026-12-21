@@ -6,13 +6,11 @@ import (
 	"errors"
 	"slices"
 	"syscall"
+
+	"github.com/gonnafaraway/pi-go/internal/domain/execution"
 )
 
-type ListOptions struct {
-	Hidden, GitIgnore               *bool
-	Exclude                         []string
-	MaxEntries, MaxBytes, TimeoutMS *int
-}
+type ListOptions = execution.ListOptions
 type (
 	Entry   struct{ Path, Kind string }
 	Listing struct {

@@ -14,19 +14,20 @@ import (
 	"golang.org/x/sys/windows"
 
 	"github.com/gonnafaraway/pi-go/internal/integration/local/roam"
+	"github.com/gonnafaraway/pi-go/internal/service/coding"
 )
 
-func launch(ctx context.Context, client roam.Client) error {
+func launch(ctx context.Context, client roam.Client, factory coding.Factory) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
-	err := run(ctx, client)
+	err := run(ctx, client, factory)
 	if err != nil {
 		alert(err.Error())
 	}
 	return err
 }
 
-func run(parent context.Context, client roam.Client) error {
+func run(parent context.Context, client roam.Client, factory coding.Factory) error {
 	cache, err := os.UserCacheDir()
 	if err != nil {
 		return err
@@ -41,7 +42,7 @@ func run(parent context.Context, client roam.Client) error {
 	if err != nil {
 		return err
 	}
-	host, closeHost, err := openHost(parent, client, profile)
+	host, closeHost, err := openHost(parent, client, profile, factory)
 	if err != nil {
 		return err
 	}

@@ -38,26 +38,23 @@ type (
 	Pricing             = catalog.Pricing
 	PriceTier           = catalog.Tier
 	Cost                = agent.Cost
-	ParallelTools       = chat.ParallelTools
-	ContentTools        = chat.ContentTools
-	Compaction          = chat.Compaction
-	Usage               = agent.Usage
-	Queue               = chat.Queue
-	Pending             = chat.Pending
-	Update              = agent.Update
-	Block               = agent.Block
-	Message             = agent.Message
-	Tool                = agent.Tool
-	ToolUpdate          = agent.ToolUpdate
-	Event               = agent.Event
-	Client              = llm.Client
-	ThinkingBudgets     = catalog.ThinkingBudgets
-	RetryPolicy         = llm.RetryPolicy
-	RetryControl        = llm.RetryControl
-	Model               = chat.Model
-	Tools               = chat.Tools
-	Journal             = chat.Journal
-	Chat                = chat.Chat
+
+	Compaction      = chat.Compaction
+	Usage           = agent.Usage
+	Queue           = chat.Queue
+	Pending         = chat.Pending
+	Update          = agent.Update
+	Block           = agent.Block
+	Message         = agent.Message
+	Tool            = agent.Tool
+	ToolUpdate      = agent.ToolUpdate
+	Event           = agent.Event
+	Client          = llm.Client
+	ThinkingBudgets = catalog.ThinkingBudgets
+	RetryPolicy     = llm.RetryPolicy
+	RetryControl    = llm.RetryControl
+
+	Chat = chat.Chat
 )
 
 // ReportToolProgress emits a transient update during an Execute call. Call it

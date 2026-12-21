@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/gonnafaraway/pi-go/internal/domain/agent"
 	"github.com/gonnafaraway/pi-go/internal/domain/catalog"
@@ -11,10 +12,39 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/usecase/chat"
 )
 
+// sessionError preserves the exact, case-sensitive error text of the Pi RPC protocol.
+type sessionError string
+
+func (e sessionError) Error() string { return string(e) }
+
 func (s *server) sessionCommand(ctx context.Context, r request) (any, error) {
 	log := s.state.Log
 	if log == nil {
 		return nil, fmt.Errorf("unsupported command %q", r.Type)
+	}
+	// Use only the prefix published by the writer while a turn is active.
+	view := s.journal
+	if s.cancel == nil {
+		view = log.View()
+	}
+	switch r.Type {
+	case "get_entries":
+		entries, err := view.Entries(r.Since)
+		if err != nil {
+			return nil, sessionError("Entry not found: " + *r.Since)
+		}
+		return object{"entries": entries, "leafId": view.Leaf}, nil
+	case "get_tree":
+		return object{"tree": view.Tree(), "leafId": view.Leaf}, nil
+	case "get_fork_messages":
+		entries, _ := view.Entries(nil)
+		messages := []object{}
+		for _, e := range entries {
+			if e.Message != nil && e.Message.Role == "user" {
+				messages = append(messages, object{"entryId": e.ID, "text": session.Text(*e.Message)})
+			}
+		}
+		return object{"messages": messages}, nil
 	}
 	if s.cancel != nil {
 		return nil, errors.New("session operation requires idle agent")
@@ -25,24 +55,10 @@ func (s *server) sessionCommand(ctx context.Context, r request) (any, error) {
 	var reason string
 	switch r.Type {
 	case "set_session_name":
+		if strings.TrimSpace(r.Name) == "" {
+			return nil, sessionError("Session name cannot be empty")
+		}
 		return nil, log.Rename(r.Name)
-	case "get_entries":
-		entries, err := log.Entries(r.Since)
-		if err != nil {
-			return nil, err
-		}
-		return object{"entries": entries, "leafId": log.Leaf()}, nil
-	case "get_tree":
-		return object{"tree": log.Tree(), "leafId": log.Leaf()}, nil
-	case "get_fork_messages":
-		entries, _ := log.Entries("")
-		messages := []object{}
-		for _, e := range entries {
-			if e.Message != nil && e.Message.Role == "user" {
-				messages = append(messages, object{"entryId": e.ID, "text": session.Text(*e.Message)})
-			}
-		}
-		return object{"messages": messages}, nil
 	case "export_html":
 		path, err := log.Export(r.OutputPath)
 		if err != nil {
@@ -60,8 +76,11 @@ func (s *server) sessionCommand(ctx context.Context, r request) (any, error) {
 		if s.chat.BeforeSwitch(ctx, reason, r.SessionPath) {
 			return object{"cancelled": true}, nil
 		}
-		next, err = session.Load(r.SessionPath)
+		next, err = session.LoadContext(ctx, r.SessionPath)
 	case "clone", "fork":
+		if r.Type == "clone" && log.Leaf() == nil {
+			return nil, sessionError("Cannot clone session: no current entry selected")
+		}
 		reason = "fork"
 		if s.chat.BeforeFork(ctx, r.EntryID, r.Type == "clone", log.Leaf()) {
 			return object{"cancelled": true}, nil

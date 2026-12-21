@@ -10,6 +10,9 @@ import (
 	"time"
 
 	"github.com/wailsapp/go-webview2/pkg/edge"
+
+	"github.com/gonnafaraway/pi-go/internal/domain/agent"
+	"github.com/gonnafaraway/pi-go/internal/repository/session"
 )
 
 func TestEmbeddedWindow(t *testing.T) {
@@ -34,7 +37,16 @@ func TestEmbeddedWindow(t *testing.T) {
 
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
-	host, stop, err := embeddedHost(t.Context(), t.TempDir(), "example-project", false)
+	dir := t.TempDir()
+	t.Setenv("PI_CODING_AGENT_DIR", t.TempDir())
+	log, _, err := session.Open(dir, "", false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := log.Append(agent.Message{Role: "user", Content: agent.Text("resume in WebView2")}); err != nil {
+		t.Fatal(err)
+	}
+	host, stop, err := embeddedHost(t.Context(), dir, "example-project", false, testFactory())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,9 +69,21 @@ func TestEmbeddedWindow(t *testing.T) {
 					w.browser.Eval(`(async () => {
       for (let i=0; i<80; i++) {
         const name = document.getElementById("directory");
-        if (name?.textContent === "example-project" && !document.getElementById("submit").disabled) {
-          window.chrome.webview.postMessage("workspace-ready");
-          return;
+        const menu = document.getElementById("sessions");
+        if (name?.textContent === "example-project" && !document.getElementById("submit").disabled && !menu.disabled) {
+          const tools = document.getElementById("tools");
+          if (i === 0 || !window.testPhase) {
+            window.testPhase = 1;
+            document.getElementById("new").click();
+          } else if (window.testPhase === 1 && menu.options.length === 2) {
+            window.testPhase = 2;
+            tools.checked = true;
+            menu.selectedIndex = 1;
+            menu.dispatchEvent(new Event("change"));
+          } else if (window.testPhase === 2 && !tools.checked && document.getElementById("messages").textContent.includes("resume in WebView2")) {
+            window.chrome.webview.postMessage("workspace-ready");
+            return;
+          }
         }
         await new Promise(resolve => setTimeout(resolve, 50));
       }

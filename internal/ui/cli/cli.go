@@ -16,7 +16,13 @@ import (
 	"github.com/gonnafaraway/pi-go/internal/usecase/chat"
 )
 
-func Run(ctx context.Context, o config.Options, in *os.File, out, stderr io.Writer, c *chat.Chat, file string) error {
+type Input struct {
+	Mode, Prompt, Provider, Model, AgentDir string
+	Print                                   bool
+	Images                                  []agent.Block
+}
+
+func Run(ctx context.Context, o Input, in *os.File, out, stderr io.Writer, c *chat.Chat, file string) error {
 	info, err := in.Stat()
 	if err != nil {
 		return err

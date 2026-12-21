@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/gonnafaraway/pi-go/internal/integration/external/oauth"
+	"github.com/gonnafaraway/pi-go/internal/usecase/model"
 )
 
 func TestRadiusCatalogAcrossChatSelectors(t *testing.T) {
@@ -30,7 +31,7 @@ func TestRadiusCatalogAcrossChatSelectors(t *testing.T) {
 	}
 	// Disable public endpoints even if the developer has local credentials.
 	r.Custom = make(map[string]CustomProvider)
-	for _, p := range providerPriority {
+	for _, p := range model.Priority() {
 		if p != "radius" {
 			r.Custom[p] = CustomProvider{BaseURL: "https://unused.invalid"}
 		}
@@ -55,8 +56,8 @@ func TestRadiusCatalogAcrossChatSelectors(t *testing.T) {
 		if err != nil || len(results) != 1 || results[0].ID != "private-abc" {
 			t.Fatal("search", err)
 		}
-		pool, err := reg.modelPool(func(p string) bool { return p == "radius" })
-		if err != nil || len(pool) != 1 || pool[0].id != "private-abc" {
+		pool, err := reg.Candidates(func(p string) bool { return p == "radius" })
+		if err != nil || len(pool) != 1 || pool[0].ID != "private-abc" {
 			t.Fatal("picker", err)
 		}
 		endpoint, err := reg.Resolve("radius", "", "")

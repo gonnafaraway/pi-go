@@ -15,12 +15,13 @@ import (
 
 // Workspace owns one desktop journal. Its caller serializes access across requests.
 type Workspace struct {
+	factory   Factory
 	lock      *flock.Flock
 	directory string
 	log       *session.Log
 }
 
-func OpenWorkspace(directory string) (*Workspace, error) {
+func (f Factory) OpenWorkspace(directory string) (*Workspace, error) {
 	if err := os.MkdirAll(directory, 0o700); err != nil {
 		return nil, err
 	}
@@ -38,7 +39,7 @@ func OpenWorkspace(directory string) (*Workspace, error) {
 		_ = lock.Close()
 		return nil, err
 	}
-	return &Workspace{directory: directory, log: log, lock: lock}, nil
+	return &Workspace{factory: f, directory: directory, log: log, lock: lock}, nil
 }
 
 func (w *Workspace) Close() error { return w.lock.Close() }
@@ -81,16 +82,10 @@ func (w *Workspace) Prompt(ctx context.Context, text, model string, tools bool, 
 	if o.Model == "" {
 		return errors.New("choose a model")
 	}
-	runtime, err := startup.Prepare(ctx, o, io.Discard, false)
+	active, err := w.factory.Open(ctx, startup, o, io.Discard, false, w.log)
 	if err != nil {
 		return err
 	}
-	defer runtime.Close()
-	client := NewClient(runtime.Options())
-	defer client.Socket.Close()
-	active, err := runtime.NewConversation(client, w.log)
-	if err != nil {
-		return err
-	}
+	defer active.Close()
 	return active.Chat.Prompt(ctx, text, emit)
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"reflect"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/gonnafaraway/pi-go/internal/domain/agent"
+	"github.com/gonnafaraway/pi-go/internal/repository/session"
 	"github.com/gonnafaraway/pi-go/internal/usecase/chat"
 )
 
@@ -86,7 +88,8 @@ func TestQueueDuringStream(t *testing.T) {
 	events, out := io.Pipe()
 	defer func() { _ = commands.Close(); _ = events.Close() }()
 	done := make(chan error, 1)
-	go func() { done <- Serve(ctx, in, out, chat.New(f, f, f, nil), State{}); _ = out.Close() }()
+	log := new(session.Log)
+	go func() { done <- Serve(ctx, in, out, chat.New(f, f, log, nil), State{Log: log}); _ = out.Close() }()
 	stop := context.AfterFunc(ctx, func() { _ = events.CloseWithError(ctx.Err()); _ = commands.Close() })
 	defer stop()
 	dec := json.NewDecoder(events)
@@ -128,6 +131,23 @@ func TestQueueDuringStream(t *testing.T) {
 		t.Fatal("not started")
 	}
 	read("message_end")
+	snapshot := command(`{"type":"get_entries"}`)
+	leaf, ok := snapshot["leafId"].(string)
+	if !ok || len(snapshot["entries"].([]any)) != 1 {
+		t.Fatal(snapshot)
+	}
+	tree := command(`{"type":"get_tree"}`)
+	if tree["leafId"] != leaf || len(tree["tree"].([]any)) != 1 {
+		t.Fatal(tree)
+	}
+	after := command(fmt.Sprintf(`{"type":"get_entries","since":%q}`, leaf))
+	if len(after["entries"].([]any)) != 0 {
+		t.Fatal(after)
+	}
+	prompts := command(`{"type":"get_fork_messages"}`)
+	if len(prompts["messages"].([]any)) != 1 {
+		t.Fatal(prompts)
+	}
 	command(`{"type":"follow_up","message":"last"}`)
 	command(`{"type":"prompt","message":"first","streamingBehavior":"steer"}`)
 	if command(`{"type":"get_state"}`)["pendingMessageCount"] != float64(2) {

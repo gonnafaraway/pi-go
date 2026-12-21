@@ -25,9 +25,12 @@ h1 { margin: 12px 0; font-size: clamp(28px, 4vw, 42px); line-height: 1.15; lette
 p, code { color: var(--soft); overflow-wrap: anywhere }
 code, #model { font: 13px Consolas, monospace }
 .suggestions { flex-wrap: wrap; margin-top: 30px }
-button, input, textarea { color: inherit; background: var(--card); font: inherit }
-button, #model { border: 1px solid var(--line); padding: 8px 14px; border-radius: 9px; font-size: 13px }
+button, input, textarea, select { color: inherit; background: var(--card); font: inherit }
+button, #model, select { border: 1px solid var(--line); padding: 8px 14px; border-radius: 9px; font-size: 13px }
 button { cursor: pointer; font-weight: 550 }
+#sessions { margin-left: auto; width: min(36vw, 350px); min-width: 0; text-overflow: ellipsis }
+#new { white-space: nowrap }
+@media (max-width: 530px) { .brand span { display: none } header { padding-inline: 12px } }
 button:hover { border-color: var(--accent) }
 button:disabled { opacity: .6; cursor: default }
 article { margin: 6px 0 26px; padding: 0 20px; overflow-wrap: anywhere }

@@ -6,6 +6,7 @@ import (
 	"maps"
 
 	"github.com/gonnafaraway/pi-go/internal/domain/catalog"
+	"github.com/gonnafaraway/pi-go/internal/usecase/model"
 )
 
 // Provider defaults are applied before each explicit definition. Overrides
@@ -70,7 +71,7 @@ func (p CustomProvider) model(m catalog.Model) catalog.Model {
 	return p.ModelOverrides[m.ID].Apply(p.defaults.Apply(m))
 }
 
-func (r Registry) applyModelNames(pool modelPool) {
+func (r Registry) applyModelNames(pool model.Pool) {
 	var renamed bool
 	for _, p := range r.Custom {
 		if len(p.ModelOverrides) > 0 {
@@ -82,9 +83,9 @@ func (r Registry) applyModelNames(pool modelPool) {
 		return
 	}
 	for i, ref := range pool {
-		name := r.Custom[ref.provider].ModelOverrides[ref.id].Name
+		name := r.Custom[ref.Provider].ModelOverrides[ref.ID].Name
 		if name != "" {
-			pool[i] = reference(ref.provider, ref.id, name, ref.rank)
+			pool[i] = model.NewRef(ref.Provider, ref.ID, name, ref.Rank)
 		}
 	}
 }

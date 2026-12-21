@@ -10,7 +10,9 @@ import (
 	"path/filepath"
 
 	"github.com/gonnafaraway/pi-go/internal/handlers/rpc"
+	"github.com/gonnafaraway/pi-go/internal/repository/session"
 	"github.com/gonnafaraway/pi-go/internal/service/coding"
+	"github.com/gonnafaraway/pi-go/internal/service/inference"
 	"github.com/gonnafaraway/pi-go/internal/ui/cli"
 	"github.com/gonnafaraway/pi-go/internal/ui/desktop"
 	"github.com/gonnafaraway/pi-go/internal/ui/evaluation"
@@ -18,10 +20,11 @@ import (
 )
 
 func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer) error {
+	factory := coding.Factory{NewClient: inference.NewClient, OpenLog: session.OpenSelected}
 	if len(argv) > 0 {
 		switch argv[0] {
 		case "--desktop":
-			return desktop.Launch(ctx, argv[1:], out)
+			return desktop.Launch(ctx, argv[1:], out, factory)
 		case "evals":
 			return evaluation.Run(ctx, argv[1:], out, stderr)
 		case "env":
@@ -52,31 +55,27 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 	}
 
 	fullscreen := o.TUI == "fullscreen" && o.Mode == "text" && !o.Print && tui.Interactive(in, out)
-	runtime, err := startup.Prepare(ctx, o, stderr, fullscreen)
+	active, err := factory.Open(ctx, startup, o, stderr, fullscreen, nil)
 	if err != nil {
 		return err
 	}
-	defer runtime.Close()
-	stop := runtime.StartBackground()
-	defer stop()
-
-	o = runtime.Options()
-	client := coding.NewClient(o)
-	defer client.Socket.Close()
-	log, err := coding.OpenLog(ctx, o, fullscreen)
-	if err != nil {
-		return err
-	}
-	session, err := runtime.NewConversation(client, log)
-	if err != nil {
-		return err
-	}
-	o = session.Options
+	defer active.Close()
+	o = active.Options
 	if o.Mode == "rpc" {
-		return rpc.Serve(ctx, in, out, session.Chat, rpc.NewState(runtime, session, log, client))
+		state := rpc.NewState(active.Runtime, active.Conversation, active.Log, active.Client)
+		return rpc.Serve(ctx, in, out, active.Chat, state)
 	}
 	if fullscreen {
-		return tui.Run(ctx, o, in, out, session.Chat, log, session.Models, session.Local.Shell, runtime)
+		return tui.Run(ctx, o, in, out, active.Chat, active.Log, active.Models, active.Local.Shell, active.Runtime)
 	}
-	return cli.Run(ctx, o, in, out, stderr, session.Chat, log.Path)
+	input := cli.Input{
+		Mode:     o.Mode,
+		Prompt:   o.Prompt,
+		Print:    o.Print,
+		Provider: o.Provider,
+		Model:    o.Model,
+		Images:   o.Images,
+		AgentDir: o.AgentDir,
+	}
+	return cli.Run(ctx, input, in, out, stderr, active.Chat, active.Log.Path)
 }

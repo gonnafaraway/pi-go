@@ -7,6 +7,7 @@ const promptBox = get("prompt");
 const submit = get("submit");
 const tools = get("tools");
 const model = get("model");
+const sessions = get("sessions");
 const statusLine = get("status");
 let request;
 
@@ -41,11 +42,23 @@ function message(role, text) {
   return content;
 }
 
-async function load(reset = false) {
+async function refreshSessions() {
+  const { active, sessions: rows } = await (await api("sessions")).json();
+  sessions.replaceChildren();
+  if (!rows.some(row => row.id === active)) sessions.add(new Option("New chat", active));
+  for (const row of rows) sessions.add(new Option(row.title, row.id));
+  sessions.value = active;
+}
+
+async function load(reset = false, id = "") {
+  sessions.disabled = true;
   submit.disabled = true;
   get("new").disabled = true;
   try {
     if (reset) await api("new", {});
+    if (id) await api("resume", { id });
+    await refreshSessions();
+    if (!reset && !id) await loadModels();
     const { directory, messages } = await (await api("history")).json();
     get("directory").textContent = directory;
     get("messages").replaceChildren();
@@ -57,7 +70,7 @@ async function load(reset = false) {
   } catch (error) {
     statusLine.textContent = error.message;
   } finally {
-    get("new").disabled = false;
+    sessions.disabled = get("new").disabled = false;
   }
 }
 
@@ -94,7 +107,7 @@ form.addEventListener("submit", async event => {
   promptBox.required = false;
   submit.textContent = "Stop";
   statusLine.textContent = "Waiting for the model…";
-  get("new").disabled = model.disabled = tools.disabled = true;
+  sessions.disabled = get("new").disabled = model.disabled = tools.disabled = true;
   try {
     const body = { prompt, model: model.value.trim(), tools: tools.checked };
     await answer(await api("prompt", body, request.signal), content);
@@ -104,10 +117,11 @@ form.addEventListener("submit", async event => {
     if (!content.textContent) content.textContent = reason;
     statusLine.textContent = reason;
   } finally {
-    request = undefined;
     submit.textContent = "Send ↑";
     promptBox.required = true;
-    get("new").disabled = model.disabled = tools.disabled = false;
+    try { await refreshSessions(); } catch { statusLine.textContent += " · Chat list unavailable"; }
+    request = undefined;
+    sessions.disabled = get("new").disabled = model.disabled = tools.disabled = false;
     promptBox.focus();
   }
 });
@@ -133,4 +147,17 @@ promptBox.addEventListener("keydown", event => {
     form.requestSubmit();
   }
 });
+sessions.addEventListener("change", () => {
+  tools.checked = false;
+  load(false, sessions.value);
+});
+
+async function loadModels() {
+  try {
+    const names = await (await api("models")).json();
+    get("models").replaceChildren(...names.map(name => new Option(name, name)));
+  } catch {
+    // Manual model entry remains available with a missing or invalid catalog.
+  }
+}
 load();

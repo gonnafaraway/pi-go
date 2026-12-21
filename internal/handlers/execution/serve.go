@@ -173,70 +173,32 @@ func (fs *files) run(q operation, data []byte) (object, []byte, error) {
 	case "fsyncdir":
 		return empty, nil, filesystem.SyncDirectory(path)
 	case "fsync":
-		if st, err := os.Stat(path); err == nil && st.IsDir() {
-			return nil, nil, &pienv.Error{Code: "EISDIR", Path: path, Message: "cannot sync a directory as a file"}
-		}
-		file, err := os.OpenFile(path, os.O_RDWR, 0)
-		if err != nil {
-			return nil, nil, err
-		}
-		return empty, nil, errors.Join(file.Sync(), file.Close())
+		return empty, nil, filesystem.SyncFile(path)
 	case "write":
 		var keep bool
 		if len(q.Keep) != 0 && json.Unmarshal(q.Keep, &keep) != nil {
 			return nil, nil, syscall.EINVAL
 		}
-		if q.Parents == nil || *q.Parents {
-			if err := filesystem.MkdirParents(filepath.Dir(path)); err != nil {
-				return nil, nil, err
-			}
-		}
-		flags := os.O_CREATE | os.O_WRONLY
-		if q.Append {
-			flags |= os.O_APPEND
-		} else {
-			flags |= os.O_TRUNC
-		}
-		f, err := os.OpenFile(path, flags, 0o666)
-		if err != nil {
-			return nil, nil, err
-		}
-		_, err = f.Write(data)
-		if err == nil && keep {
+		f, err := filesystem.Write(
+			path,
+			data,
+			filesystem.WriteOptions{Parents: q.Parents == nil || *q.Parents, Append: q.Append, Keep: keep},
+		)
+		if f != nil {
 			return object{"handle": fs.keep(f)}, nil, nil
 		}
-		return empty, nil, errors.Join(err, f.Close())
+		return empty, nil, err
 	case "open", "opendir":
-		st, err := os.Lstat(path)
+		f, actual, err := filesystem.OpenChecked(
+			path,
+			filesystem.OpenOptions{
+				Directory: q.Op == "opendir",
+				Regular:   q.Op == "open" && q.Mode != "read",
+				NoFollow:  q.NoFollow,
+			},
+		)
 		if err != nil {
 			return nil, nil, err
-		}
-		if q.NoFollow && st.Mode()&os.ModeSymlink != 0 {
-			return nil, nil, &pienv.Error{Code: "SYMLINK", Path: path, Message: "final path is a symbolic link"}
-		}
-		if st.Mode()&os.ModeSymlink != 0 {
-			st, err = os.Stat(path)
-			if err != nil {
-				return nil, nil, err
-			}
-		}
-		if q.Op == "opendir" && !st.IsDir() {
-			return nil, nil, &pienv.Error{Code: "ENOTDIR", Path: path, Message: "not a directory"}
-		}
-		if q.Op == "open" && q.Mode != "read" && !st.Mode().IsRegular() {
-			if st.IsDir() {
-				return nil, nil, syscall.EISDIR
-			}
-			return nil, nil, &pienv.Error{Code: "NOT_REGULAR", Path: path, Message: "not a regular file"}
-		}
-		f, err := os.Open(path)
-		if err != nil {
-			return nil, nil, err
-		}
-		actual, err := f.Stat()
-		if err != nil || !os.SameFile(st, actual) {
-			_ = f.Close()
-			return nil, nil, syscall.EINVAL
 		}
 		reply := object{"handle": fs.keep(f)}
 		if q.Op == "open" {
@@ -279,21 +241,8 @@ func (fs *files) handle(q operation, data []byte) (object, []byte, error) {
 		}
 		return object{}, nil, err
 	case "pread":
-		if q.Length < 0 || q.Offset != nil && *q.Offset < 0 {
-			return nil, nil, syscall.EINVAL
-		}
-		buf := make([]byte, min(q.Length, pienv.MaxFrame-11))
-		var n int
-		var err error
-		if q.Offset == nil {
-			n, err = f.Read(buf)
-		} else {
-			n, err = f.ReadAt(buf, *q.Offset)
-		}
-		if errors.Is(err, io.EOF) {
-			err = nil
-		}
-		return object{}, buf[:n], err
+		buf, err := filesystem.Read(f, min(q.Length, pienv.MaxFrame-11), q.Offset)
+		return object{}, buf, err
 	case "readdir":
 		if q.Max < 1 {
 			return nil, nil, syscall.EINVAL

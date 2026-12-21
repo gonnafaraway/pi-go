@@ -156,7 +156,7 @@ func (r Registry) Resolve(provider, id, explicit string) (Endpoint, error) {
 	custom := r.Custom[provider]
 	if id == "" {
 		id = preset.Model
-		if recommended := r.recommended(provider); recommended != "" && (provider != "radius" || explicit == "") {
+		if recommended := r.Recommended(provider); recommended != "" && (provider != "radius" || explicit == "") {
 			id = recommended
 		} else if id == "" {
 			if m, ok := custom.Chat(""); ok {
@@ -165,11 +165,11 @@ func (r Registry) Resolve(provider, id, explicit string) (Endpoint, error) {
 		}
 		if provider == "radius" {
 			if _, found := r.LookupChat(provider, id); !found {
-				id = r.firstChat(provider).ID
+				id = r.FirstChat(provider).ID
 			}
 		}
 		if provider == "openrouter" && explicit == "" && !r.routerModels().Allows(provider, id) {
-			id = r.firstChat(provider).ID
+			id = r.FirstChat(provider).ID
 			if id == "" {
 				return Endpoint{}, errors.New("no available OpenRouter chat model")
 			}

@@ -100,9 +100,9 @@ func TestModelOverrides(t *testing.T) {
 	if err != nil || other.Headers["X-Key"] != "" || other.Headers["X-Test"] != "model" {
 		t.Fatal(other.Headers, err)
 	}
-	pool, err := r.modelPool(func(p string) bool { return p == "local" })
-	if err != nil || len(pool.partial("profile alias", "local")) != 1 {
-		t.Fatal(err)
+	selected, err := r.ResolveModel("local", "profile alias")
+	if err != nil || selected.ID != "name" {
+		t.Fatal(selected, err)
 	}
 	if os.Getenv("PI_TEST_PI_NPM") != "" {
 		raw, err := json.Marshal(obj{"config": config, "actual": rows})

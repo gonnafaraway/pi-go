@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/gonnafaraway/pi-go/internal/domain/catalog"
+	"github.com/gonnafaraway/pi-go/internal/usecase/model"
 )
 
 func clearProviderEnv(t *testing.T) {
@@ -96,7 +97,7 @@ func TestMissingRecommendation(t *testing.T) {
 
 func TestProviderPriorityCoversBundledChats(t *testing.T) {
 	seen := map[string]bool{}
-	for _, p := range providerPriority {
+	for _, p := range model.Priority() {
 		if seen[p] {
 			t.Fatalf("duplicate provider %s", p)
 		}

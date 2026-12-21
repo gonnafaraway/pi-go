@@ -51,6 +51,11 @@ func checkFacade(t *testing.T, path string, file *ast.File) {
 			for _, spec := range d.Specs {
 				switch v := spec.(type) {
 				case *ast.TypeSpec:
+					if contract, ok := v.Type.(*ast.InterfaceType); ok && path == "sdk/agent/contracts.go" &&
+						v.Name.IsExported() &&
+						len(contract.Methods.List) > 0 {
+						continue
+					}
 					if !v.Assign.IsValid() {
 						t.Errorf("%s: %s must alias an internal type", path, v.Name)
 					}
