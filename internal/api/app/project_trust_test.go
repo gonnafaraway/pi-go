@@ -53,7 +53,7 @@ func TestStartupTrust(t *testing.T) {
 	var notes strings.Builder
 	loader := newExtensionLoader()
 	args := []string{"--agent-dir", dir, "--mode", "rpc", "--offline", "--no-context-files"}
-	o, err := env.ParseWithPolicy(args, &notes, projectTrust(t.Context(), &notes, nil, loader))
+	o, err := env.ParseWithPolicy(args, &notes, projectTrust(t.Context(), &notes, nil, loader, nil))
 	if err != nil || o.Model != "project" || !strings.Contains(notes.String(), "failed check") {
 		t.Fatal(o.Model, notes.String(), err)
 	}
@@ -110,7 +110,7 @@ func TestTrustOrdering(t *testing.T) {
 				argv = append(argv, tc.flag)
 			}
 			var notes strings.Builder
-			policy := projectTrust(t.Context(), &notes, nil, newExtensionLoader())
+			policy := projectTrust(t.Context(), &notes, nil, newExtensionLoader(), nil)
 			o, err := env.ParseWithPolicy(argv, io.Discard, policy)
 			if err != nil || o.Model != tc.want || strings.Contains(notes.String(), "evaluated") != tc.called {
 				t.Fatal(o.Model, notes.String(), err)

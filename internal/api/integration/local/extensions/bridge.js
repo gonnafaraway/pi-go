@@ -267,16 +267,8 @@
         result.push({ id, api, apiKey, baseUrl, headers, models, recommendation });
       }
     } else if (e.type === "project_trust") {
-      const trustContext = {
-        ...ctx,
-        mode: e.mode,
-        ui: {
-          ...ctx.ui,
-          select: async () => undefined,
-          confirm: async () => false,
-          input: async () => undefined,
-        },
-      };
+      const { select, confirm, input, notify } = ctx.ui;
+      const trustContext = { cwd: e.cwd, mode: e.mode, hasUI: ctx.hasUI, ui: { select, confirm, input, notify } };
       for (const hook of [...hooks.project_trust]) {
         try {
           const decision = await hook({ type: e.type, cwd: e.cwd }, trustContext);

@@ -54,7 +54,7 @@ func Run(ctx context.Context, argv []string, in *os.File, out, stderr io.Writer)
 	o, err := env.ParseWithProviders(
 		argv,
 		stderr,
-		projectTrust(ctx, stderr, trustPrompt(in, out, stderr), startup),
+		projectTrust(ctx, stderr, trustPrompt(in, out, stderr), startup, tui.StartupUI(in, out)),
 		register,
 	)
 	if errors.Is(err, flag.ErrHelp) {

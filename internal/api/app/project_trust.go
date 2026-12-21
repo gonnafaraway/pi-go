@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 
+	"github.com/gonnafaraway/pi-go/internal/api/domain/agent"
 	"github.com/gonnafaraway/pi-go/internal/api/env"
 	"github.com/gonnafaraway/pi-go/internal/api/integration/local/extensions"
 )
@@ -13,6 +14,7 @@ func projectTrust(
 	stderr io.Writer,
 	ask func(string) bool,
 	loader extensions.Loader,
+	ui agent.ExtensionUI,
 ) *env.TrustPolicy {
 	policy := &env.TrustPolicy{Ask: ask}
 	policy.Evaluate = func(o env.Options, cwd string) (*bool, error) {
@@ -25,12 +27,16 @@ func projectTrust(
 		}
 		mode := o.Mode
 		if mode == "text" {
-			mode = "interactive"
+			mode = "tui"
 			if o.Print || ask == nil {
 				mode = "print"
 			}
 		}
-		decision, err := loader.ProjectTrust(ctx, o.Extensions, cwd, mode, stderr)
+		trustCtx := ctx
+		if mode == "tui" && ui != nil {
+			trustCtx = agent.WithExtensionUI(ctx, ui)
+		}
+		decision, err := loader.ProjectTrust(trustCtx, o.Extensions, cwd, mode, stderr)
 		if err != nil || decision.Trusted == "" {
 			return nil, err
 		}
